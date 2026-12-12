@@ -15,7 +15,16 @@ export function normalizeQuery(query: string): string {
  *  "8/", "10/8", "10-08" and "2026-10-08" all find a call held on 8 October
  *  2026. Dates are rendered in the viewer's local time zone, the same clock
  *  the sidebar shows. */
-export function dateSearchTerms(iso: string | null | undefined): string[] {
+function localDates(locale: string) {
+  // Reuse the same formatters across all sessions in one filter pass.
+  const options: Intl.DateTimeFormatOptions[] = [
+    { month: "long" }, { month: "short" }, { weekday: "long" }, { weekday: "short" },
+    { day: "numeric", month: "long" }, { dateStyle: "short" }, { dateStyle: "long" },
+  ];
+  return options.map((option) => new Intl.DateTimeFormat(locale, option));
+}
+
+export function dateSearchTerms(iso: string | null | undefined, formats: Intl.DateTimeFormat[] = []): string[] {
   if (!iso) return [];
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return [];
@@ -29,6 +38,7 @@ export function dateSearchTerms(iso: string | null | undefined): string[] {
   const dd = String(day).padStart(2, "0");
   const yy = String(year).slice(-2);
   return Array.from(new Set([
+    ...formats.map((format) => format.format(date).toLowerCase()),
     monthLong, monthShort, weekday, weekday.slice(0, 3), String(year),
     String(day), dd,
     `${month}/${day}`, `${mm}/${dd}`, `${month}/${dd}`,
@@ -43,21 +53,22 @@ export function dateSearchTerms(iso: string | null | undefined): string[] {
 
 /** Hidden search metadata for one session: the date it was created and, when
  *  different, the date the call started. */
-export function sessionSearchTerms(session: Pick<Session, "created_at" | "started_at">): string[] {
-  return Array.from(new Set([...dateSearchTerms(session.created_at), ...dateSearchTerms(session.started_at)]));
+export function sessionSearchTerms(session: Pick<Session, "created_at" | "started_at">, formats: Intl.DateTimeFormat[] = []): string[] {
+  return Array.from(new Set([...dateSearchTerms(session.created_at, formats), ...dateSearchTerms(session.started_at, formats)]));
 }
 
 /** Sessions whose name or group name contains the query, case-insensitively,
  *  or whose creation or start date is spelled by it (see dateSearchTerms).
  *  An empty query returns the list untouched. */
-export function filterSessions(sessions: Session[], groups: SessionGroup[], query: string): Session[] {
+export function filterSessions(sessions: Session[], groups: SessionGroup[], query: string, locale = "en-US"): Session[] {
   const needle = normalizeQuery(query);
   if (!needle) return sessions;
+  const formats = localDates(locale);
   const groupNames = new Map(groups.map((g) => [g.id, g.name.toLowerCase()]));
   return sessions.filter((session) => {
     if (session.name.toLowerCase().includes(needle)) return true;
     const groupName = session.group_id ? groupNames.get(session.group_id) : undefined;
     if (groupName && groupName.includes(needle)) return true;
-    return sessionSearchTerms(session).some((term) => term.startsWith(needle));
+    return sessionSearchTerms(session, formats).some((term) => term.startsWith(needle));
   });
 }

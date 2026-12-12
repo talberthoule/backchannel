@@ -666,6 +666,7 @@ export default function Layout({
   children,
 }: LayoutProps) {
   const { t } = useTranslation();
+  const locale = i18n.resolvedLanguage || i18n.language;
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readStoredCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(true);
@@ -784,14 +785,14 @@ export default function Layout({
   }, [showSearch]);
 
   const grouped = useMemo(() => {
-    const visible = filtering ? filterSessions(sessions, groups, query) : sessions;
+    const visible = filtering ? filterSessions(sessions, groups, query, locale) : sessions;
     const ungrouped = orderSessions(visible.filter((s) => !s.group_id));
     const byGroup = groups
       .map((g) => ({ group: g, sessions: orderSessions(visible.filter((s) => s.group_id === g.id)) }))
       // While filtering, a group with no matches is noise; when not, every group shows.
       .filter(({ sessions: list }) => !filtering || list.length > 0);
     return { ungrouped, byGroup, visibleCount: visible.length };
-  }, [sessions, groups, query, filtering]);
+  }, [sessions, groups, query, filtering, locale]);
 
   const toggleGroup = (id: string) => {
     // Groups are held open while filtering; flipping the stored state then

@@ -42,7 +42,8 @@ function loadHistory(sessionId: string): ChatMsg[] {
 }
 
 export default function MeetingChat({ session }: MeetingChatProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage || i18n.language;
   const [messages, setMessages] = useState<ChatMsg[]>(() => loadHistory(session.id));
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -94,8 +95,8 @@ export default function MeetingChat({ session }: MeetingChatProps) {
     if (!normalizeQuery(search)) return [];
     const shown = new Set([session.id, ...groupSessions.map((s) => s.id)]);
     const candidates = allSessions.filter((s) => !shown.has(s.id));
-    return filterSessions(candidates, [], search).slice(0, 8);
-  }, [search, allSessions, groupSessions, session.id]);
+    return filterSessions(candidates, [], search, locale).slice(0, 8);
+  }, [search, allSessions, groupSessions, session.id, locale]);
 
   const toggleSession = (id: string) => {
     setSelectedIds((prev) => {

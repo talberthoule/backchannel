@@ -55,6 +55,13 @@ test("date search works with no groups, the way the chat scope picker calls it",
   assert.deepEqual(filterSessions(sessions, [], "november").map((s) => s.id), ["b"]);
 });
 
+test("localized month and weekday searches retain English and ISO matches", () => {
+  for (const query of ["octubre", "JUEVES", "8 de octubre", "October", "2026-10-08"]) {
+    assert.ok(filterSessions(sessions, [], query, "es").some((s) => s.id === "a"), query);
+  }
+  assert.ok(filterSessions(sessions, [], "Donnerstag", "de").some((s) => s.id === "a"));
+});
+
 test("an empty query is not a filter, and names still match", () => {
   assert.equal(filterSessions(sessions, [], "   ").length, 2);
   assert.deepEqual(filterSessions(sessions, [], "pipeline").map((s) => s.id), ["b"]);
@@ -68,11 +75,12 @@ test("both session search boxes use this module and the same hint", async () => 
   for (const path of ["../components/Layout.tsx", "../components/PostCall/MeetingChat.tsx"]) {
     const source = await read(path);
     assert.match(source, /from "\.\.?\/(\.\.\/)?lib\/sessionSearch"/, path);
-    assert.match(source, /SEARCH_HINT/, path);
+    assert.match(source, /t\(SEARCH_HINT\)/, path);
+    assert.match(source, /filterSessions\(.+, locale\)/, path);
     assert.match(source, /aria-describedby/, path);
   }
   const hint = await read("../components/SearchHint.ts");
-  assert.match(hint, /Search by date works too/);
+  assert.match(hint, /SEARCH_HINT = "search\.hint"/);
 });
 
 test("neither box filters by name alone any more", async () => {
