@@ -81,6 +81,11 @@ action items you would otherwise reconstruct from memory afterwards.
 - **Import and re-transcription** -- bring in existing transcripts (`.txt`,
   `.md`, `.docx`) or audio files (`.mp3`, `.m4a`, `.wav`, `.ogg`, `.flac`),
   and replay any recorded call through a different transcription model later
+- **Search meetings** finds titles, transcript passages and insights from
+  completed meetings. Select a result to open its source. Use **Open questions**
+  for unanswered questions and follow-ups, or **Recurring** for action items
+  with the same wording in different meetings. Search runs locally against
+  stored text. Recurrence counts exclude session-specific PII aliases.
 - **Meeting context** -- directives (standing or mid-call), uploaded
   documents, speaker roles, and an offerings/knowledge catalog all feed
   agent prompts

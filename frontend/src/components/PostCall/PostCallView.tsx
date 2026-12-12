@@ -12,9 +12,11 @@ import TokenUsagePanel from "./TokenUsagePanel";
 import SpeakerNameMapper from "../SpeakerNameMapper";
 import EditableSessionName from "../EditableSessionName";
 import * as api from "../../services/api";
+import type { MeetingSource } from "../../types";
 import { formatPostProcessingSummary, parseSavedDrainSummary } from "../../lib/postProcessingSummary";
 
 interface PostCallViewProps {
+  searchSource?: MeetingSource;
   session: Session;
   questions: Question[];
   transcripts: TranscriptEntry[];
@@ -78,6 +80,7 @@ function formatFileSize(mimeType: string): string {
 type Tab = "overview" | "briefing" | "insights" | "transcript" | "chat" | "speakers" | "directives" | "documents" | "tokens";
 
 export default function PostCallView({
+  searchSource,
   session,
   questions,
   transcripts,
@@ -104,6 +107,24 @@ export default function PostCallView({
   // the reader leaves Insights or clicks the tab directly, so a deep link
   // never lingers as a hidden filter.
   const [insightsFilter, setInsightsFilter] = useState("all");
+  const [searchVisit, setSearchVisit] = useState({ id: "", visit: 0 });
+  useEffect(() => {
+    if (!searchSource) return;
+    const { kind, id } = searchSource;
+    setActiveTab(kind === "meeting" ? "overview" : kind === "transcript" ? "transcript" : "insights");
+    setInsightsFilter("all");
+    // Remount a filtered summary even on a second visit to the same result.
+    setSearchVisit((previous) => ({ id, visit: previous.visit + 1 }));
+  }, [searchSource]);
+
+  // Wait for the selected tab and its unfiltered list to be committed.
+  useEffect(() => {
+    if (!searchVisit.id) return;
+    const target = document.getElementById("meeting-result-" + searchVisit.id);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center" });
+  }, [searchVisit]);
+
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [refreshingBriefing, setRefreshingBriefing] = useState(false);
@@ -281,7 +302,8 @@ export default function PostCallView({
       )}
 
       {/* Session summary header */}
-      <div className="rounded-xl bg-surface p-6 shadow-sm">
+      <div id={"meeting-result-" + session.id} tabIndex={-1}
+        className="rounded-xl bg-surface p-6 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-teal">
         <div className="flex items-start justify-between">
           <div className="flex-1">
             <EditableSessionName
@@ -429,6 +451,7 @@ export default function PostCallView({
       )}
       {activeTab === "insights" && (
         <QuestionSummary
+          key={searchVisit.visit}
           questions={questions}
           speakers={speakers}
           showEnhanced={Boolean(session.speaker_context_enhanced_at)}

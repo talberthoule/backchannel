@@ -656,6 +656,22 @@ export interface Speaker {
   created_at: string;
 }
 
+export type MeetingSearchMode = "all" | "questions" | "commitments" | "recurring";
+
+export interface MeetingSource {
+  session_id: string;
+  kind: "meeting" | "transcript" | "insight";
+  id: string;
+}
+
+export interface MeetingMatch extends MeetingSource {
+  name: string;
+  date: string;
+  item_type: string;
+  snippet: string;
+  meetings: number;
+}
+
 export interface TranscriptEntry {
   id?: string;
   session_id?: string;

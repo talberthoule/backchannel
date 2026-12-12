@@ -2,13 +2,14 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.services.meeting_search import MeetingResults, MeetingSearch, search_meetings
 from app.services.pii import shield
 from app.services.secrets import data_dir
 from app.models import AgentConfig, CallSegment, Session, SessionAgentOverride, TokenUsage
@@ -61,6 +62,12 @@ async def create_session(body: SessionCreate, db: AsyncSession = Depends(get_db)
 async def list_sessions(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Session).order_by(Session.created_at.desc()))
     return result.scalars().all()
+
+
+@router.post("/search", response_model=MeetingResults)
+async def find_meetings(body: MeetingSearch, response: Response, db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    return await search_meetings(db, body)
 
 
 @router.get("/{session_id}", response_model=SessionOut)

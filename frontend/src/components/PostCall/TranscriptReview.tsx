@@ -112,7 +112,8 @@ export default function TranscriptReview({ transcripts, speakers, onRenameSpeake
           {transcripts.map((entry, idx) => {
             const speaker = entry.speaker_id ? speakers.find((s) => s.id === entry.speaker_id) : null;
             return (
-              <li key={idx} className="flex gap-4 px-6 py-4">
+              <li key={entry.id ?? idx} id={entry.id ? "meeting-result-" + entry.id : undefined} tabIndex={-1}
+                className="flex gap-4 px-6 py-4 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-teal">
                 <span className="shrink-0 pt-0.5 font-mono text-xs text-brand-mid-gray">
                   {formatTimestamp(entry.timestamp)}
                 </span>

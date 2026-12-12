@@ -1,4 +1,4 @@
-import type { AgentConfig, AppMeta, AsrFitReport, CallSegment, CustomEndpoint, DiarizationBenchmarkResult, DiarizationDiagnostics, Directive, Document, EndpointProbeResult, EnhanceInsightsResult, KnowledgeRecord, KnowledgeSource, LocalFitReport, LocalFitSummary, MeetingType, ModelDownload, ModelDownloadsStatus, ModelInfo, ModelPricingResponse, Offering, PiiEgressEntry, PiiPreview, PiiSessionSummary, PiiShieldSettings, PiiShieldStatus, PrivacyConfig, Question, ReleaseNote, Session, SessionAgent, SessionGroup, SessionSynthesis, Speaker, TokenUsageSummary, TranscriptionConfig, TranscriptionJob, TranscriptEntry } from "../types";
+import type { MeetingMatch, MeetingSearchMode, AgentConfig, AppMeta, AsrFitReport, CallSegment, CustomEndpoint, DiarizationBenchmarkResult, DiarizationDiagnostics, Directive, Document, EndpointProbeResult, EnhanceInsightsResult, KnowledgeRecord, KnowledgeSource, LocalFitReport, LocalFitSummary, MeetingType, ModelDownload, ModelDownloadsStatus, ModelInfo, ModelPricingResponse, Offering, PiiEgressEntry, PiiPreview, PiiSessionSummary, PiiShieldSettings, PiiShieldStatus, PrivacyConfig, Question, ReleaseNote, Session, SessionAgent, SessionGroup, SessionSynthesis, Speaker, TokenUsageSummary, TranscriptionConfig, TranscriptionJob, TranscriptEntry } from "../types";
 
 const BASE = "/api";
 
@@ -25,6 +25,14 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
 // Sessions
 export const createSession = (name: string, data?: { meeting_type?: MeetingType; meeting_context?: string }) =>
   request<Session>("/sessions", { method: "POST", body: JSON.stringify({ name, ...data }) });
+
+export const searchMeetings = (query: string, mode: MeetingSearchMode, offset: number, signal: AbortSignal) =>
+  request<{ matches: MeetingMatch[]; has_more: boolean }>("/sessions/search", {
+    method: "POST",
+    body: JSON.stringify({ query, mode, offset }),
+    cache: "no-store",
+    signal,
+  });
 
 export const listSessions = () => request<Session[]>("/sessions");
 

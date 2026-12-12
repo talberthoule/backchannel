@@ -33,7 +33,8 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { Session, SessionGroup } from "../types";
+import MeetingSearch from "./MeetingSearch";
+import type { MeetingSource, Session, SessionGroup } from "../types";
 import * as api from "../services/api";
 import { useConfirm } from "./ConfirmProvider";
 import { filterSessions, normalizeQuery } from "../lib/sessionSearch";
@@ -43,7 +44,7 @@ interface LayoutProps {
   sessions: Session[];
   groups: SessionGroup[];
   activeSessionId: string | null;
-  onSelectSession: (id: string) => void;
+  onSelectSession: (id: string, source?: MeetingSource) => void;
   onNewSession: () => void;
   onOpenOfferings: () => void;
   onOpenKnowledge: () => void;
@@ -667,6 +668,11 @@ export default function Layout({
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const openSearch = () => {
+    setMobileOpen(false);
+    setSearchOpen(true);
+  };
   const [queryFocused, setQueryFocused] = useState(false);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const { confirm, toast } = useConfirm();
@@ -983,6 +989,10 @@ export default function Layout({
                 >
                   <Plus className="h-[18px] w-[18px]" aria-hidden="true" />
                 </button>
+                <button type="button" onClick={openSearch} title="Search meetings" aria-label="Search meetings"
+                  aria-haspopup="dialog" className="grid h-11 w-11 place-items-center rounded-lg text-brand-gray hover:bg-brand-light-gray-2">
+                  <Search className="h-[18px] w-[18px]" aria-hidden="true" />
+                </button>
               </div>
 
               {/* overflow-x-hidden: the 44px targets plus a Windows scrollbar can
@@ -1053,6 +1063,11 @@ export default function Layout({
                 </button>
               </div>
 
+              <button type="button" onClick={openSearch} aria-haspopup="dialog"
+                className="mx-3 mb-2 flex min-h-11 items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-brand-dark-gray hover:bg-brand-light-gray-2">
+                <Search className="h-4 w-4 text-brand-gray" aria-hidden="true" />
+                Search meetings
+              </button>
               {showSearch && (
                 <div className="px-3 pb-2">
                   <div className="relative">
@@ -1206,6 +1221,18 @@ export default function Layout({
         </aside>
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6">{children}</main>
+        {searchOpen && (
+          <MeetingSearch
+            onClose={() => {
+              setSearchOpen(false);
+              if (!isDesktop) requestAnimationFrame(() => hamburgerRef.current?.focus());
+            }}
+            onSelect={(source) => {
+              setSearchOpen(false);
+              onSelectSession(source.session_id, source);
+            }}
+          />
+        )}
       </div>
     </div>
   );

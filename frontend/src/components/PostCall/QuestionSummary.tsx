@@ -37,7 +37,8 @@ function SummaryCard({ question, speakers, showEnhanced }: { question: Question;
         : "border-brand-light-gray-1 bg-surface";
 
   return (
-    <div className={`rounded-lg border p-4 ${borderStyle}`}>
+    <div id={"meeting-result-" + question.id} tabIndex={-1}
+      className={`rounded-lg border p-4 focus:outline-none focus:ring-2 focus:ring-brand-teal ${borderStyle}`}>
       <div className="flex items-start gap-3">
         {/* Star icon */}
         {question.starred && (

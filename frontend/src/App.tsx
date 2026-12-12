@@ -16,7 +16,7 @@ import { useConfirm } from "./components/ConfirmProvider";
 import * as api from "./services/api";
 import { parseSavedDrainSummary } from "./lib/postProcessingSummary";
 import { resolveStoredAskModel } from "./lib/askModelSelection";
-import type { AgentActivitySnapshot, ModelInfo, PostProcessingProgress, Question, Session, SessionGroup, SessionSynthesis, StopDrainMode, TranscriptEntry, WSStatusData } from "./types";
+import type { AgentActivitySnapshot, MeetingSource, ModelInfo, PostProcessingProgress, Question, Session, SessionGroup, SessionSynthesis, StopDrainMode, TranscriptEntry, WSStatusData } from "./types";
 
 function idlePostProcessing(): PostProcessingProgress {
   return {
@@ -179,6 +179,7 @@ function delay(ms: number) {
 export default function App() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [groups, setGroups] = useState<SessionGroup[]>([]);
+  const [searchSource, setSearchSource] = useState<MeetingSource>();
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [runtimeSessionId, setRuntimeSessionId] = useState<string | null>(null);
   const [liveSessionId, setLiveSessionId] = useState<string | null>(null);
@@ -544,7 +545,8 @@ export default function App() {
     setShowAdmin(false);
   }, [refreshSessions, resetSessionRuntimeState]);
 
-  const handleSelectSession = useCallback((id: string) => {
+  const handleSelectSession = useCallback((id: string, source?: MeetingSource) => {
+    setSearchSource(source);
     if (!liveSessionIdRef.current) resetSessionRuntimeState();
     setActiveSessionId(id);
     setShowOfferings(false);
@@ -1108,6 +1110,7 @@ export default function App() {
         return (
           <PostCallView
             key={session.id}
+            searchSource={searchSource?.session_id === session.id ? searchSource : undefined}
             session={session}
             questions={allQuestions}
             transcripts={reviewTranscripts}
