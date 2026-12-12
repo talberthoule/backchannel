@@ -144,7 +144,7 @@ Diarized segments are transcribed in original audio order through
 
 - `local-*` model IDs (`local-whisper-base`, `local-whisper-large-v3-turbo`,
   `local-parakeet-tdt-0.6b`, `local-parakeet-tdt-0.6b-v3`) run ONNX
-  Whisper/Parakeet locally via
+  Whisper, Parakeet, Fluid Speech Pro or Nemotron Unified ASR locally via
   `onnx-asr`. Weights download to `DATA_DIR/asr-models/` on first use; no
   API key required. That first fetch is reported through
   `/api/model-downloads` and shown in the app while it runs, so the first
@@ -169,6 +169,14 @@ The local models differ in the languages they cover:
 | `local-whisper-large-v3-turbo` | About 99; takes the meeting language, otherwise detects it. Much better than Whisper Base on Japanese and Chinese, but several times slower on CPU, so batch only | About 1.1 GB (uint8) |
 | `local-parakeet-tdt-0.6b` (v2) | English only | About 2.4 GB (fp32) |
 | `local-parakeet-tdt-0.6b-v3` | 25 European languages: bg, hr, cs, da, nl, en, et, fi, fr, de, el, hu, it, lv, lt, mt, pl, pt, ro, sk, sl, es, sv, ru, uk. Detects the language itself | About 0.7 GB (int8) |
+| `local-fluid-speech-pro` | Same 25 languages with automatic detection. Experimental, saved transcripts only | About 2.7 GB (fp32) |
+| `local-nemotron-unified-asr` | Same 25 languages with automatic detection. Experimental, saved transcripts only | About 0.7 GB (int8) |
+
+See [Choosing a local speech model](local-speech.md) for offline accuracy,
+memory considerations and an unattended comparison command. Both new models
+require a first download before the fit test will include them. Quiet local
+segments below the usual energy threshold get a second check for sustained
+speech. Only the voice detector receives amplified audio.
 
 Parakeet has no language option. The fit test recommends a local model only
 when it suits the meeting language: with a language set, the model must
@@ -244,6 +252,11 @@ recordings can be fetched from
 `GET /api/sessions/{id}/segments/{n}/audio`.
 
 ## Audio file import
+
+For new file imports only, an installed NeMo-Speech.cpp helper can label
+speakers using Nemotron 3. [Setup and limitations](local-speech.md#optional-speaker-labels-for-imported-files)
+include overlapping voices and short contributions. Leave the helper unset
+to keep the default pipeline.
 
 `POST /api/sessions/{id}/import/audio` accepts `.wav`, `.mp3`, `.m4a`,
 `.ogg`, and `.flac`, decodes with `soundfile` first and falls back to

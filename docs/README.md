@@ -37,6 +37,7 @@ and access events live in D1, not the local application's PostgreSQL database.
 | [Getting API Keys](api-keys.md) | Creating a Google Gemini or OpenAI key and connecting it under Admin -> Connections |
 | [Architecture](architecture.md) | The live call path end to end, frontend structure, backend key files |
 | [Agent System](agents.md) | The orchestrator, each agent's trigger and purpose, configuration and overrides |
+| [Choosing a local speech model](local-speech.md) | Measured accuracy, offline testing and optional Nemotron 3 file imports |
 | [Audio Pipeline](audio-pipeline.md) | Capture format, VAD and diarization, batch transcription routing, audio storage |
 | [WebSocket Protocol](websocket-protocol.md) | Binary audio framing and every JSON message type on `/ws/{session_id}` |
 | [REST API](rest-api.md) | Endpoint reference for all routers, grouped by resource |

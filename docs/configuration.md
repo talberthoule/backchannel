@@ -72,6 +72,10 @@ What the app does to keep a stored key from getting out:
 
 ## Transcription and audio
 
+`NEMOTRON_DIARIZATION_CLI` is an optional absolute path to an installed
+`nemo-speech` executable for new file imports. See [local speech setup](local-speech.md)
+for supported models, first downloads and a test command.
+
 Transcription model, batch behavior, and audio handling are set in
 Admin -> Transcription & Audio. The live-caption model on this tab is the
 audio gateway agent's model: `PATCH /api/diagnostics/transcription/config`
@@ -94,6 +98,7 @@ Each transcriber that can use the language receives it:
 | --- | --- |
 | Local Whisper (`local-whisper-base`, `local-whisper-large-v3-turbo`) | onnx-asr `recognize(..., language=code)` |
 | Local Parakeet v2 (`local-parakeet-tdt-0.6b`, `local-parakeet-live`) | Not sent: English-only |
+| Fluid Speech Pro and Nemotron Unified ASR | Automatic detection across the 25 Parakeet v3 languages for saved transcripts |
 | Local Parakeet v3 (`local-parakeet-tdt-0.6b-v3`, `local-parakeet-v3-live`) | Not sent: detects which of its 25 European languages is spoken |
 | Gemini Transcribe 1 and Gemini Transcribe Live 1 | A BCP-47 locale in the speech configuration, for example `de-DE` or `ja-JP` |
 | General Gemini batch models, OpenAI chat audio | A sentence in the transcription prompt naming the language |
@@ -393,7 +398,7 @@ small quota both go badly. These settings bound it.
 | `DIARIZER_VAD_ONNX_THREADS` | 1 | Intra-op threads for Silero VAD. It is an LSTM over one 512-sample frame with nothing to parallelize; the ORT default cost 5x the CPU for about 9% of wall time |
 | `DIARIZER_EMBED_ONNX_THREADS` | `min(4, cores / 2)` | Intra-op threads for the WeSpeaker embedding model. Bounding the pool cuts CPU roughly 4x and costs some wall time |
 | `DIARIZER_EMBED_ONNX_SPIN` | `false` | Let ORT spin-wait between embedding calls. Segments arrive seconds apart, so that spin is charged to the VAD; leaving this off measured no downside |
-| `PARAKEET_V3_ONNX_THREADS` | `min(4, cores / 2)` | Threads for Parakeet v3 batch and live captions. The shared pool sleeps between segments. Restart the backend and rerun the fit test after changing this value. |
+| `PARAKEET_V3_ONNX_THREADS` | `min(4, cores / 2)` | Threads for Fluid, Unified and Parakeet v3 batch and Parakeet v3 live captions. The shared pool sleeps between segments. Restart the backend and rerun the fit test after changing this value. |
 
 All thread counts are clamped to at least 1: ORT reads 0 as "use every core",
 which is the default these settings exist to avoid. Raising
@@ -449,8 +454,9 @@ and default recommendations stay in place.
 Other entries include Google Gemini text/audio models
 (`gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-3-flash-preview`, `gemini-3.1-pro-preview`,
 `gemini-3.1-flash-lite`, `gemini-2.5-flash`, `gemini-2.5-flash-lite`,
-`gemini-2.5-pro`), the live gateway model
-`gemini-3.1-flash-live-preview`, OpenAI text models (the GPT-5.6 family
+`gemini-2.5-pro`), the dedicated `gemini-transcribe-1` batch model, the live gateways
+`gemini-transcribe-live-1` and `gemini-3.1-flash-live-preview`, OpenAI text models
+(`gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra`, the GPT-5.6 family
 `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, plus `gpt-5.5`, `gpt-5.4`,
 `gpt-5.4-mini`, `gpt-5.4-nano`), OpenAI speech-to-text models
 (`gpt-live-transcribe` as a realtime-only gateway; `gpt-4o-transcribe` and
@@ -460,7 +466,8 @@ audio chat models), the `openai-compatible` placeholder for the legacy
 single self-hosted endpoint (text-capable, keyless, listed only while that
 legacy configuration is active), and key-free local models
 (`local-whisper-base`, `local-whisper-large-v3-turbo`,
-`local-parakeet-tdt-0.6b` and `local-parakeet-tdt-0.6b-v3`,
+`local-parakeet-tdt-0.6b`, `local-parakeet-tdt-0.6b-v3`,
+`local-fluid-speech-pro` and `local-nemotron-unified-asr`,
 `supports_batch_audio` only;
 `local-parakeet-live` and `local-parakeet-v3-live`, the experimental
 on-device live captioners, `supports_live_audio` only). A local ASR entry's

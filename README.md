@@ -42,6 +42,15 @@ action items you would otherwise reconstruct from memory afterwards.
 
 ## Features
 
+- **Search meetings** across completed transcripts, titles and insights. Jump
+  to a matching passage, check unanswered questions or find action items
+  that came up in more than one meeting.
+- **Choose a language** for the interface from 14 translations. Configure
+  the spoken meeting language separately.
+- **Compare local speech models** with [the listening tests and setup guide](docs/local-speech.md).
+  Fluid Speech Pro and Nemotron Unified ASR are optional saved transcript
+  models. Nemotron 3 speaker labels are available for new audio imports with
+  a separately installed helper.
 - **Live diarized transcription** -- Silero VAD plus WeSpeaker ResNet152
   speaker embeddings segment speech and attribute every line to a speaker, with
   interim text streaming in seconds ahead of the final transcript
@@ -260,6 +269,7 @@ Full setup options (local development, migrations, GPU validation) are in
 | Page | What it covers |
 | --- | --- |
 | [Quickstart](docs/quickstart.md) | Docker Compose, local development, migrations, tests |
+| [Choosing a local speech model](docs/local-speech.md) | Offline tests, model downloads, file import speaker labels and tradeoffs |
 | [Getting API Keys](docs/api-keys.md) | Step-by-step Gemini and OpenAI key setup |
 | [Architecture](docs/architecture.md) | The live call path end to end, frontend and backend structure |
 | [Agent System](docs/agents.md) | Each agent's trigger and purpose, configuration and overrides |
@@ -275,8 +285,8 @@ Full setup options (local development, migrations, GPU validation) are in
 | --- | --- |
 | Frontend | React 18, TypeScript, Vite, Tailwind CSS, served by nginx |
 | Backend | FastAPI, SQLAlchemy (async), Alembic, PostgreSQL 16 |
-| AI providers | Google Gemini (Live + Flash), OpenAI (GPT-5.x, Realtime), any OpenAI-compatible server |
-| Local inference | Silero VAD, WeSpeaker ResNet152, Whisper/Parakeet via ONNX Runtime |
+| AI providers | Google Gemini (Transcribe, Live, Flash), OpenAI (GPT-6, GPT-5.x, Realtime), any OpenAI-compatible server |
+| Local inference | Silero VAD, WeSpeaker ResNet152, Whisper, Parakeet, Fluid Speech Pro and Nemotron Unified ASR via ONNX Runtime |
 
 ## License
 

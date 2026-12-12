@@ -50,6 +50,7 @@ export default defineConfig({
           items: [
             'agents',
             'audio-pipeline',
+            'local-speech',
             'websocket-protocol',
             'rest-api',
             'configuration',
