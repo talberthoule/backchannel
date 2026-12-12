@@ -1,5 +1,6 @@
 import asyncio
 import unittest
+from unittest.mock import AsyncMock, patch
 
 from app.services.local_live_captioner import (
     LocalLiveCaptioner,
@@ -70,6 +71,32 @@ class LocalLiveCaptionerTests(unittest.IsolatedAsyncioTestCase):
         await cap.close()
         await gen.aclose()
         self.assertEqual(transcriber.chunks, [])  # never transcribed the tiny chunk
+
+    async def test_v3_retries_only_unshown_speech_once_with_new_context(self):
+        cap = LocalLiveCaptioner("local-parakeet-v3-live", make_transcriber=FakeTranscriber)
+        await cap.connect()
+        chunks = [bytes([value]) * 32000 for value in (0, 1, 2, 3, 4, 5, 6)]
+        pending = iter(chunks)
+
+        async def tick(_):
+            audio = next(pending, None)
+            if audio is None:
+                await cap.close()
+            else:
+                await cap.send_audio(audio)
+
+        cap._transcriber.transcribe_segment = transcribe = AsyncMock(
+            side_effect=[None, "Already shown", None, "Recovered phrase", None, None, "Next phrase"]
+        )
+        with patch("app.services.local_live_captioner.asyncio.sleep", tick):
+            events = [event["data"] async for event in cap.receive_responses()]
+
+        self.assertEqual(["Already shown", "Recovered phrase", "Next phrase"], events)
+        silence, shown, missed, more, first, second, final = chunks
+        self.assertEqual(
+            [silence, shown, missed, missed + more, first, first + second, final],
+            [call.args[0] for call in transcribe.await_args_list],
+        )
 
     async def test_close_marks_session_gone(self):
         cap = self._captioner()

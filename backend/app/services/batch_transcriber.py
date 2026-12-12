@@ -14,7 +14,7 @@ from app.config import settings
 from app.services.audio_utils import make_wav_header
 from app.services.secrets import resolve_provider_key
 from app.services.token_usage import record_token_usage
-from app.services.transcription_language import prompt_language_hint
+from app.services.transcription_language import gemini_transcribe_locales, prompt_language_hint
 
 logger = logging.getLogger(__name__)
 
@@ -180,6 +180,7 @@ class BatchTranscriber:
         self._model_id = settings.BATCH_TRANSCRIBER_MODEL if model_id is None else model_id
         self._client = client
         self._session_id = session_id
+        self._language = language
         self._prompt = TRANSCRIBE_PROMPT + prompt_language_hint(language)
 
     async def _get_client(self):
@@ -188,6 +189,21 @@ class BatchTranscriber:
             key = await resolve_provider_key("google")
             self._client = genai.Client(api_key=key)
         return self._client
+
+    def _request(self, wav_data: bytes) -> dict:
+        audio = types.Part(inline_data=types.Blob(data=wav_data, mime_type="audio/wav"))
+        if self._model_id == "gemini-transcribe-1":
+            # The ASR endpoint accepts audio only, with hints in the config.
+            return {
+                "contents": [types.Content(parts=[audio])],
+                "config": types.GenerateContentConfig(
+                    audio_transcription_config=types.AudioTranscriptionConfig(
+                        language_codes=gemini_transcribe_locales(self._language),
+                        mode="VERBATIM",
+                    ),
+                ),
+            }
+        return {"contents": [types.Content(parts=[audio, types.Part(text=self._prompt)])]}
 
     async def transcribe_segment(self, pcm_bytes: bytes) -> str | None:
         """Transcribe a single-speaker PCM16 audio segment. Returns text or None."""
@@ -208,17 +224,7 @@ class BatchTranscriber:
             client = await self._get_client()
             response = await client.aio.models.generate_content(
                 model=self._model_id,
-                contents=[
-                    types.Content(
-                        parts=[
-                            types.Part(inline_data=types.Blob(
-                                data=wav_data,
-                                mime_type="audio/wav",
-                            )),
-                            types.Part(text=self._prompt),
-                        ]
-                    )
-                ],
+                **self._request(wav_data),
             )
             await record_token_usage(
                 self._session_id,

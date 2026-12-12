@@ -98,6 +98,7 @@ class InsightFormattingTests(unittest.TestCase):
 class IdleWindowSkipTests(unittest.IsolatedAsyncioTestCase):
     async def test_analyst_skips_a_cycle_when_nobody_spoke(self):
         orchestrator = make_orchestrator()
+        orchestrator._remember_board_stub("risk", "Pilot may slip")
         orchestrator._get_interval = MagicMock(return_value=0.01)
         orchestrator.consolidated_agent = MagicMock(run_cycle=AsyncMock(return_value=[]))
         orchestrator.transcript_buffer.get_window = AsyncMock(return_value="[S1]: same words")
@@ -114,7 +115,12 @@ class IdleWindowSkipTests(unittest.IsolatedAsyncioTestCase):
             pass
 
         # Many ticks elapsed over an unchanging window; only the first runs.
-        self.assertEqual(1, orchestrator.consolidated_agent.run_cycle.await_count)
+        cycle = orchestrator.consolidated_agent.run_cycle
+        self.assertEqual(1, cycle.await_count)
+        self.assertEqual(
+            [{"item_type": "risk", "text": "Pilot may slip"}],
+            cycle.await_args.kwargs["board_notes"],
+        )
 
 
 class BoardStubTests(unittest.TestCase):

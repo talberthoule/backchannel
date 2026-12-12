@@ -196,17 +196,25 @@ mistaken for a single word and dropped.
 
 Independently of the batch path, the mixed stream is forwarded to the audio
 gateway, which sends back interim text. The gateway is a cloud streaming
-session (Gemini Live or OpenAI Realtime, sub-second partials) or, when the
+session (Gemini Live or OpenAI Realtime) or, when the
 `audio_gateway` agent is set to `local-parakeet-live` (English) or
 `local-parakeet-v3-live` (25 European languages), the on-device local
 captioner (`backend/app/services/local_live_captioner.py`): it batches the
-incoming audio into short, non-overlapping chunks committed roughly every 3
-seconds (chunks under 1 second are held for more context) and transcribes
-each with local Parakeet ONNX. No cloud call is made, so it works under
+incoming audio roughly every 3 seconds and holds chunks under 1 second for
+more context. When Parakeet v3 returns no text for a speech chunk up to
+4 seconds long, the captioner retries it once with the next chunk. This can
+delay a missed phrase by one interval. Audio that already produced a caption
+is never replayed. No cloud call is made, so it works under
 Privacy First; it is experimental and CPU-heavy, and latency is about one
 commit interval rather than sub-second. Interim text is display-only; the
 diarized batch transcript is the source of truth that agents analyze and
 that gets persisted.
+
+The dedicated Gemini Transcribe Live 1 gateway uses verbatim text mode.
+Only finalized phrases are appended to the live caption stream. Speculative
+partial phrases can change and would duplicate text in an append-only display.
+Gemini Transcribe 1 for batch audio accepts a WAV segment and a language hint
+without a text prompt. Choosing either model leaves the other path unchanged.
 
 ## Audio storage and re-transcription
 

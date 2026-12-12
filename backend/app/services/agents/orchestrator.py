@@ -35,7 +35,7 @@ from app.services.agents.activity import (
 )
 from app.services.agents.base import TranscriptBuffer
 from app.services.agents.speaker_context import build_speaker_aliases, speaker_display_name
-from app.services.agents.consolidated_analyst import ConsolidatedAnalystAgent
+from app.services.agents.consolidated_analyst import ConsolidatedAnalystAgent, analyst_suppressed_types
 from app.services.agents.event_bus import CooldownSubscriber, EventBus
 from app.services.agents.objection_handler import ObjectionHandlerAgent
 from app.services.agents.opportunity_specialist import run_opportunity_specialist_cycle
@@ -349,41 +349,11 @@ class AgentOrchestrator:
 
         # Consolidated text analyst (includes question generation). Built before
         # the activity roster so its active lens count rides in the snapshot.
-        enabled_types: set[str] = set()
-        ca_cfg = self._agent_configs.get("consolidated_analyst")
-        if ca_cfg and ca_cfg.sub_types:
-            enabled_types = {t.strip() for t in ca_cfg.sub_types.split(",") if t.strip()}
-        else:
-            # Fallback to config.py settings
-            enabled_types.add("question")
-            if settings.AGENT_OBSERVER_ENABLED:
-                enabled_types.add("observation")
-            if settings.AGENT_OPPORTUNITY_SCOUT_ENABLED:
-                enabled_types.add("opportunity")
-            if settings.AGENT_ACTION_TRACKER_ENABLED:
-                enabled_types.add("action_item")
-
-        # Configurable lens definitions (JSON column); None falls back to the
-        # defaults filtered by the legacy sub_types selection above.
-        ca_lenses: list | None = None
-        raw_lenses = (getattr(ca_cfg, "lenses", "") or "") if ca_cfg else ""
-        if raw_lenses.strip():
-            try:
-                parsed = json.loads(raw_lenses)
-                if isinstance(parsed, list):
-                    ca_lenses = parsed
-            except json.JSONDecodeError:
-                logger.warning("[orchestrator] invalid lenses JSON on consolidated_analyst; using defaults")
-
-        ca_model = _get_model("consolidated_analyst")
-        self.consolidated_agent = ConsolidatedAnalystAgent(
-            enabled_types=enabled_types or None,
-            model_override=ca_model,
-            prompt_override=_get_prompt("consolidated_analyst") or None,
-            meeting_context_text=self.meeting_context_text,
-            lenses=ca_lenses,
+        self.consolidated_agent = ConsolidatedAnalystAgent.from_config(
+            self._agent_configs.get("consolidated_analyst"),
             session_id=session_id,
-            suppressed_types=self._suppressed_analyst_types(),
+            meeting_context_text=self.meeting_context_text,
+            meeting_type=self.meeting_type,
         )
 
         activity_agents = []
@@ -664,16 +634,6 @@ class AgentOrchestrator:
         self.meeting_context_text = build_meeting_context_text(self.meeting_type, self.meeting_context)
         self._offering_matching_enabled = should_match_offerings(self.meeting_type)
 
-    def _suppressed_analyst_types(self) -> set[str]:
-        """Item types the analyst should not produce for this meeting type.
-
-        Opportunity scouting only pays off when the offering specialist can
-        enrich the result. On a meeting type where offering matching is off,
-        the lens produced 57 of 199 insights on a measured call and every one
-        carried an empty offering_match, so it is dropped from the prompt.
-        """
-        return set() if self._offering_matching_enabled else {"opportunity"}
-
     def update_meeting_context(self, meeting_type: str | None = None, meeting_context: str | None = None):
         """Apply a mid-call session context edit to the running text agents."""
         if meeting_type is not None:
@@ -682,7 +642,7 @@ class AgentOrchestrator:
             self.meeting_context = meeting_context
         self._derive_meeting_context()
         self.consolidated_agent.meeting_context_text = self.meeting_context_text
-        self.consolidated_agent.set_suppressed_types(self._suppressed_analyst_types())
+        self.consolidated_agent.set_suppressed_types(analyst_suppressed_types(self.meeting_type))
         self.objection_agent.update_meeting_context(self.meeting_context_text)
         # If the type change turned offering matching on, the specialist may not be wired yet.
         self._wire_opportunity_specialist()
@@ -1378,6 +1338,7 @@ class AgentOrchestrator:
                     doc_summaries=self.doc_summaries,
                     speakers=self.speakers,
                     active_questions=self.active_questions,
+                    board_notes=self._board_stubs,
                 )
 
                 saved_count = 0

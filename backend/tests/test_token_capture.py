@@ -48,7 +48,8 @@ def _message(usage_metadata=None, server_content=None):
 
 def _gateway(events, session_id=None):
     gateway = GeminiLiveSession(session_id=session_id or uuid.uuid4())
-    gateway.session = SimpleNamespace(receive=lambda: _AsyncEvents(events))
+    stream = _AsyncEvents(events)
+    gateway.session = SimpleNamespace(receive=lambda: stream)
     return gateway
 
 
@@ -74,6 +75,25 @@ class TokenCaptureTests(unittest.IsolatedAsyncioTestCase):
         record.assert_awaited_once_with(session_id, "batch_transcriber", transcriber._model_id, response.usage_metadata)
 
     # --- Gemini Live: one pending usage per turn, flushed when the turn ends ---
+
+    async def test_transcribe_live_appends_final_phrases_across_sdk_turns(self):
+        gateway = GeminiLiveSession(model_override="gemini-transcribe-live-1")
+        partial = _content()
+        partial.interim_input_transcription = SimpleNamespace(text="We can")
+        first = _content(turn_complete=True)
+        first.input_transcription = SimpleNamespace(text="We can start.")
+        second = _content(turn_complete=True)
+        second.input_transcription = SimpleNamespace(text="Please go ahead.")
+        turns = iter([
+            _AsyncEvents([_message(None, partial), _message(None, first)]),
+            _AsyncEvents([_message(None, second)]),
+            _AsyncEvents([]),
+        ])
+        gateway.session = SimpleNamespace(receive=lambda: next(turns))
+        self.assertEqual(
+            ["We can start.", "Please go ahead."],
+            [item["data"] for item in await _drain(gateway)],
+        )
 
     async def test_gemini_live_growing_per_chunk_usage_records_once_at_its_final_value(self):
         """If usage rides every audio chunk with counts that grow through the

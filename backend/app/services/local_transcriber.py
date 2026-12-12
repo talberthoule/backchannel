@@ -10,6 +10,7 @@ import asyncio
 import logging
 import threading
 
+from app.config import settings
 from app.services.audio_utils import pcm16_to_float32
 from app.services.batch_transcriber import (
     TranscriptionError,
@@ -64,6 +65,20 @@ def _watch_growth(key: str, path, stop: threading.Event) -> None:
         model_downloads.advance(key, _dir_size(path))
 
 
+def _asr_options(model_id: str) -> dict:
+    options = {"quantization": LOCAL_MODEL_QUANTIZATION.get(model_id)}
+    if model_id == "local-parakeet-tdt-0.6b-v3":
+        # Short bursts share the CPU with the diarizer. On a 15s German clip,
+        # four threads without idle spinning used 2.6 CPU-s vs 29 at default.
+        import onnxruntime as ort
+
+        session = ort.SessionOptions()
+        session.intra_op_num_threads = settings.PARAKEET_V3_ONNX_THREADS
+        session.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        options["sess_options"] = session
+    return options
+
+
 def _load_model(model_id: str):
     with _load_lock:
         if model_id not in _loaded:
@@ -93,7 +108,7 @@ def _load_model(model_id: str):
             try:
                 with track("ASR model download"):
                     _loaded[model_id] = onnx_asr.load_model(
-                        name, path, quantization=LOCAL_MODEL_QUANTIZATION.get(model_id)
+                        name, path, **_asr_options(model_id)
                     )
             except Exception as exc:  # noqa: BLE001 - recorded for the UI, then re-raised
                 if watcher is not None:

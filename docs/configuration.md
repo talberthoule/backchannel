@@ -95,12 +95,17 @@ Each transcriber that can use the language receives it:
 | Local Whisper (`local-whisper-base`, `local-whisper-large-v3-turbo`) | onnx-asr `recognize(..., language=code)` |
 | Local Parakeet v2 (`local-parakeet-tdt-0.6b`, `local-parakeet-live`) | Not sent: English-only |
 | Local Parakeet v3 (`local-parakeet-tdt-0.6b-v3`, `local-parakeet-v3-live`) | Not sent: detects which of its 25 European languages is spoken |
-| Gemini batch, OpenAI chat audio | A sentence in the transcription prompt naming the language |
+| Gemini Transcribe 1 and Gemini Transcribe Live 1 | A BCP-47 locale in the speech configuration, for example `de-DE` or `ja-JP` |
+| General Gemini batch models, OpenAI chat audio | A sentence in the transcription prompt naming the language |
 | OpenAI `/v1/audio/transcriptions` | The `language` form field |
-| Gemini Live captions | `AudioTranscriptionConfig(language_codes=[code])` |
+| Gemini 3.1 Flash Live captions | `AudioTranscriptionConfig(language_codes=[code])` |
 | OpenAI Realtime captions | `language` in the session's `audio.input.transcription` |
 
-With `auto`, nothing is sent and each provider detects the language itself.
+With `auto`, each provider detects the language itself. The dedicated Gemini
+Transcribe models use an empty hint list for `auto`. With a language selected,
+Backchannel maps it to a supported locale. Where there are regional variants,
+the defaults include US English, Latin American Spanish, Brazilian Portuguese,
+Egyptian Arabic and simplified Mandarin Chinese.
 Models transcribe in the language spoken and never translate, so a speaker
 who switches languages mid-call keeps their own words. The setting applies
 when a call starts or resumes and to every audio import or re-transcription
@@ -388,8 +393,9 @@ small quota both go badly. These settings bound it.
 | `DIARIZER_VAD_ONNX_THREADS` | 1 | Intra-op threads for Silero VAD. It is an LSTM over one 512-sample frame with nothing to parallelize; the ORT default cost 5x the CPU for about 9% of wall time |
 | `DIARIZER_EMBED_ONNX_THREADS` | `min(4, cores / 2)` | Intra-op threads for the WeSpeaker embedding model. Bounding the pool cuts CPU roughly 4x and costs some wall time |
 | `DIARIZER_EMBED_ONNX_SPIN` | `false` | Let ORT spin-wait between embedding calls. Segments arrive seconds apart, so that spin is charged to the VAD; leaving this off measured no downside |
+| `PARAKEET_V3_ONNX_THREADS` | `min(4, cores / 2)` | Threads for Parakeet v3 batch and live captions. The shared pool sleeps between segments. Restart the backend and rerun the fit test after changing this value. |
 
-Both thread counts are clamped to at least 1: ORT reads 0 as "use every core",
+All thread counts are clamped to at least 1: ORT reads 0 as "use every core",
 which is the default these settings exist to avoid. Raising
 `DIARIZER_EMBED_ONNX_THREADS` trades CPU for latency on the foreground
 transcript-import path; the live path has ample headroom either way.
@@ -422,7 +428,25 @@ ONNX models and models served by an on-prem endpoint, and is the flag the
 Privacy First UI admission keys off; `endpoint_id` is set for models served
 by a saved custom endpoint.
 
-Current entries include Google Gemini text/audio models
+For calls where speech recognition is the only audio task, the Google
+[batch transcriber](https://aistudio.google.com/docs/models/gemini-transcribe-1)
+(`gemini-transcribe-1`) and [live captioner](https://aistudio.google.com/docs/models/gemini-transcribe-live-1)
+(`gemini-transcribe-live-1`) can be selected independently in **Transcription & Audio**.
+Both require a Google key. Privacy First and PII Shield block cloud audio.
+Backchannel keeps using its own diarization and sends one segment at a time
+for the saved transcript.
+
+For text analysis, try [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)
+(`gpt-6-luna`) for frequent checks and [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
+(`gpt-6.1-terra`) for live analysis. For more complex briefing reviews,
+[GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol)
+(`gpt-6.2-sol`) and [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+(`gpt-6.3-astra`) use at least low reasoning effort. These four models use
+Chat Completions without an explicit temperature. Standard cost estimates
+exclude cache-write premiums and long-context surcharges. Existing selections
+and default recommendations stay in place.
+
+Other entries include Google Gemini text/audio models
 (`gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-3-flash-preview`, `gemini-3.1-pro-preview`,
 `gemini-3.1-flash-lite`, `gemini-2.5-flash`, `gemini-2.5-flash-lite`,
 `gemini-2.5-pro`), the live gateway model

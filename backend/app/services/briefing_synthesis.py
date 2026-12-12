@@ -403,7 +403,7 @@ async def _build_context(
             result = await db.execute(
                 select(Speaker).where(Speaker.session_id == session_id).order_by(Speaker.created_at)
             )
-            speakers = [_speaker_dict(s) for s in result.scalars().all()]
+            speakers = [speaker_dict(s) for s in result.scalars().all()]
 
         if active_questions is None:
             result = await db.execute(
@@ -448,7 +448,7 @@ async def _build_context(
     )
 
 
-def _speaker_dict(speaker: Speaker) -> dict:
+def speaker_dict(speaker: Speaker) -> dict:
     return {
         "id": str(speaker.id),
         "name": speaker.name,
@@ -461,7 +461,7 @@ def _speaker_dict(speaker: Speaker) -> dict:
 
 def _speaker_owner_names(speakers: list[Speaker]) -> dict[str, str]:
     return {
-        str(speaker.id): speaker_display_name(_speaker_dict(speaker))
+        str(speaker.id): speaker_display_name(speaker_dict(speaker))
         for speaker in speakers
     }
 
@@ -539,7 +539,7 @@ def _format_transcript_entries(
         return "(No transcript yet)"
     lines = []
     for entry in entries:
-        speaker = _speaker_dict(entry.speaker) if entry.speaker else None
+        speaker = speaker_dict(entry.speaker) if entry.speaker else None
         segment = format_transcript_segment(
             entry.text,
             speaker.get("name") if speaker else "Unknown",

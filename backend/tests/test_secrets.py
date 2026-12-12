@@ -54,10 +54,20 @@ class SecretsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("", await self.secrets.get_secret(None, "credentials.google.api_key"))
 
     async def test_master_key_file_created_private(self):
-        await self.secrets.set_secret(None, "credentials.google.api_key", "x" * 20)
-        key_file = Path(self.tmp.name) / "master.key"
-        self.assertTrue(key_file.exists())
-        self.assertEqual(0o600, key_file.stat().st_mode & 0o777)
+        # Windows stat does not expose POSIX permissions. Exercise the
+        # desktop launcher's actual per-user file protection there instead.
+        windows = sys.platform == "win32"
+        env = {"CREDENTIALS_MASTER_KEY_PROTECTION": "dpapi"} if windows else {}
+        with mock.patch.dict(os.environ, env):
+            await self.secrets.set_secret(None, "credentials.google.api_key", "x" * 20)
+            key_file = Path(self.tmp.name) / "master.key"
+            self.assertTrue(key_file.exists())
+            if windows:
+                self.assertTrue(key_file.read_bytes().startswith(b"dpapi:"))
+                self.secrets._fernet = None
+                self.assertEqual("x" * 20, await self.secrets.get_secret(None, "credentials.google.api_key"))
+            else:
+                self.assertEqual(0o600, key_file.stat().st_mode & 0o777)
 
     async def test_wrong_master_key_reads_as_unset(self):
         await self.secrets.set_secret(None, "credentials.google.api_key", "sk-original")

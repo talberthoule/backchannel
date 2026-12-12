@@ -40,7 +40,7 @@ class AgentOrchestratorGracefulDrainTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("app.services.agents.orchestrator.GeminiLiveSession", return_value=AsyncMock()),
             patch(
-                "app.services.agents.orchestrator.ConsolidatedAnalystAgent",
+                "app.services.agents.orchestrator.ConsolidatedAnalystAgent.from_config",
                 return_value=consolidated_agent,
             ),
         ):
@@ -122,7 +122,7 @@ class AgentOrchestratorGracefulDrainTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("app.services.agents.orchestrator.GeminiLiveSession", return_value=AsyncMock()),
             patch(
-                "app.services.agents.orchestrator.ConsolidatedAnalystAgent",
+                "app.services.agents.orchestrator.ConsolidatedAnalystAgent.from_config",
                 return_value=consolidated_agent,
             ),
         ):
@@ -186,7 +186,7 @@ class AgentOrchestratorGracefulDrainTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("app.services.agents.orchestrator.GeminiLiveSession", return_value=AsyncMock()),
             patch(
-                "app.services.agents.orchestrator.ConsolidatedAnalystAgent",
+                "app.services.agents.orchestrator.ConsolidatedAnalystAgent.from_config",
                 return_value=consolidated_agent,
             ),
         ):
@@ -262,7 +262,7 @@ class AgentOrchestratorGracefulDrainTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("app.services.agents.orchestrator.GeminiLiveSession", return_value=AsyncMock()),
             patch(
-                "app.services.agents.orchestrator.ConsolidatedAnalystAgent",
+                "app.services.agents.orchestrator.ConsolidatedAnalystAgent.from_config",
                 return_value=consolidated_agent,
             ),
         ):
@@ -441,7 +441,7 @@ class AgentOrchestratorGracefulDrainTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("app.services.agents.orchestrator.GeminiLiveSession", return_value=AsyncMock()),
-            patch("app.services.agents.orchestrator.ConsolidatedAnalystAgent", return_value=MagicMock(enabled_types={"question"})),
+            patch("app.services.agents.orchestrator.ConsolidatedAnalystAgent.from_config", return_value=MagicMock(enabled_types={"question"})),
             patch("app.services.agents.orchestrator.async_session", return_value=fake_session),
         ):
             orchestrator = AgentOrchestrator(

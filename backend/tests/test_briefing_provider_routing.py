@@ -142,6 +142,22 @@ class LLMGenerateJsonDispatchTests(ProviderRoutingTestCase):
         self.assertEqual("BriefLensOutput", response_format["json_schema"]["name"])
         self.assertIn("Required JSON Contract", post["json"]["messages"][0]["content"])
 
+    async def test_gpt6_models_route_structured_and_plain_text_requests(self):
+        models = {"gpt-6-luna": "none", "gpt-6.1-terra": "none",
+                  "gpt-6.2-sol": "low", "gpt-6.3-astra": "low"}
+        fake = FakeHTTPX([_chat_response('{"notes":"ok"}') for _ in range(2 * len(models))])
+        self._patch_openai(fake)
+        with patch.object(llm, "_json_generation_limits_by_base_url", {}):
+            for model, effort in models.items():
+                await llm.generate_json(model, "Prompt", BriefLensOutput, reasoning_effort="none")
+                await llm.generate_text(model, "Prompt", temperature=0.2)
+                structured, plain = fake.posts[-2:]
+                self.assertEqual(effort, structured["json"]["reasoning_effort"])
+                for post in (structured, plain):
+                    self.assertEqual(model, post["json"]["model"])
+                    self.assertIn("max_completion_tokens", post["json"])
+                    self.assertNotIn("temperature", post["json"])
+
     async def test_falls_back_when_the_server_rejects_a_schema(self):
         # LM Studio answers json_schema-or-text and rejects json_object; other
         # builds do the reverse. Whichever it refuses, the call must still land.

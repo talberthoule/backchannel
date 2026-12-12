@@ -22,7 +22,7 @@ from app.services.agents.speaker_context import (
     format_speakers_list,
     resolve_speaker_reference,
 )
-from app.services.meeting_context import build_meeting_context_text, format_prompt_layers
+from app.services.meeting_context import build_meeting_context_text, format_prompt_layers, should_match_offerings
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +59,47 @@ class ConsolidatedAnalystItem(BaseModel):
 
 class ConsolidatedAnalystOutput(BaseModel):
     items: list[ConsolidatedAnalystItem]
+
+
+class ImportedAnalystItem(ConsolidatedAnalystItem):
+    answer_summary: str | None = None
+    needs_followup: bool = False
+    followup_question: str | None = None
+
+
+class ImportedAnalystOutput(BaseModel):
+    items: list[ImportedAnalystItem]
+
+
+def analyst_suppressed_types(meeting_type: str | None) -> set[str]:
+    # Only scout opportunities when the specialist can enrich them (ALP-286).
+    return set() if should_match_offerings(meeting_type) else {"opportunity"}
+
+
+def _configured_types(config) -> set[str]:
+    sub_types = getattr(config, "sub_types", "")
+    if sub_types:
+        return {t.strip() for t in sub_types.split(",") if t.strip()}
+    enabled = {"question"}
+    if settings.AGENT_OBSERVER_ENABLED:
+        enabled.add("observation")
+    if settings.AGENT_OPPORTUNITY_SCOUT_ENABLED:
+        enabled.add("opportunity")
+    if settings.AGENT_ACTION_TRACKER_ENABLED:
+        enabled.add("action_item")
+    return enabled
+
+
+def _configured_lenses(config) -> list | None:
+    raw = getattr(config, "lenses", "") or ""
+    if raw.strip():
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                return parsed
+        except json.JSONDecodeError:
+            logger.warning("Invalid consolidated analyst lenses, using defaults")
+    return None
 
 
 def normalize_type_slug(raw: object) -> str:
@@ -127,7 +168,7 @@ def _normalize_speaker_id(
 
 
 class ConsolidatedAnalystAgent:
-    """Single-call analyst that produces all three insight types."""
+    """Produce findings across the active lenses in one structured call."""
 
     def __init__(
         self,
@@ -156,6 +197,19 @@ class ConsolidatedAnalystAgent:
         self.meeting_context_text = meeting_context_text or build_meeting_context_text()
         self._session_id = session_id
         self.last_outcome: dict | None = None
+
+    @classmethod
+    def from_config(cls, config, *, session_id: uuid.UUID, meeting_context_text: str, meeting_type: str | None):
+        """Use the same lens selection for live calls and explicit Analyze requests."""
+        return cls(
+            enabled_types=_configured_types(config) or None,
+            model_override=getattr(config, "model_id", ""),
+            prompt_override=getattr(config, "prompt", "") or None,
+            meeting_context_text=meeting_context_text,
+            lenses=_configured_lenses(config),
+            session_id=session_id,
+            suppressed_types=analyst_suppressed_types(meeting_type),
+        )
 
     def _compose_lenses(self):
         """(Re)build the lens sections and enabled types from the stored config.
@@ -222,12 +276,14 @@ class ConsolidatedAnalystAgent:
         speakers: list[dict],
         active_questions: list[dict] | None = None,
         board_notes: list[dict] | None = None,
+        *,
+        imported: bool = False,
     ) -> list[dict]:
         """Execute one analysis cycle. Returns list of insight dicts with item_type and agent_source."""
         directives_text = "\n".join(f"- {d}" for d in directives) if directives else "(No directives set)"
         # Derived from the same ordered roster the transcript window was
-            # rendered against, so the legend and the lines agree without
-            # anything being stored or passed between them.
+        # rendered against, so the legend and the lines agree without
+        # anything being stored or passed between them.
         aliases = build_speaker_aliases(speakers)
         speakers_text = format_speakers_list(speakers, aliases)
         valid_speaker_ids = {str(s["id"]) for s in speakers if s.get("id")}
@@ -264,16 +320,33 @@ class ConsolidatedAnalystAgent:
             item_type_values=self._item_type_values,
         )
 
+        schema = ConsolidatedAnalystOutput
+        if imported:
+            system = (system or "") + (
+                "\nAnalyze this entire completed meeting. Prioritize the most important "
+                "findings across the transcript. Frame open questions for future follow-up."
+            )
+            if "question" in self.enabled_types:
+                schema = ImportedAnalystOutput
+                system += (
+                    " For questions asked and answered in the transcript, use item_type "
+                    "'question' and include a concise answer_summary. If the answer leaves "
+                    "a gap, set needs_followup to true and include a followup_question. "
+                    "Leave answer_summary empty for unanswered questions."
+                )
         try:
             output = await generate_json(
                 self._model,
                 prompt,
-                ConsolidatedAnalystOutput,
+                schema,
                 session_id=self._session_id,
-                source="consolidated_analyst",
+                source="analyze" if imported else "consolidated_analyst",
                 system=system,
             )
         except Exception as e:
+            if imported:
+                # Never mark an import complete on a provider or validation failure.
+                raise
             logger.error(f"[consolidated_analyst] API call failed: {e}")
             if isinstance(e, (json.JSONDecodeError, ValidationError)):
                 self.last_outcome = {

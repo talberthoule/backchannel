@@ -116,7 +116,7 @@ class UpdateMeetingContextTests(unittest.IsolatedAsyncioTestCase):
         orchestrator = make_orchestrator(meeting_type="internal_checkin")
 
         self.assertFalse(orchestrator._offering_matching_enabled)
-        self.assertEqual({"opportunity"}, orchestrator._suppressed_analyst_types())
+        self.assertEqual({"opportunity"}, orchestrator.consolidated_agent._suppressed_types)
         agent = orchestrator.consolidated_agent
         self.assertNotIn("opportunity", agent.enabled_types)
         # Suppression removes the lens from the prompt, not just from the output.
@@ -130,7 +130,7 @@ class UpdateMeetingContextTests(unittest.IsolatedAsyncioTestCase):
         orchestrator = make_orchestrator(meeting_type="client_sales")
 
         self.assertTrue(orchestrator._offering_matching_enabled)
-        self.assertEqual(set(), orchestrator._suppressed_analyst_types())
+        self.assertEqual(set(), orchestrator.consolidated_agent._suppressed_types)
         self.assertIn("opportunity", orchestrator.consolidated_agent.enabled_types)
 
     async def test_type_change_recomposes_the_analyst_lenses_mid_call(self):

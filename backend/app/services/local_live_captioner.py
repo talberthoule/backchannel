@@ -2,9 +2,9 @@
 
 Same surface as GeminiLiveSession / OpenAIRealtimeSession (connect / send_audio /
 receive_responses / close), but instead of a streaming cloud session it batches
-incoming mic audio into short, NON-overlapping chunks and transcribes each with a
+incoming mic audio into short chunks and transcribes each with a
 local ONNX ASR model (Parakeet by default). Non-overlapping matters because the
-frontend *appends* interim text; a re-transcribed rolling window would duplicate.
+frontend *appends* interim text; only chunks that never emitted text can be retried.
 
 This is a pseudo-live captioner: latency is roughly one commit interval (~3s),
 not the sub-second partials the cloud gateways give. It is CPU-heavy - it shares
@@ -17,6 +17,7 @@ import asyncio
 import logging
 
 from app.services.audio_utils import synthetic_speech_clip
+from app.services.batch_transcriber import _audio_has_speech_energy
 from app.services.local_transcriber import LocalTranscriber
 
 logger = logging.getLogger(__name__)
@@ -98,9 +99,8 @@ class LocalLiveCaptioner:
             del self._pending[:overflow]
 
     async def receive_responses(self):
-        """Every commit interval, transcribe the accumulated (non-overlapping)
-        chunk and yield it. Single-flight: the next chunk accumulates while this
-        one transcribes, so it never overlaps or runs two transcriptions at once."""
+        """Transcribe one chunk at a time while the next chunk accumulates."""
+        missed = b""
         while not self._closed:
             await asyncio.sleep(self._commit_seconds)
             if self._closed:
@@ -109,13 +109,24 @@ class LocalLiveCaptioner:
                 continue
             chunk = bytes(self._pending)
             self._pending = bytearray()
+            # Short v3 windows sometimes decode to nothing even with clear
+            # speech. Give one unshown chunk the next window's context.
+            retry = missed
+            missed = b""
             try:
-                text = await self._transcriber.transcribe_segment(chunk)
+                text = await self._transcriber.transcribe_segment(retry + chunk)
             except Exception as exc:  # noqa: BLE001 - one bad chunk should not end captions
                 logger.warning("Local live caption chunk failed: %s", exc)
                 continue
             if text and text.strip():
                 yield {"type": "transcript", "data": text}
+            elif (
+                self._asr_model_id == "local-parakeet-tdt-0.6b-v3"
+                and not retry
+                and len(chunk) <= 4 * _PCM_BYTES_PER_SECOND
+                and _audio_has_speech_energy(chunk)
+            ):
+                missed = chunk
 
     async def close(self):
         self._closed = True

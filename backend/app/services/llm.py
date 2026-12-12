@@ -213,7 +213,7 @@ async def _call_openai(model_id: str, endpoint: OpenAIEndpoint, prompt: str, sys
         messages.append({"role": "system", "content": system})
     messages.append({"role": "user", "content": prompt})
     payload: dict = {"model": endpoint.model, "messages": messages}
-    if temperature is not None:
+    if temperature is not None and not model_id.startswith("gpt-6"):
         payload["temperature"] = temperature
     _apply_output_budget(payload, model_id)
     async with httpx.AsyncClient(timeout=_request_timeout(model_id)) as client:
@@ -499,9 +499,13 @@ def _openai_generation_limits(model_id: str, reasoning_effort: str | None) -> di
         return {}
     limits: dict = {}
     effort = reasoning_effort or settings.LLM_JSON_REASONING_EFFORT
+    # Sol and Astra require reasoning. Omit sampling controls on GPT-6
+    # so a rejected temperature cannot disable effort across the endpoint.
+    if model_id in {"gpt-6.2-sol", "gpt-6.3-astra"} and effort == "none":
+        effort = "low"
     if effort:
         limits["reasoning_effort"] = effort
-    if settings.LLM_JSON_TEMPERATURE >= 0:
+    if settings.LLM_JSON_TEMPERATURE >= 0 and not model_id.startswith("gpt-6"):
         limits["temperature"] = settings.LLM_JSON_TEMPERATURE
     return limits
 

@@ -63,6 +63,25 @@ TRANSCRIPTION_LANGUAGES: dict[str, str] = {
 }
 
 
+# Gemini Transcribe publishes specific BCP-47 locales. The workspace
+# stores a language only, so these are recognition hints, never translations.
+_GEMINI_TRANSCRIBE_LOCALES = {
+    "en": "en-US", "de": "de-DE", "fr": "fr-FR", "es": "es-419", "it": "it-IT",
+    "pt": "pt-BR", "nl": "nl-NL", "pl": "pl-PL", "ru": "ru-RU", "uk": "uk-UA",
+    "zh": "cmn-Hans-CN", "ja": "ja-JP", "ko": "ko-KR", "ar": "ar-EG",
+    "bg": "bg-BG", "hr": "hr-HR", "cs": "cs-CZ", "da": "da-DK", "et": "et-EE",
+    "fi": "fi-FI", "el": "el-GR", "he": "he-IL", "hi": "hi-IN", "hu": "hu-HU",
+    "id": "id-ID", "lv": "lv-LV", "lt": "lt-LT", "ms": "ms-MY", "mt": "mt-MT",
+    "no": "nb-NO", "ro": "ro-RO", "sk": "sk-SK", "sl": "sl-SI", "sv": "sv-SE",
+    "th": "th-TH", "tr": "tr-TR", "vi": "vi-VN",
+}
+
+
+def gemini_transcribe_locales(language: object) -> list[str]:
+    locale = _GEMINI_TRANSCRIBE_LOCALES.get(normalize_language(language))
+    return [locale] if locale else []
+
+
 def normalize_language(value: object) -> str:
     """A supported ISO 639-1 code, or "auto" for anything else (including blank)."""
     code = str(value or "").strip().lower()

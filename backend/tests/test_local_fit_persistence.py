@@ -7,7 +7,6 @@ look like they had not been saved.
 
 import json
 import unittest
-from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest import mock
 
@@ -34,7 +33,6 @@ def _current_result(**extra):
         **stamp_fit_record(
             {"model_id": "local-fit", "endpoint_fingerprint": None},
             HOST,
-            measured_at=datetime(2026, 7, 28, tzinfo=timezone.utc),
         ),
         **extra,
     }
@@ -175,8 +173,9 @@ class FitResultPersistenceTests(unittest.IsolatedAsyncioTestCase):
 
 class SummaryIncludesLastResultTests(unittest.IsolatedAsyncioTestCase):
     async def test_summary_exposes_the_last_result(self):
+        result = _current_result()
         store = _FakeSettingsStore(
-            {local_fit.LOCAL_FIT_RESULT_KEY: json.dumps(_current_result())}
+            {local_fit.LOCAL_FIT_RESULT_KEY: json.dumps(result)}
         )
         db = _FakeDB(store)
         with (
@@ -189,7 +188,7 @@ class SummaryIncludesLastResultTests(unittest.IsolatedAsyncioTestCase):
             summary = await local_fit.summarize_local_fit(db)
 
         self.assertIn("last_result", summary)
-        self.assertEqual("2026-07-28T00:00:00+00:00", summary["last_result"]["measured_at"])
+        self.assertEqual(result["measured_at"], summary["last_result"]["measured_at"])
 
 
 if __name__ == "__main__":
