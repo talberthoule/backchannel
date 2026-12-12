@@ -1,0 +1,32 @@
+name: Compose smoke
+
+# Run against the proposed release commit or the published source tag.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build the default backend and frontend without provider credentials
+        run: |
+          touch .env
+          docker compose build
+      - name: Check the image without source mounts or network access
+        run: |
+          image="$(docker compose config --images | grep -- '-backend$')"
+          docker run --rm --network none "$image" python -c '
+          import httpx
+          from app.main import app
+          from app.services.nemotron_asr import NemotronUnified
+          from onnx_asr.preprocessors.numpy_preprocessor import NemoPreprocessorNumpy
+          NemoPreprocessorNumpy("nemo128")
+          assert app.routes
+          '

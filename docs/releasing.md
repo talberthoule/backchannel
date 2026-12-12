@@ -482,6 +482,11 @@ $publishedAt = [DateTimeOffset]::Parse(
 A retry is safe only when release and platform metadata match byte-for-byte.
 Use a new patch version to correct an already published platform.
 
+To verify the default Compose build on an isolated GitHub runner, use
+`gh workflow run compose-smoke.yml --ref vX.Y.Z` with the release tag. The
+manual job builds both images without provider credentials and checks the
+backend imports and speech preprocessor with networking off.
+
 Do not call the release complete until every platform build and publication
 passes, each platform appears in the entitled portal as soon as it completes,
 downloads match manifest sizes and SHA-256 values, the macOS cache is deleted,
