@@ -28,6 +28,7 @@ from app.services.transcript_refiner import (
     refine_session,
     update_payload as refiner_update_payload,
 )
+from app.services.agents.insight_selection import texts_similar as _texts_similar
 from app.services.agents.activity import (
     ActivityRegistry,
     classify_error,
@@ -88,7 +89,7 @@ _DEDUP_WINDOW_SECONDS = 300
 _MAX_ACTIVE_QUESTIONS = 24
 
 # Non-question insights already saved this call, stubbed for the analyst's
-# "already on the board" context. The emission-time word-overlap dedup only
+# "already on the board" context. The emission-time text comparison only
 # reaches back _DEDUP_WINDOW_SECONDS and active_questions only carries
 # item_type question, so nothing stopped the analyst from re-proposing a
 # minute-12 observation at minute 40 in fresh words; the synthesizer then had
@@ -220,16 +221,6 @@ async def _emit_progress(
     )
 
 
-def _texts_similar(a: str, b: str, threshold: float = 0.6) -> bool:
-    """Simple word-overlap similarity check for near-duplicate detection."""
-    words_a = set(a.lower().split())
-    words_b = set(b.lower().split())
-    if not words_a or not words_b:
-        return False
-    overlap = len(words_a & words_b)
-    return overlap / min(len(words_a), len(words_b)) >= threshold
-
-
 class AgentOrchestrator:
     """Central coordinator for all agents with event-driven coordination."""
 
@@ -254,7 +245,7 @@ class AgentOrchestrator:
         self.websocket = websocket
         self.directives = directives
         self.doc_summaries = doc_summaries
-        self.active_questions = active_questions
+        self.active_questions = active_questions[-_MAX_ACTIVE_QUESTIONS:]
         self.speakers = speakers
         self._agent_configs = agent_configs or {}
         self.local_only = local_only
@@ -1169,7 +1160,7 @@ class AgentOrchestrator:
         }
         for existing_text in self._recent_insights:
             if _texts_similar(text, existing_text):
-                logger.info(f"[{agent_source}] Skipping near-duplicate: {text[:60]}")
+                logger.info("[%s] Skipping near-duplicate insight", agent_source)
                 return False
         self._recent_insights[text] = now
 

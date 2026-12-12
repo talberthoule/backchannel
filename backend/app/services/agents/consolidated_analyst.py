@@ -11,7 +11,7 @@ import logging
 import re
 import uuid
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ValidationError, field_validator
 
 from app.config import settings
 from app.services.agents.activity import classify_error
@@ -22,6 +22,7 @@ from app.services.agents.speaker_context import (
     format_speakers_list,
     resolve_speaker_reference,
 )
+from app.services.agents.insight_selection import LIVE_SELECTION, select_findings
 from app.services.meeting_context import build_meeting_context_text, format_prompt_layers, should_match_offerings
 
 logger = logging.getLogger(__name__)
@@ -47,7 +48,7 @@ _SLUG_CLEAN_RE = re.compile(r"[^a-z0-9_]+")
 LENS_SECTIONS_PLACEHOLDER = "{lens_sections}"
 
 
-class ConsolidatedAnalystItem(BaseModel):
+class _AnalystItem(BaseModel):
     item_type: str
     question: str
     rationale: str = ""
@@ -57,11 +58,28 @@ class ConsolidatedAnalystItem(BaseModel):
     lens: str | None = None
 
 
+class ConsolidatedAnalystItem(_AnalystItem):
+    importance: int | None = None
+    duplicate_of: str | None = None
+
+    # Local endpoints sometimes return a label or a number in place of
+    # optional metadata. Preserve the underlying finding in that case.
+    @field_validator("importance", mode="before")
+    @classmethod
+    def valid_rank(cls, value):
+        return int(value) if str(value) in {"1", "2", "3", "4", "5"} else None
+
+    @field_validator("duplicate_of", mode="before")
+    @classmethod
+    def valid_reference(cls, value):
+        return value if isinstance(value, str) else None
+
+
 class ConsolidatedAnalystOutput(BaseModel):
     items: list[ConsolidatedAnalystItem]
 
 
-class ImportedAnalystItem(ConsolidatedAnalystItem):
+class ImportedAnalystItem(_AnalystItem):
     answer_summary: str | None = None
     needs_followup: bool = False
     followup_question: str | None = None
@@ -287,8 +305,17 @@ class ConsolidatedAnalystAgent:
         aliases = build_speaker_aliases(speakers)
         speakers_text = format_speakers_list(speakers, aliases)
         valid_speaker_ids = {str(s["id"]) for s in speakers if s.get("id")}
+        board: dict[str, str] = {}
+
+        def label(text: str) -> str:
+            if imported:
+                return ""
+            key = f"B{len(board) + 1}"
+            board[key] = text
+            return f" ({key})"
+
         if active_questions:
-            aq_text = "\n".join(f'- "{q["question"]}"' for q in active_questions)
+            aq_text = "\n".join(f'- "{q["question"]}"{label(q["question"])}' for q in active_questions)
         else:
             aq_text = "(No questions suggested yet)"
         # Everything else already on the board rides in the same placeholder,
@@ -297,6 +324,7 @@ class ConsolidatedAnalystAgent:
         if board_notes:
             notes_text = "\n".join(
                 f'- [{note.get("item_type") or "insight"}] {note.get("text") or ""}'
+                f'{label(note.get("text") or "")}'
                 for note in board_notes
             )
             aq_text += (
@@ -334,6 +362,10 @@ class ConsolidatedAnalystAgent:
                     "a gap, set needs_followup to true and include a followup_question. "
                     "Leave answer_summary empty for unanswered questions."
                 )
+        else:
+            system = (system or "").replace(
+                "Return 0-3 items per lens.", "Rank findings across lenses."
+            ) + LIVE_SELECTION
         try:
             output = await generate_json(
                 self._model,
@@ -361,7 +393,12 @@ class ConsolidatedAnalystAgent:
                 }
             return []
 
-        raw_items = [item.model_dump(exclude_unset=True) for item in output.items]
+        live_only = {"importance", "duplicate_of"} if imported else None
+        raw_items = [item.model_dump(exclude_unset=True, exclude=live_only) for item in output.items]
+        # Keep F numbers stable even when a prior item fails validation.
+        if not imported:
+            for position, item in enumerate(raw_items, 1):
+                item["_position"] = position
         items = self._parse_response(raw_items, valid_speaker_ids, aliases)
         logger.info(f"[consolidated_analyst] parsed {len(items)} items from response")
 
@@ -380,11 +417,23 @@ class ConsolidatedAnalystAgent:
             item["lens_label"] = self._resolve_lens_label(item.pop("lens", None), itype)
             results.append(item)
 
+        deduped = unselected = 0
+        if not imported:
+            results, deduped, unselected = select_findings(results, board)
         if results:
             self.last_outcome = {
                 "kind": "insights",
                 "detail": f"{len(results)} usable insight{'s' if len(results) != 1 else ''}",
                 "items": len(results),
+                "deduped": deduped,
+                "unselected": unselected,
+            }
+        elif deduped:
+            self.last_outcome = {
+                "kind": "all_deduped",
+                "detail": "All findings already appeared on the board",
+                "items": 0,
+                "deduped": deduped,
             }
         elif not raw_items:
             self.last_outcome = {

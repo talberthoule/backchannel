@@ -637,7 +637,7 @@ async def _audio_websocket(websocket: WebSocket, session_id: uuid.UUID):
                 Question.session_id == session_id,
                 Question.answered.is_(False),
                 Question.dismissed.is_(False),
-            )
+            ).order_by(Question.created_at, Question.id)
         )
         existing_questions = []
         board_stubs = []

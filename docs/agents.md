@@ -304,11 +304,20 @@ snapshots during the call.
 
 1. A text agent proposes an item (question, observation, opportunity,
    objection, or action item) with a type and content.
-2. The orchestrator deduplicates it against recent items using simple
-   word-overlap similarity within a 300-second sliding window
-   (`orchestrator.py`). Restatements cluster around a minute apart, so a
-   shorter window let near-duplicates through and left the synthesizer to
-   merge them afterwards at full corpus cost.
+2. During a live call the analyst compares meaning against numbered board
+   entries and earlier candidates in its existing request. It ranks new
+   findings across lenses and keeps the two highest ranked per cycle. If
+   scores are missing, all distinct findings survive. Changed quantities and
+   explicit status changes override a duplicate vote. A 300-second comparison
+   catches exact and closely reworded repeats across agents. Whole-transcript
+   analysis bypasses live ranking and the two-item limit.
+
+   To compare sessions offline, save the questions API response and run
+   `python scripts/insight_redundancy.py questions.json` from `backend/`.
+   The report includes dismissed rows, counts synthesizer merge notes and
+   estimates themes using connected components at TF-IDF cosine 0.30.
+   Use the same script for both samples. The counts are estimates and should
+   be checked against distinct decisions and commitments.
 3. Surviving items are saved to the `questions` table (all item types share
    that table) and pushed to the browser as a `question` message.
 3a. The synthesizer sees the session's insights ordered by creation, but not
