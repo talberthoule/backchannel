@@ -77,6 +77,27 @@
     "noSessions": "Oturum yok",
     "dropHere": "Buraya bırakın"
   },
+  "meetingSearch": {
+    "title": "Toplantılarda ara",
+    "placeholder": "Başlıklar, dökümler ve içgörüler",
+    "all": "Tümü",
+    "questions": "Açık sorular",
+    "commitments": "Görevler",
+    "recurring": "Tekrarlanan",
+    "recent": "Son toplantılar",
+    "unanswered": "Yanıtsız sorular ve takip soruları",
+    "actions": "Biten toplantılardaki görevler",
+    "repeated": "En az iki toplantıda geçen aynı görev",
+    "results": "Biten toplantılardaki sonuçlar",
+    "failed": "Toplantılarda arama yapılamadı.",
+    "noHits": "Sonuç yok. Daha kısa bir ifade veya başka bir filtre deneyin.",
+    "noMeetings": "Henüz biten toplantı yok.",
+    "empty": "Eşleşme yok.",
+    "transcript": "Döküm",
+    "meeting": "Toplantı",
+    "meetingCount": "{{total}} toplantı",
+    "more": "Daha fazla göster"
+  },
   "search": {
     "hint": "Tarihe göre arama da yapabilirsiniz"
   },

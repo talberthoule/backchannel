@@ -77,6 +77,27 @@
     "noSessions": "Aucune session",
     "dropHere": "Déposer ici"
   },
+  "meetingSearch": {
+    "title": "Rechercher une réunion",
+    "placeholder": "Titres, transcriptions et analyses",
+    "all": "Tout",
+    "questions": "Questions ouvertes",
+    "commitments": "Actions",
+    "recurring": "Récurrentes",
+    "recent": "Réunions récentes",
+    "unanswered": "Questions sans réponse et relances",
+    "actions": "Actions des réunions terminées",
+    "repeated": "Même action dans au moins deux réunions",
+    "results": "Résultats dans les réunions terminées",
+    "failed": "Échec de la recherche.",
+    "noHits": "Aucun résultat. Essayez une phrase plus courte ou un autre filtre.",
+    "noMeetings": "Aucune réunion terminée.",
+    "empty": "Aucune correspondance.",
+    "transcript": "Transcription",
+    "meeting": "Réunion",
+    "meetingCount": "{{total}} réunions",
+    "more": "Afficher plus"
+  },
   "search": {
     "hint": "La recherche par date fonctionne aussi"
   },

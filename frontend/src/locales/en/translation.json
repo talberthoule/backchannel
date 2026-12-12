@@ -77,6 +77,27 @@
     "noSessions": "No sessions",
     "dropHere": "Drop here"
   },
+  "meetingSearch": {
+    "title": "Search meetings",
+    "placeholder": "Titles, transcripts and insights",
+    "all": "All",
+    "questions": "Open questions",
+    "commitments": "Action items",
+    "recurring": "Recurring",
+    "recent": "Recent meetings",
+    "unanswered": "Unanswered questions and follow-ups",
+    "actions": "Action items from completed meetings",
+    "repeated": "Same action in two or more meetings",
+    "results": "Matches in completed meetings",
+    "failed": "Could not search meetings.",
+    "noHits": "No matches. Try a shorter phrase or another filter.",
+    "noMeetings": "No completed meetings yet.",
+    "empty": "No matching items.",
+    "transcript": "Transcript",
+    "meeting": "Meeting",
+    "meetingCount": "{{total}} meetings",
+    "more": "Show more"
+  },
   "search": {
     "hint": "Search by date works too"
   },

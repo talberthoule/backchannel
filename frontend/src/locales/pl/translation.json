@@ -77,6 +77,27 @@
     "noSessions": "Brak sesji",
     "dropHere": "Upuść tutaj"
   },
+  "meetingSearch": {
+    "title": "Szukaj spotkań",
+    "placeholder": "Tytuły, transkrypcje i wnioski",
+    "all": "Wszystko",
+    "questions": "Otwarte pytania",
+    "commitments": "Zadania",
+    "recurring": "Powtarzające się",
+    "recent": "Ostatnie spotkania",
+    "unanswered": "Pytania bez odpowiedzi i pytania dodatkowe",
+    "actions": "Zadania z zakończonych spotkań",
+    "repeated": "To samo zadanie na co najmniej dwóch spotkaniach",
+    "results": "Wyniki w zakończonych spotkaniach",
+    "failed": "Nie udało się wyszukać spotkań.",
+    "noHits": "Brak wyników. Spróbuj krótszej frazy lub innego filtra.",
+    "noMeetings": "Brak zakończonych spotkań.",
+    "empty": "Brak pasujących elementów.",
+    "transcript": "Transkrypcja",
+    "meeting": "Spotkanie",
+    "meetingCount": "Liczba spotkań {{total}}",
+    "more": "Pokaż więcej"
+  },
   "search": {
     "hint": "Wyszukiwanie według daty też działa"
   },

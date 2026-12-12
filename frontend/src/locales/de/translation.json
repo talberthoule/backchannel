@@ -77,6 +77,27 @@
     "noSessions": "Keine Sitzungen",
     "dropHere": "Hier ablegen"
   },
+  "meetingSearch": {
+    "title": "Meetings durchsuchen",
+    "placeholder": "Titel, Transkripte und Erkenntnisse",
+    "all": "Alle",
+    "questions": "Offene Fragen",
+    "commitments": "Aufgaben",
+    "recurring": "Wiederholt",
+    "recent": "Letzte Meetings",
+    "unanswered": "Unbeantwortete Fragen und Rückfragen",
+    "actions": "Aufgaben aus abgeschlossenen Meetings",
+    "repeated": "Dieselbe Aufgabe in mindestens zwei Meetings",
+    "results": "Treffer in abgeschlossenen Meetings",
+    "failed": "Suche fehlgeschlagen.",
+    "noHits": "Keine Treffer. Versuchen Sie einen kürzeren Ausdruck oder einen anderen Filter.",
+    "noMeetings": "Noch keine abgeschlossenen Meetings.",
+    "empty": "Keine passenden Einträge.",
+    "transcript": "Transkript",
+    "meeting": "Meeting",
+    "meetingCount": "{{total}} Meetings",
+    "more": "Mehr anzeigen"
+  },
   "search": {
     "hint": "Die Suche nach Datum funktioniert auch"
   },

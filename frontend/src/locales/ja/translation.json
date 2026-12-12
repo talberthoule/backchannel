@@ -77,6 +77,27 @@
     "noSessions": "セッションなし",
     "dropHere": "ここにドロップ"
   },
+  "meetingSearch": {
+    "title": "会議を検索",
+    "placeholder": "タイトル、文字起こし、インサイト",
+    "all": "すべて",
+    "questions": "未解決の質問",
+    "commitments": "対応事項",
+    "recurring": "繰り返し",
+    "recent": "最近の会議",
+    "unanswered": "未回答の質問と追加の質問",
+    "actions": "終了した会議の対応事項",
+    "repeated": "複数の会議に共通する対応事項",
+    "results": "終了した会議の検索結果",
+    "failed": "会議を検索できませんでした。",
+    "noHits": "該当なし。短い語句や別のフィルターをお試しください。",
+    "noMeetings": "終了した会議はまだありません。",
+    "empty": "一致する項目はありません。",
+    "transcript": "文字起こし",
+    "meeting": "会議",
+    "meetingCount": "{{total}}件の会議",
+    "more": "さらに表示"
+  },
   "search": {
     "hint": "日付でも検索できます"
   },

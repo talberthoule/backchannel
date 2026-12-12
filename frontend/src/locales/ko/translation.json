@@ -77,6 +77,27 @@
     "noSessions": "세션 없음",
     "dropHere": "여기에 놓기"
   },
+  "meetingSearch": {
+    "title": "회의 검색",
+    "placeholder": "제목, 녹취록 및 인사이트",
+    "all": "전체",
+    "questions": "미해결 질문",
+    "commitments": "실행 항목",
+    "recurring": "반복",
+    "recent": "최근 회의",
+    "unanswered": "답변이 없는 질문과 후속 질문",
+    "actions": "종료된 회의의 실행 항목",
+    "repeated": "둘 이상의 회의에 나온 동일한 실행 항목",
+    "results": "종료된 회의 검색 결과",
+    "failed": "회의를 검색하지 못했습니다.",
+    "noHits": "결과가 없습니다. 더 짧은 문구나 다른 필터를 사용해 보세요.",
+    "noMeetings": "종료된 회의가 아직 없습니다.",
+    "empty": "일치하는 항목이 없습니다.",
+    "transcript": "녹취록",
+    "meeting": "회의",
+    "meetingCount": "회의 {{total}}건",
+    "more": "더 보기"
+  },
   "search": {
     "hint": "날짜로도 검색할 수 있습니다"
   },

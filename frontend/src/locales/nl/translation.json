@@ -77,6 +77,27 @@
     "noSessions": "Geen sessies",
     "dropHere": "Hier neerzetten"
   },
+  "meetingSearch": {
+    "title": "Vergaderingen zoeken",
+    "placeholder": "Titels, transcripties en inzichten",
+    "all": "Alles",
+    "questions": "Open vragen",
+    "commitments": "Actiepunten",
+    "recurring": "Terugkerend",
+    "recent": "Recente vergaderingen",
+    "unanswered": "Onbeantwoorde vragen en vervolgvragen",
+    "actions": "Actiepunten uit afgelopen vergaderingen",
+    "repeated": "Hetzelfde actiepunt in minstens twee vergaderingen",
+    "results": "Resultaten in afgelopen vergaderingen",
+    "failed": "Zoeken is mislukt.",
+    "noHits": "Geen resultaten. Probeer een kortere tekst of een ander filter.",
+    "noMeetings": "Nog geen afgeronde vergaderingen.",
+    "empty": "Geen overeenkomsten.",
+    "transcript": "Transcriptie",
+    "meeting": "Vergadering",
+    "meetingCount": "{{total}} vergaderingen",
+    "more": "Meer tonen"
+  },
   "search": {
     "hint": "Zoeken op datum werkt ook"
   },

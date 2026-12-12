@@ -77,6 +77,27 @@
     "noSessions": "Nenhuma sessão",
     "dropHere": "Solte aqui"
   },
+  "meetingSearch": {
+    "title": "Pesquisar reuniões",
+    "placeholder": "Títulos, transcrições e análises",
+    "all": "Tudo",
+    "questions": "Perguntas abertas",
+    "commitments": "Tarefas",
+    "recurring": "Recorrentes",
+    "recent": "Reuniões recentes",
+    "unanswered": "Perguntas sem resposta e de acompanhamento",
+    "actions": "Tarefas de reuniões encerradas",
+    "repeated": "A mesma tarefa em duas ou mais reuniões",
+    "results": "Resultados em reuniões encerradas",
+    "failed": "Falha ao pesquisar reuniões.",
+    "noHits": "Sem resultados. Tente uma frase mais curta ou outro filtro.",
+    "noMeetings": "Ainda não há reuniões encerradas.",
+    "empty": "Nenhum item correspondente.",
+    "transcript": "Transcrição",
+    "meeting": "Reunião",
+    "meetingCount": "{{total}} reuniões",
+    "more": "Mostrar mais"
+  },
   "search": {
     "hint": "Também é possível buscar por data"
   },

@@ -999,7 +999,7 @@ export default function Layout({
                 >
                   <Plus className="h-[18px] w-[18px]" aria-hidden="true" />
                 </button>
-                <button type="button" onClick={openSearch} title="Search meetings" aria-label="Search meetings"
+                <button type="button" onClick={openSearch} title={t("meetingSearch.title")} aria-label={t("meetingSearch.title")}
                   aria-haspopup="dialog" className="grid h-11 w-11 place-items-center rounded-lg text-brand-gray hover:bg-brand-light-gray-2">
                   <Search className="h-[18px] w-[18px]" aria-hidden="true" />
                 </button>
@@ -1082,7 +1082,7 @@ export default function Layout({
               <button type="button" onClick={openSearch} aria-haspopup="dialog"
                 className="mx-3 mb-2 flex min-h-11 items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-brand-dark-gray hover:bg-brand-light-gray-2">
                 <Search className="h-4 w-4 text-brand-gray" aria-hidden="true" />
-                Search meetings
+                {t("meetingSearch.title")}
               </button>
               {showSearch && (
                 <div className="px-3 pb-2">

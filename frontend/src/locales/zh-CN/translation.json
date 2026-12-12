@@ -77,6 +77,27 @@
     "noSessions": "没有会话",
     "dropHere": "拖放到此处"
   },
+  "meetingSearch": {
+    "title": "搜索会议",
+    "placeholder": "标题、转录和洞察",
+    "all": "全部",
+    "questions": "待解决问题",
+    "commitments": "行动项",
+    "recurring": "重复出现",
+    "recent": "近期会议",
+    "unanswered": "未回答的问题和后续问题",
+    "actions": "已结束会议的行动项",
+    "repeated": "至少两次会议中出现的相同行动项",
+    "results": "已结束会议中的结果",
+    "failed": "无法搜索会议。",
+    "noHits": "无匹配结果。请尝试更短的短语或其他筛选条件。",
+    "noMeetings": "还没有已结束的会议。",
+    "empty": "没有匹配项。",
+    "transcript": "转录",
+    "meeting": "会议",
+    "meetingCount": "{{total}} 次会议",
+    "more": "显示更多"
+  },
   "search": {
     "hint": "也可以按日期搜索"
   },

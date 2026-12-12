@@ -77,6 +77,27 @@
     "noSessions": "Cap sessió",
     "dropHere": "Deixa-ho anar aquí"
   },
+  "meetingSearch": {
+    "title": "Cerca reunions",
+    "placeholder": "Títols, transcripcions i idees",
+    "all": "Tot",
+    "questions": "Preguntes obertes",
+    "commitments": "Tasques",
+    "recurring": "Recurrents",
+    "recent": "Reunions recents",
+    "unanswered": "Preguntes pendents i de seguiment",
+    "actions": "Tasques de reunions finalitzades",
+    "repeated": "La mateixa tasca en dues reunions o més",
+    "results": "Resultats en reunions finalitzades",
+    "failed": "No s'han pogut cercar reunions.",
+    "noHits": "Sense resultats. Prova una frase més curta o un altre filtre.",
+    "noMeetings": "Encara no hi ha reunions finalitzades.",
+    "empty": "No hi ha coincidències.",
+    "transcript": "Transcripció",
+    "meeting": "Reunió",
+    "meetingCount": "{{total}} reunions",
+    "more": "Mostra'n més"
+  },
   "search": {
     "hint": "També pots cercar per data"
   },
