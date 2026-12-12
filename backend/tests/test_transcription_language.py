@@ -36,6 +36,7 @@ from app.services.transcription_language import (  # noqa: E402
     TRANSCRIPTION_LANGUAGES,
     language_code_or_none,
     language_options,
+    gemini_transcribe_locales,
     normalize_language,
     prompt_language_hint,
 )
@@ -208,6 +209,30 @@ class OpenAIBatchTests(unittest.IsolatedAsyncioTestCase):
 
 
 class GeminiBatchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_dedicated_transcriber_receives_only_audio_and_verbatim_config(self):
+        generate = AsyncMock(return_value=SimpleNamespace(text="Guten Tag", usage_metadata=None))
+        client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate)))
+        model = create_transcriber("gemini-transcribe-1", language="de")
+        self.assertIsInstance(model, BatchTranscriber)
+        model._client = client
+        with patch("app.services.batch_transcriber.record_token_usage", AsyncMock()) as usage:
+            self.assertEqual("Guten Tag", await model.transcribe_segment(_speech_pcm()))
+        request = generate.await_args.kwargs
+        self.assertEqual("gemini-transcribe-1", request["model"])
+        [audio] = request["contents"][0].parts
+        self.assertEqual("audio/wav", audio.inline_data.mime_type)
+        self.assertTrue(audio.inline_data.data.startswith(b"RIFF"))
+        config = request["config"].audio_transcription_config
+        self.assertEqual(["de-DE"], config.language_codes)
+        self.assertEqual("VERBATIM", config.mode)
+        self.assertEqual("gemini-transcribe-1", usage.await_args.args[2])
+
+    def test_every_workspace_language_has_a_gemini_transcribe_hint(self):
+        for code in TRANSCRIPTION_LANGUAGES:
+            self.assertEqual(1, len(gemini_transcribe_locales(code)), code)
+        self.assertEqual([], gemini_transcribe_locales("auto"))
+        self.assertEqual(["cmn-Hans-CN"], gemini_transcribe_locales("zh"))
+
     async def test_prompt_carries_the_language(self):
         captured = {}
 
@@ -228,6 +253,13 @@ class GeminiBatchTests(unittest.IsolatedAsyncioTestCase):
 
 
 class LiveGatewayTests(unittest.TestCase):
+    def test_dedicated_live_transcription_is_text_only(self):
+        config = self._gateway("gemini-transcribe-live-1", "ja")._live_config()
+        self.assertEqual(["TEXT"], config.response_modalities)
+        self.assertIsNone(config.system_instruction)
+        self.assertEqual(["ja-JP"], config.input_audio_transcription.language_codes)
+        self.assertEqual("VERBATIM", config.input_audio_transcription.mode)
+
     def test_gemini_live_sets_language_codes(self):
         config = GeminiLiveSession(model_override="gemini-3.1-flash-live-preview", language="ko")._live_config()
         self.assertEqual(["ko"], config.input_audio_transcription.language_codes)
@@ -246,7 +278,7 @@ class LiveGatewayTests(unittest.TestCase):
     def _gateway(self, model_id: str, language: str):
         config = MagicMock(enabled=True, model_id=model_id, prompt="", interval_seconds=15, sub_types="", lenses="")
         with (
-            patch("app.services.agents.orchestrator.ConsolidatedAnalystAgent", return_value=MagicMock()),
+            patch("app.services.agents.orchestrator.ConsolidatedAnalystAgent.from_config", return_value=MagicMock()),
             patch("app.services.agents.orchestrator.ObjectionHandlerAgent", return_value=MagicMock()),
         ):
             orchestrator = AgentOrchestrator(

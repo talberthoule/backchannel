@@ -53,7 +53,17 @@ class LocalModelCacheTests(unittest.TestCase):
                     ):
                         self.assertIs(sentinel, local_transcriber._load_model(model_id))
 
-                    fake_onnx_asr.load_model.assert_called_once_with(name, path, quantization=quantization)
+                    fake_onnx_asr.load_model.assert_called_once()
+                    args, kwargs = fake_onnx_asr.load_model.call_args
+                    self.assertEqual((name, path), args)
+                    self.assertEqual(quantization, kwargs["quantization"])
+                    if model_id == "local-parakeet-tdt-0.6b-v3":
+                        options = kwargs["sess_options"]
+                        self.assertEqual(local_transcriber.settings.PARAKEET_V3_ONNX_THREADS,
+                                         options.intra_op_num_threads)
+                        self.assertEqual("0", options.get_session_config_entry("session.intra_op.allow_spinning"))
+                    else:
+                        self.assertNotIn("sess_options", kwargs)
 
 
 if __name__ == "__main__":

@@ -144,7 +144,7 @@ Diarized segments are transcribed in original audio order through
 
 - `local-*` model IDs (`local-whisper-base`, `local-whisper-large-v3-turbo`,
   `local-parakeet-tdt-0.6b`, `local-parakeet-tdt-0.6b-v3`) run ONNX
-  Whisper/Parakeet locally via
+  Whisper, Parakeet, Fluid Speech Pro or Nemotron Unified ASR locally via
   `onnx-asr`. Weights download to `DATA_DIR/asr-models/` on first use; no
   API key required. That first fetch is reported through
   `/api/model-downloads` and shown in the app while it runs, so the first
@@ -169,6 +169,14 @@ The local models differ in the languages they cover:
 | `local-whisper-large-v3-turbo` | About 99; takes the meeting language, otherwise detects it. Much better than Whisper Base on Japanese and Chinese, but several times slower on CPU, so batch only | About 1.1 GB (uint8) |
 | `local-parakeet-tdt-0.6b` (v2) | English only | About 2.4 GB (fp32) |
 | `local-parakeet-tdt-0.6b-v3` | 25 European languages: bg, hr, cs, da, nl, en, et, fi, fr, de, el, hu, it, lv, lt, mt, pl, pt, ro, sk, sl, es, sv, ru, uk. Detects the language itself | About 0.7 GB (int8) |
+| `local-fluid-speech-pro` | Same 25 languages with automatic detection. Experimental, saved transcripts only | About 2.7 GB (fp32) |
+| `local-nemotron-unified-asr` | Same 25 languages with automatic detection. Experimental, saved transcripts only | About 0.7 GB (int8) |
+
+See [Choosing a local speech model](local-speech.md) for offline accuracy,
+memory considerations and an unattended comparison command. Both new models
+require a first download before the fit test will include them. Quiet local
+segments below the usual energy threshold get a second check for sustained
+speech. Only the voice detector receives amplified audio.
 
 Parakeet has no language option. The fit test recommends a local model only
 when it suits the meeting language: with a language set, the model must
@@ -196,17 +204,25 @@ mistaken for a single word and dropped.
 
 Independently of the batch path, the mixed stream is forwarded to the audio
 gateway, which sends back interim text. The gateway is a cloud streaming
-session (Gemini Live or OpenAI Realtime, sub-second partials) or, when the
+session (Gemini Live or OpenAI Realtime) or, when the
 `audio_gateway` agent is set to `local-parakeet-live` (English) or
 `local-parakeet-v3-live` (25 European languages), the on-device local
 captioner (`backend/app/services/local_live_captioner.py`): it batches the
-incoming audio into short, non-overlapping chunks committed roughly every 3
-seconds (chunks under 1 second are held for more context) and transcribes
-each with local Parakeet ONNX. No cloud call is made, so it works under
+incoming audio roughly every 3 seconds and holds chunks under 1 second for
+more context. When Parakeet v3 returns no text for a speech chunk up to
+4 seconds long, the captioner retries it once with the next chunk. This can
+delay a missed phrase by one interval. Audio that already produced a caption
+is never replayed. No cloud call is made, so it works under
 Privacy First; it is experimental and CPU-heavy, and latency is about one
 commit interval rather than sub-second. Interim text is display-only; the
 diarized batch transcript is the source of truth that agents analyze and
 that gets persisted.
+
+The dedicated Gemini Transcribe Live 1 gateway uses verbatim text mode.
+Only finalized phrases are appended to the live caption stream. Speculative
+partial phrases can change and would duplicate text in an append-only display.
+Gemini Transcribe 1 for batch audio accepts a WAV segment and a language hint
+without a text prompt. Choosing either model leaves the other path unchanged.
 
 ## Audio storage and re-transcription
 
@@ -236,6 +252,11 @@ recordings can be fetched from
 `GET /api/sessions/{id}/segments/{n}/audio`.
 
 ## Audio file import
+
+For new file imports only, an installed NeMo-Speech.cpp helper can label
+speakers using Nemotron 3. [Setup and limitations](local-speech.md#optional-speaker-labels-for-imported-files)
+include overlapping voices and short contributions. Leave the helper unset
+to keep the default pipeline.
 
 `POST /api/sessions/{id}/import/audio` accepts `.wav`, `.mp3`, `.m4a`,
 `.ogg`, and `.flac`, decodes with `soundfile` first and falls back to

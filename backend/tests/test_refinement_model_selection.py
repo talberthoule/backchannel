@@ -7,6 +7,7 @@ kind of work, which makes the choice visible, selectable, and judged by
 destination like every other agent model.
 """
 
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -136,49 +137,93 @@ class SpeakerContextEnhancerModelTests(unittest.IsolatedAsyncioTestCase):
 class AnalyzeModelTests(unittest.IsolatedAsyncioTestCase):
     """Post-import Analyze runs whatever the consolidated analyst is set to."""
 
-    async def _analyze_with(self, resolved_model):
+    async def _analyze_with(self, resolved_model, *, lenses=None, items=(), error=None):
         from app.routers.analyze import analyze_transcript
 
-        session = SimpleNamespace(state="imported", started_at=None, ended_at=None)
+        self.session = SimpleNamespace(
+            state="imported", started_at=None, ended_at=None, meeting_type="internal_checkin"
+        )
+        self.speaker = SimpleNamespace(
+            id=uuid4(), name="Alex", role="", speaker_type="team",
+            display_name="", display_name_enabled=False,
+        )
+        self.rows = []
         db = SimpleNamespace(
-            get=AsyncMock(return_value=session),
-            execute=AsyncMock(
-                side_effect=[
-                    _ListResult([SimpleNamespace(text="They mentioned a renewal.")]),
-                    _ListResult([]),
-                ]
-            ),
-            add=lambda obj: None,
+            get=AsyncMock(return_value=self.session),
+            execute=AsyncMock(side_effect=[
+                _ListResult([SimpleNamespace(text="They mentioned a renewal.", speaker_id=self.speaker.id)]),
+                _ListResult(["Check deadlines"]),
+                _ListResult([self.speaker]),
+            ]),
+            add_all=self.rows.extend,
             commit=AsyncMock(),
         )
+        config = _row(resolved_model, enabled=False)
+        config.lenses = json.dumps(lenses) if lenses is not None else ""
+
+        async def reply(model_id, prompt, schema, **kwargs):
+            if error:
+                raise error
+            return schema(items=list(items))
 
         with (
-            patch(
-                "app.routers.analyze.agent_model_id",
-                new=AsyncMock(return_value=resolved_model),
-            ) as resolve,
-            # No transcript refiner row: the pre-analysis refinement pass is skipped.
-            patch("app.routers.analyze.load_agent_configs", new=AsyncMock(return_value={})),
-            patch(
-                "app.routers.analyze.generate_text",
-                new=AsyncMock(return_value="[]"),
-            ) as generate,
+            patch("app.routers.analyze.load_agent_configs", return_value={"consolidated_analyst": config}),
+            patch("app.services.agents.consolidated_analyst.generate_json", side_effect=reply) as generate,
         ):
-            await analyze_transcript(uuid4(), db)
-
-        return resolve, generate
+            self.result = await analyze_transcript(uuid4(), db)
+        return generate.await_args
 
     async def test_uses_the_consolidated_analyst_rows_model(self):
-        resolve, generate = await self._analyze_with(ON_PREM_MODEL)
-
-        self.assertEqual(ON_PREM_MODEL, generate.await_args.args[0])
-        self.assertEqual("consolidated_analyst", resolve.await_args.args[0])
-        self.assertEqual(1, len(resolve.await_args.args))
+        call = await self._analyze_with(ON_PREM_MODEL)
+        self.assertEqual(ON_PREM_MODEL, call.args[0])
+        self.assertEqual("analyze", call.kwargs["source"])
 
     async def test_unselected_model_reaches_the_shared_guard(self):
-        _, generate = await self._analyze_with("")
+        call = await self._analyze_with("")
+        self.assertEqual("", call.args[0])
 
-        self.assertEqual("", generate.await_args.args[0])
+    async def test_import_uses_active_lenses_and_meeting_rules(self):
+        call = await self._analyze_with(ON_PREM_MODEL, lenses=[
+            dict(key="expiry", label="Renewal risk", item_type="risk", prompt="Look for expiry dates"),
+            dict(item_type="action_item", prompt="Disabled task", enabled=False),
+            dict(item_type="opportunity", prompt="Find upsells"),
+        ], items=[
+            dict(item_type="risk", lens="expiry", question="Ask S1 about the deadline", speaker_id="S1"),
+            dict(item_type="action_item", question="Schedule review"),
+            dict(item_type="opportunity", question="Offer help"),
+        ])
+        prompt = call.kwargs["system"] + call.args[1]
+        self.assertIn("Look for expiry dates", prompt)
+        self.assertIn("Check deadlines", prompt)
+        self.assertIn("[S1]: They mentioned a renewal.", prompt)
+        self.assertNotIn("Disabled task", prompt)
+        self.assertNotIn("Find upsells", prompt)
+        self.assertEqual(1, self.result["analyzed"])
+        [risk] = self.rows
+        self.assertEqual("Ask Alex about the deadline", risk.question)
+        self.assertEqual(("risk", "Renewal risk", "consolidated_analyst", self.speaker.id),
+                         (risk.item_type, risk.lens_label, risk.agent_source, risk.speaker_id))
+
+    async def test_answer_and_followup_share_provenance(self):
+        await self._analyze_with(ON_PREM_MODEL, items=[
+            dict(item_type="question", question="When?", answer_summary="Next week",
+                 needs_followup=True, followup_question="Which day?"),
+        ])
+        self.assertEqual(2, self.result["analyzed"])
+        answered, followup = self.rows
+        self.assertTrue(answered.answered)
+        self.assertEqual("Next week", answered.answer_summary)
+        self.assertEqual("Which day?", followup.question)
+        self.assertEqual("question_hunter", followup.agent_source)
+        self.assertTrue(answered.lens_label)
+        self.assertEqual(answered.lens_label, followup.lens_label)
+        self.assertEqual("completed", self.session.state)
+
+    async def test_failed_analysis_does_not_complete_the_session(self):
+        with self.assertRaisesRegex(RuntimeError, "unavailable"):
+            await self._analyze_with(ON_PREM_MODEL, error=RuntimeError("unavailable"))
+        self.assertEqual("imported", self.session.state)
+        self.assertFalse(self.rows)
 
 
 class RefusalMessageTests(unittest.IsolatedAsyncioTestCase):

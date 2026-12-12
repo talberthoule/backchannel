@@ -40,7 +40,9 @@ from app.services.fit_staleness import (
 )
 from app.services.llm import generate_text
 from app.services.local_live_captioner import LOCAL_LIVE_MODEL_MAP
-from app.services.local_transcriber import LOCAL_MODEL_MAP, LocalTranscriber
+from app.services.local_transcriber import (
+    LOCAL_MODEL_MAP, OPTIONAL_ASR_MODELS, LocalTranscriber, available_for_fit,
+)
 from app.services.transcription_language import (
     AUTO_LANGUAGE,
     SETTING_TRANSCRIPTION_LANGUAGE,
@@ -882,7 +884,11 @@ def local_recommendations_from_fit(
             )
 
     def suits_language(model_id: str) -> bool:
-        return language is None or recommendable_for_language(model_id, language)
+        # Compare cached experiments, but require an explicit opt-in. Speed
+        # alone does not establish accuracy under concurrent live capture.
+        return model_id not in OPTIONAL_ASR_MODELS and (
+            language is None or recommendable_for_language(model_id, language)
+        )
 
     batch_candidates = [c for c in asr_candidates if suits_language(c[1])]
     # With a set language, a model that lists it (Parakeet for German) beats
@@ -1167,6 +1173,8 @@ async def run_asr_fit(
     short_seconds = asr_clip_seconds(short_pcm)
     models = []
     for model_id in LOCAL_MODEL_MAP:
+        if not available_for_fit(model_id):
+            continue
         fit = await benchmark_asr_model(
             model_id,
             clip,

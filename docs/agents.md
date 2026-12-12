@@ -255,14 +255,23 @@ Only persisted measurements count: any configured local component without one
 is named under `not_modelled`, so partial coverage can never read as a complete
 clean pass, and aged measurements annotate the verdict rather than blocking it.
 
-Two features have no agent row of their own and borrow one instead. Post-import
-Analyze runs the model set on **Consolidated Analyst**, and Enhance Insights
-(the speaker-context pass after a speaker correction) runs the model set on
-**Principal Agent**. Only the model is borrowed, never the enabled toggle: both
-are buttons the user presses, so disabling either agent does not turn them off.
-That also means Privacy First judges them by destination like any other agent
-model. If the borrowed row is **Not selected**, the action reports that setup
-is required instead of falling back to a configured environment default.
+During a call the Consolidated Analyst sees up to 24 open questions and
+48 short summaries of other saved insights. Each new transcript window
+includes these reminders to reduce repeated findings. A board change alone
+does not trigger a new analysis of the same speech.
+
+**Analyze** on an imported transcript uses the Consolidated Analyst's model,
+prompt and enabled lenses. Meeting-type rules apply, including suppression
+of opportunities when offering matching is off. The analyst reads the full
+transcript in one structured request. Insights retain their lens label and
+source. With a question lens enabled, an answered question can include an
+answer summary and generate a separate follow-up. If no lens applies, enable
+one in **Admin > Agents** before running Analyze.
+
+**Enhance Insights** uses the Principal Agent's model after a speaker
+correction. Both actions remain available when the corresponding live agent
+is disabled. Privacy First checks the model destination. If the model is
+**Not selected**, choose one on the corresponding agent before running the action.
 
 ## Runtime activity and call health
 
@@ -295,11 +304,20 @@ snapshots during the call.
 
 1. A text agent proposes an item (question, observation, opportunity,
    objection, or action item) with a type and content.
-2. The orchestrator deduplicates it against recent items using simple
-   word-overlap similarity within a 300-second sliding window
-   (`orchestrator.py`). Restatements cluster around a minute apart, so a
-   shorter window let near-duplicates through and left the synthesizer to
-   merge them afterwards at full corpus cost.
+2. During a live call the analyst compares meaning against numbered board
+   entries and earlier candidates in its existing request. It ranks new
+   findings across lenses and keeps the two highest ranked per cycle. If
+   scores are missing, all distinct findings survive. Changed quantities and
+   explicit status changes override a duplicate vote. A 300-second comparison
+   catches exact and closely reworded repeats across agents. Whole-transcript
+   analysis bypasses live ranking and the two-item limit.
+
+   To compare sessions offline, save the questions API response and run
+   `python scripts/insight_redundancy.py questions.json` from `backend/`.
+   The report includes dismissed rows, counts synthesizer merge notes and
+   estimates themes using connected components at TF-IDF cosine 0.30.
+   Use the same script for both samples. The counts are estimates and should
+   be checked against distinct decisions and commitments.
 3. Surviving items are saved to the `questions` table (all item types share
    that table) and pushed to the browser as a `question` message.
 3a. The synthesizer sees the session's insights ordered by creation, but not

@@ -24,6 +24,8 @@ def _iso(value: datetime | None = None) -> str:
 
 def saved_outcome(last_outcome: dict | None, *, produced: int, saved: int) -> dict:
     """Merge model output with the orchestrator's dedup/save result."""
+    if produced and isinstance(last_outcome, dict):
+        produced += last_outcome.get("deduped", 0)
     if saved:
         return {
             "kind": "insights",

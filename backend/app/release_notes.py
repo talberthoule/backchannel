@@ -10,10 +10,28 @@ Bodies are GitHub-flavored markdown rendered in the Admin -> About tab. Keep
 them user-facing summaries (no download links or repo internals) and ASCII.
 """
 
-APP_VERSION = "0.6.6"
+APP_VERSION = "0.7.0"
 
 # Newest first; the first entry's version must equal APP_VERSION.
 RELEASE_NOTES: list[dict] = [
+    {
+        "version": "0.7.0",
+        "date": "2026-12-12",
+        "title": "Search past meetings and try new local speech models",
+        "body": """Find the moment a decision came up and follow it across meetings.
+
+- Search completed meetings and jump to the source. Review open questions
+  and recurring commitments. Search dates in your interface language.
+- Use Backchannel in 14 interface languages. Choose the spoken language
+  separately in Transcription & Audio.
+- Live analysis prioritizes two findings at a time and checks what is
+  already on the board. Imported transcripts use the same analyst.
+- Choose Fluid Speech Pro or Nemotron Unified ASR for local transcription.
+  Quiet local clips get a second speech check. Parakeet v3 uses less CPU.
+  New file imports can use a separately installed Nemotron 3 speaker tool.
+- Gemini Transcribe and GPT-6 are available for compatible cloud tasks.
+  Existing model selections stay in place.""",
+    },
     {
         "version": "0.6.6",
         "date": "2026-09-25",

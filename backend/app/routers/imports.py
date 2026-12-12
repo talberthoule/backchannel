@@ -10,7 +10,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFi
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database import async_session, get_db
+from app.services.nemotron_diarization import diarize_import
 from app.models import CallSegment, Speaker, TranscriptEntry
 from app.services.pii import shield
 from app.services.audio_store import SegmentAudioWriter
@@ -111,6 +113,12 @@ async def _diarize_pcm(
     return segments
 
 
+def _unconfirmed_speaker(auto_id: str, established: set[str] | None) -> bool:
+    # Offline labels use cumulative speech across the recording. Retain
+    # brief contributions without inventing a participant for each one.
+    return is_unknown_auto_speaker(auto_id) or (established is not None and auto_id not in established)
+
+
 async def _persist_diarized_segments(
     segments: list[tuple[DiarizedSegment, bool, dict[str, str]]],
     session_id: uuid.UUID,
@@ -119,6 +127,7 @@ async def _persist_diarized_segments(
     speakers: list[Speaker],
     cancel_check: Callable[[], None] | None = None,
     entry_callback: Callable[[int], None] | None = None,
+    established: set[str] | None = None,
 ) -> int:
     count = 0
     for seg, local_track, auto_speaker_map in segments:
@@ -137,9 +146,14 @@ async def _persist_diarized_segments(
         text = await shield.protect_text(db, session_id, text)
 
         local_speaker = resolve_live_mic_speaker(seg.speaker_id, speakers, local_track)
-        unknown_speaker = is_unknown_auto_speaker(seg.speaker_id)
-        if not local_speaker and not unknown_speaker and should_skip_import_ghost_speaker_segment(
-            seg.speaker_id, auto_speaker_map, speakers, seg.pcm_bytes, text
+        unknown_speaker = _unconfirmed_speaker(seg.speaker_id, established)
+        if (
+            established is None
+            and not local_speaker
+            and not unknown_speaker
+            and should_skip_import_ghost_speaker_segment(
+                seg.speaker_id, auto_speaker_map, speakers, seg.pcm_bytes, text
+            )
         ):
             continue
 
@@ -207,11 +221,18 @@ async def _transcribe_audio_diarized(
     if persist_audio:
         await _persist_import_audio(pcm_data, session_id, db)
 
-    if runtime_config is None:
-        runtime_config = await get_diarizer_runtime_config(db, probe_sortformer=probe_sortformer)
-    if registry is None:
-        registry = SpeakerRegistry(threshold=runtime_config.speaker_similarity_threshold)
-    diarizer = create_diarizer(runtime_config.effective_live_diarizer, registry=registry)
+    established = None
+    if persist_audio and settings.NEMOTRON_DIARIZATION_CLI:
+        segments, established = await asyncio.to_thread(
+            diarize_import, pcm_data, settings.NEMOTRON_DIARIZATION_CLI, cancel_check
+        )
+    else:
+        if runtime_config is None:
+            runtime_config = await get_diarizer_runtime_config(db, probe_sortformer=probe_sortformer)
+        if registry is None:
+            registry = SpeakerRegistry(threshold=runtime_config.speaker_similarity_threshold)
+        diarizer = create_diarizer(runtime_config.effective_live_diarizer, registry=registry)
+        segments = await _diarize_pcm(pcm_data, diarizer, cancel_check)
     transcription_config = await get_transcription_runtime_config(db)
     transcriber = create_transcriber(
         model_id or transcription_config.batch_model_id,
@@ -226,7 +247,6 @@ async def _transcribe_audio_diarized(
 
     if auto_speaker_map is None:
         auto_speaker_map = {}
-    segments = await _diarize_pcm(pcm_data, diarizer, cancel_check)
     count = await _persist_diarized_segments(
         [(segment, local_track, auto_speaker_map) for segment in segments],
         session_id,
@@ -235,6 +255,7 @@ async def _transcribe_audio_diarized(
         speakers,
         cancel_check,
         entry_callback,
+        established=established,
     )
 
     if commit:

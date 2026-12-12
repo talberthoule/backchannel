@@ -55,6 +55,20 @@ class AudioLockTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("PII Shield", str(batch.exception))
         self.assertIn("PII Shield", str(live.exception))
 
+    async def test_dedicated_transcription_models_stay_behind_the_audio_lock(self):
+        with mock.patch.object(transcription_runtime, "get_local_only", return_value=False), _shield(True):
+            with self.assertRaisesRegex(ValueError, "PII Shield"):
+                await transcription_runtime.set_batch_transcriber_model(MagicMock(), "gemini-transcribe-1")
+            with self.assertRaisesRegex(ValueError, "PII Shield"):
+                await transcription_runtime.set_live_preview_model(MagicMock(), "gemini-transcribe-live-1")
+        for locked in (False, True):
+            orchestrator = _build(
+                {"audio_gateway": _config("local-parakeet-v3-live")},
+                audio_local_only=locked,
+            )
+            self.assertTrue(orchestrator._is_enabled("audio_gateway"))
+            self.assertEqual("local-parakeet-tdt-0.6b-v3", orchestrator.audio_gateway._asr_model_id)
+
     async def test_local_choices_still_pass_under_the_shield(self):
         db = MagicMock()
         db.commit = AsyncMock()
@@ -76,7 +90,7 @@ def _config(model_id: str, enabled: bool = True) -> MagicMock:
 
 def _build(configs: dict, *, audio_local_only: bool, local_only: bool = False) -> AgentOrchestrator:
     with (
-        patch("app.services.agents.orchestrator.ConsolidatedAnalystAgent", return_value=MagicMock()),
+        patch("app.services.agents.orchestrator.ConsolidatedAnalystAgent.from_config", return_value=MagicMock()),
         patch("app.services.agents.orchestrator.ObjectionHandlerAgent", return_value=MagicMock()),
     ):
         return AgentOrchestrator(

@@ -11,7 +11,7 @@ import logging
 import re
 import uuid
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ValidationError, field_validator
 
 from app.config import settings
 from app.services.agents.activity import classify_error
@@ -22,7 +22,8 @@ from app.services.agents.speaker_context import (
     format_speakers_list,
     resolve_speaker_reference,
 )
-from app.services.meeting_context import build_meeting_context_text, format_prompt_layers
+from app.services.agents.insight_selection import LIVE_SELECTION, select_findings
+from app.services.meeting_context import build_meeting_context_text, format_prompt_layers, should_match_offerings
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,7 @@ _SLUG_CLEAN_RE = re.compile(r"[^a-z0-9_]+")
 LENS_SECTIONS_PLACEHOLDER = "{lens_sections}"
 
 
-class ConsolidatedAnalystItem(BaseModel):
+class _AnalystItem(BaseModel):
     item_type: str
     question: str
     rationale: str = ""
@@ -57,8 +58,66 @@ class ConsolidatedAnalystItem(BaseModel):
     lens: str | None = None
 
 
+class ConsolidatedAnalystItem(_AnalystItem):
+    importance: int | None = None
+    duplicate_of: str | None = None
+
+    # Local endpoints sometimes return a label or a number in place of
+    # optional metadata. Preserve the underlying finding in that case.
+    @field_validator("importance", mode="before")
+    @classmethod
+    def valid_rank(cls, value):
+        return int(value) if str(value) in {"1", "2", "3", "4", "5"} else None
+
+    @field_validator("duplicate_of", mode="before")
+    @classmethod
+    def valid_reference(cls, value):
+        return value if isinstance(value, str) else None
+
+
 class ConsolidatedAnalystOutput(BaseModel):
     items: list[ConsolidatedAnalystItem]
+
+
+class ImportedAnalystItem(_AnalystItem):
+    answer_summary: str | None = None
+    needs_followup: bool = False
+    followup_question: str | None = None
+
+
+class ImportedAnalystOutput(BaseModel):
+    items: list[ImportedAnalystItem]
+
+
+def analyst_suppressed_types(meeting_type: str | None) -> set[str]:
+    # Only scout opportunities when the specialist can enrich them (ALP-286).
+    return set() if should_match_offerings(meeting_type) else {"opportunity"}
+
+
+def _configured_types(config) -> set[str]:
+    sub_types = getattr(config, "sub_types", "")
+    if sub_types:
+        return {t.strip() for t in sub_types.split(",") if t.strip()}
+    enabled = {"question"}
+    if settings.AGENT_OBSERVER_ENABLED:
+        enabled.add("observation")
+    if settings.AGENT_OPPORTUNITY_SCOUT_ENABLED:
+        enabled.add("opportunity")
+    if settings.AGENT_ACTION_TRACKER_ENABLED:
+        enabled.add("action_item")
+    return enabled
+
+
+def _configured_lenses(config) -> list | None:
+    raw = getattr(config, "lenses", "") or ""
+    if raw.strip():
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                return parsed
+        except json.JSONDecodeError:
+            logger.warning("Invalid consolidated analyst lenses, using defaults")
+    return None
 
 
 def normalize_type_slug(raw: object) -> str:
@@ -127,7 +186,7 @@ def _normalize_speaker_id(
 
 
 class ConsolidatedAnalystAgent:
-    """Single-call analyst that produces all three insight types."""
+    """Produce findings across the active lenses in one structured call."""
 
     def __init__(
         self,
@@ -156,6 +215,19 @@ class ConsolidatedAnalystAgent:
         self.meeting_context_text = meeting_context_text or build_meeting_context_text()
         self._session_id = session_id
         self.last_outcome: dict | None = None
+
+    @classmethod
+    def from_config(cls, config, *, session_id: uuid.UUID, meeting_context_text: str, meeting_type: str | None):
+        """Use the same lens selection for live calls and explicit Analyze requests."""
+        return cls(
+            enabled_types=_configured_types(config) or None,
+            model_override=getattr(config, "model_id", ""),
+            prompt_override=getattr(config, "prompt", "") or None,
+            meeting_context_text=meeting_context_text,
+            lenses=_configured_lenses(config),
+            session_id=session_id,
+            suppressed_types=analyst_suppressed_types(meeting_type),
+        )
 
     def _compose_lenses(self):
         """(Re)build the lens sections and enabled types from the stored config.
@@ -222,17 +294,28 @@ class ConsolidatedAnalystAgent:
         speakers: list[dict],
         active_questions: list[dict] | None = None,
         board_notes: list[dict] | None = None,
+        *,
+        imported: bool = False,
     ) -> list[dict]:
         """Execute one analysis cycle. Returns list of insight dicts with item_type and agent_source."""
         directives_text = "\n".join(f"- {d}" for d in directives) if directives else "(No directives set)"
         # Derived from the same ordered roster the transcript window was
-            # rendered against, so the legend and the lines agree without
-            # anything being stored or passed between them.
+        # rendered against, so the legend and the lines agree without
+        # anything being stored or passed between them.
         aliases = build_speaker_aliases(speakers)
         speakers_text = format_speakers_list(speakers, aliases)
         valid_speaker_ids = {str(s["id"]) for s in speakers if s.get("id")}
+        board: dict[str, str] = {}
+
+        def label(text: str) -> str:
+            if imported:
+                return ""
+            key = f"B{len(board) + 1}"
+            board[key] = text
+            return f" ({key})"
+
         if active_questions:
-            aq_text = "\n".join(f'- "{q["question"]}"' for q in active_questions)
+            aq_text = "\n".join(f'- "{q["question"]}"{label(q["question"])}' for q in active_questions)
         else:
             aq_text = "(No questions suggested yet)"
         # Everything else already on the board rides in the same placeholder,
@@ -241,6 +324,7 @@ class ConsolidatedAnalystAgent:
         if board_notes:
             notes_text = "\n".join(
                 f'- [{note.get("item_type") or "insight"}] {note.get("text") or ""}'
+                f'{label(note.get("text") or "")}'
                 for note in board_notes
             )
             aq_text += (
@@ -264,16 +348,37 @@ class ConsolidatedAnalystAgent:
             item_type_values=self._item_type_values,
         )
 
+        schema = ConsolidatedAnalystOutput
+        if imported:
+            system = (system or "") + (
+                "\nAnalyze this entire completed meeting. Prioritize the most important "
+                "findings across the transcript. Frame open questions for future follow-up."
+            )
+            if "question" in self.enabled_types:
+                schema = ImportedAnalystOutput
+                system += (
+                    " For questions asked and answered in the transcript, use item_type "
+                    "'question' and include a concise answer_summary. If the answer leaves "
+                    "a gap, set needs_followup to true and include a followup_question. "
+                    "Leave answer_summary empty for unanswered questions."
+                )
+        else:
+            system = (system or "").replace(
+                "Return 0-3 items per lens.", "Rank findings across lenses."
+            ) + LIVE_SELECTION
         try:
             output = await generate_json(
                 self._model,
                 prompt,
-                ConsolidatedAnalystOutput,
+                schema,
                 session_id=self._session_id,
-                source="consolidated_analyst",
+                source="analyze" if imported else "consolidated_analyst",
                 system=system,
             )
         except Exception as e:
+            if imported:
+                # Never mark an import complete on a provider or validation failure.
+                raise
             logger.error(f"[consolidated_analyst] API call failed: {e}")
             if isinstance(e, (json.JSONDecodeError, ValidationError)):
                 self.last_outcome = {
@@ -288,7 +393,12 @@ class ConsolidatedAnalystAgent:
                 }
             return []
 
-        raw_items = [item.model_dump(exclude_unset=True) for item in output.items]
+        live_only = {"importance", "duplicate_of"} if imported else None
+        raw_items = [item.model_dump(exclude_unset=True, exclude=live_only) for item in output.items]
+        # Keep F numbers stable even when a prior item fails validation.
+        if not imported:
+            for position, item in enumerate(raw_items, 1):
+                item["_position"] = position
         items = self._parse_response(raw_items, valid_speaker_ids, aliases)
         logger.info(f"[consolidated_analyst] parsed {len(items)} items from response")
 
@@ -307,11 +417,23 @@ class ConsolidatedAnalystAgent:
             item["lens_label"] = self._resolve_lens_label(item.pop("lens", None), itype)
             results.append(item)
 
+        deduped = unselected = 0
+        if not imported:
+            results, deduped, unselected = select_findings(results, board)
         if results:
             self.last_outcome = {
                 "kind": "insights",
                 "detail": f"{len(results)} usable insight{'s' if len(results) != 1 else ''}",
                 "items": len(results),
+                "deduped": deduped,
+                "unselected": unselected,
+            }
+        elif deduped:
+            self.last_outcome = {
+                "kind": "all_deduped",
+                "detail": "All findings already appeared on the board",
+                "items": 0,
+                "deduped": deduped,
             }
         elif not raw_items:
             self.last_outcome = {

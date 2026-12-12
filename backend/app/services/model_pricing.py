@@ -79,6 +79,9 @@ MODEL_PRICING: dict[str, dict | None] = {
     "gemini-3-flash-preview": _price(0.50, 3.00),
     "gemini-3.1-pro-preview": _price(2.00, 12.00, cached_input_per_million=0.20),  # <=200k-token tier
     "gemini-3.1-flash-lite": _price(0.25, 1.50, cached_input_per_million=0.025, audio_input_per_million=0.50),
+    # Dedicated speech models, standard rates checked 2026-12-12.
+    "gemini-transcribe-1": _price(1.25, 7.50, audio_input_per_million=1.25),
+    "gemini-transcribe-live-1": _price(2.50, 15.00, audio_input_per_million=2.50),
     # Live model: text rates; audio input bills at 3.00/1M and audio output
     # at 12.00/1M. The gateway's input is nearly all audio and it answers in
     # audio, so before these slices were priced its estimate was 4x low.
@@ -89,6 +92,12 @@ MODEL_PRICING: dict[str, dict | None] = {
     "gemini-2.5-flash-lite": _price(0.10, 0.40, cached_input_per_million=0.01, audio_input_per_million=0.30),
     "gemini-2.5-pro": _price(1.25, 10.00, cached_input_per_million=0.125),  # <=200k-token tier
     # --- OpenAI (standard tier) ---
+    # Short-context standard rates checked 2026-12-12. The estimator
+    # accounts for discounted reads but has no separate cache-write slice.
+    "gpt-6-luna": _price(0.10, 0.50, cached_input_per_million=0.01),
+    "gpt-6.1-terra": _price(1.00, 5.00, cached_input_per_million=0.05),
+    "gpt-6.2-sol": _price(2.00, 10.00, cached_input_per_million=0.10),
+    "gpt-6.3-astra": _price(8.00, 40.00, cached_input_per_million=0.40),
     "gpt-5.6-sol": _price(5.00, 30.00, cached_input_per_million=0.50),
     "gpt-5.6-terra": _price(2.50, 15.00, cached_input_per_million=0.25),
     "gpt-5.6-luna": _price(1.00, 6.00, cached_input_per_million=0.10),
@@ -121,6 +130,8 @@ MODEL_PRICING: dict[str, dict | None] = {
     "local-whisper-large-v3-turbo": _price(0.0, 0.0),
     "local-parakeet-tdt-0.6b": _price(0.0, 0.0),
     "local-parakeet-tdt-0.6b-v3": _price(0.0, 0.0),
+    "local-fluid-speech-pro": _price(0.0, 0.0),
+    "local-nemotron-unified-asr": _price(0.0, 0.0),
     "local-parakeet-live": _price(0.0, 0.0),
     "local-parakeet-v3-live": _price(0.0, 0.0),
 }

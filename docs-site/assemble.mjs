@@ -13,7 +13,7 @@ cpSync(join(root, 'dist'), join(out, 'docs'), { recursive: true });
 
 // Sidebar reading order first (matches astro.config.mjs), then any new docs.
 const DOCS_ORDER = ['README', 'quickstart', 'api-keys', 'architecture', 'agents',
-  'audio-pipeline', 'websocket-protocol', 'rest-api', 'configuration',
+  'audio-pipeline', 'local-speech', 'websocket-protocol', 'rest-api', 'configuration',
   'deployment', 'releasing'];
 const docsSrc = join(root, '..', 'docs');
 const all = readdirSync(docsSrc).filter((f) => f.endsWith('.md')).map((f) => f.replace(/\.md$/, ''));

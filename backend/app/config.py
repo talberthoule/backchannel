@@ -100,6 +100,8 @@ class Settings(BaseSettings):
 
     # Speaker diarization settings
     LIVE_DIARIZER: str = "lightweight"
+    # Optional absolute path to NVIDIA's nemo-speech CLI for audio imports.
+    NEMOTRON_DIARIZATION_CLI: str = ""
     SPEAKER_SIMILARITY_THRESHOLD: float = 0.68
     SPEAKER_COHERENCE_WINDOW_MS: int = 3000
     SPEAKER_COHERENCE_THRESHOLD: float = 0.40
@@ -145,7 +147,10 @@ class Settings(BaseSettings):
     # measured slightly worse (ALP-289).
     DIARIZER_EMBED_ONNX_SPIN: bool = False
 
-    @field_validator("DIARIZER_VAD_ONNX_THREADS", "DIARIZER_EMBED_ONNX_THREADS")
+    # The multilingual captioner shares the v3 batch model and its pool.
+    PARAKEET_V3_ONNX_THREADS: int = _default_embed_threads(os.cpu_count())
+
+    @field_validator("DIARIZER_VAD_ONNX_THREADS", "DIARIZER_EMBED_ONNX_THREADS", "PARAKEET_V3_ONNX_THREADS")
     @classmethod
     def _clamp_onnx_threads(cls, value: int) -> int:
         """Keep an operator override out of ORT's default pool.
@@ -330,6 +335,28 @@ MODEL_REGISTRY: list[dict] = [
         "supports_live_audio": False,
     },
     {
+        "id": "gemini-transcribe-1",
+        "name": "Gemini Transcribe 1",
+        "provider": "Google",
+        "description": "Dedicated speech recognition for imported audio and final transcript segments",
+        "tier": "stable",
+        "requires_key": "google",
+        "supports_text": False,
+        "supports_batch_audio": True,
+        "supports_live_audio": False,
+    },
+    {
+        "id": "gemini-transcribe-live-1",
+        "name": "Gemini Transcribe Live 1",
+        "provider": "Google",
+        "description": "Speech-only live captions, emitted as each phrase is finalized",
+        "tier": "stable",
+        "requires_key": "google",
+        "supports_text": False,
+        "supports_batch_audio": False,
+        "supports_live_audio": True,
+    },
+    {
         "id": "gemini-3.1-flash-live-preview",
         "name": "Gemini 3.1 Flash Live",
         "provider": "Google",
@@ -339,6 +366,50 @@ MODEL_REGISTRY: list[dict] = [
         "supports_text": False,
         "supports_batch_audio": False,
         "supports_live_audio": True,
+    },
+    {
+        "id": "gpt-6-luna",
+        "name": "GPT-6 Luna",
+        "provider": "OpenAI",
+        "description": "Low-cost option for frequent, focused checks such as objection detection",
+        "tier": "stable",
+        "requires_key": "openai",
+        "supports_text": True,
+        "supports_batch_audio": False,
+        "supports_live_audio": False,
+    },
+    {
+        "id": "gpt-6.1-terra",
+        "name": "GPT-6.1 Terra",
+        "provider": "OpenAI",
+        "description": "Fast text analysis for live insights and follow-up questions",
+        "tier": "stable",
+        "requires_key": "openai",
+        "supports_text": True,
+        "supports_batch_audio": False,
+        "supports_live_audio": False,
+    },
+    {
+        "id": "gpt-6.2-sol",
+        "name": "GPT-6.2 Sol",
+        "provider": "OpenAI",
+        "description": "Reasoning across longer transcripts and reconciling briefing drafts",
+        "tier": "stable",
+        "requires_key": "openai",
+        "supports_text": True,
+        "supports_batch_audio": False,
+        "supports_live_audio": False,
+    },
+    {
+        "id": "gpt-6.3-astra",
+        "name": "GPT-6.3 Astra",
+        "provider": "OpenAI",
+        "description": "High-cost option for complex post-call analysis and briefing review",
+        "tier": "stable",
+        "requires_key": "openai",
+        "supports_text": True,
+        "supports_batch_audio": False,
+        "supports_live_audio": False,
     },
     {
         "id": "gpt-5.6-sol",
@@ -469,6 +540,30 @@ MODEL_REGISTRY: list[dict] = [
         "provider": "Local",
         "description": "Local NVIDIA Parakeet v3 transcription via ONNX in 25 European languages; detects the language, no API key, about 0.7 GB on first use",
         "tier": "stable",
+        "requires_key": None,
+        "supports_text": False,
+        "supports_batch_audio": True,
+        "supports_live_audio": False,
+        "languages": list(PARAKEET_V3_LANGUAGES),
+    },
+    {
+        "id": "local-fluid-speech-pro",
+        "name": "Fluid Speech Pro (Local)",
+        "provider": "Local",
+        "description": "Saved transcripts in 25 European languages. Automatic language detection. About 2.7 GB on first use, with higher memory use than Parakeet v3.",
+        "tier": "experimental",
+        "requires_key": None,
+        "supports_text": False,
+        "supports_batch_audio": True,
+        "supports_live_audio": False,
+        "languages": list(PARAKEET_V3_LANGUAGES),
+    },
+    {
+        "id": "local-nemotron-unified-asr",
+        "name": "Nemotron Unified ASR 0.6B (Local)",
+        "provider": "Local",
+        "description": "Saved transcripts in 25 European languages with automatic detection. Offline ONNX version, about 0.7 GB on first use.",
+        "tier": "experimental",
         "requires_key": None,
         "supports_text": False,
         "supports_batch_audio": True,

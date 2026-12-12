@@ -91,6 +91,11 @@ class TurboLanguageTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RecommendationRankTests(unittest.TestCase):
+    def test_cached_experiments_do_not_replace_the_automatic_pick(self):
+        measured = _fit(_asr(V3, 0.2, 0.2), _asr("local-fluid-speech-pro", 0.01, 0.1),
+                        _asr("local-nemotron-unified-asr", 0.02, 0.1))
+        self.assertEqual(V3, _batch_pick(local_recommendations_from_fit(measured, language="de")))
+
     def test_a_language_no_parakeet_lists_prefers_turbo_when_it_keeps_up(self):
         self.assertEqual(TURBO, _batch_pick(local_recommendations_from_fit(ALL_GREEN, language="ja")))
 

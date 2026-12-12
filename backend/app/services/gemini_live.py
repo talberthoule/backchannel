@@ -6,7 +6,7 @@ from google.genai import types
 from app.config import settings
 from app.services.secrets import resolve_provider_key
 from app.services.token_usage import record_token_usage
-from app.services.transcription_language import language_code_or_none
+from app.services.transcription_language import gemini_transcribe_locales, language_code_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +73,16 @@ class GeminiLiveSession:
         self._pending_usage = None
 
     def _live_config(self) -> types.LiveConnectConfig:
+        if self._model == "gemini-transcribe-live-1":
+            # The client appends caption chunks. Verbatim input_transcription
+            # is incremental, whereas Smart returns the whole session so far.
+            return types.LiveConnectConfig(
+                response_modalities=["TEXT"],
+                input_audio_transcription=types.AudioTranscriptionConfig(
+                    language_codes=gemini_transcribe_locales(self._language),
+                    mode="VERBATIM",
+                ),
+            )
         # language_codes takes BCP-47 tags; an ISO 639-1 code is one. Leaving
         # it unset keeps Gemini's automatic language detection (ALP-399).
         transcription = (
@@ -131,6 +141,18 @@ class GeminiLiveSession:
         self._pending_usage = None
         await record_token_usage(self._session_id, _USAGE_SOURCE, self._model, pending)
 
+    async def _messages(self):
+        # The SDK receive() iterator can finish after a single turn. Keep
+        # listening on the same connection, but never spin on an empty stream.
+        session = self.session
+        while session is not None and self.session is session:
+            received = False
+            async for response in session.receive():
+                received = True
+                yield response
+            if not received:
+                return
+
     async def receive_responses(self):
         """Yield input transcription events from the audio stream.
 
@@ -141,7 +163,7 @@ class GeminiLiveSession:
         if not self.session:
             return
         try:
-            async for response in self.session.receive():
+            async for response in self._messages():
                 sc = response.server_content
                 usage_metadata = getattr(response, "usage_metadata", None)
                 if usage_metadata is not None:
@@ -155,11 +177,10 @@ class GeminiLiveSession:
                 has_input_tx = hasattr(sc, 'input_transcription') and bool(sc.input_transcription)
                 if has_input_tx:
                     text = sc.input_transcription.text
-                    logger.info(f"Live input_transcription: {repr(text)[:120]}")
                     if text and text.strip():
                         from app.services.batch_transcriber import _is_hallucination
                         if _is_hallucination(text):
-                            logger.info(f"Filtered hallucinated input transcription: '{text[:80]}'")
+                            logger.info("Filtered hallucinated input transcription")
                         else:
                             yield {"type": "transcript", "data": text}
 
@@ -167,7 +188,7 @@ class GeminiLiveSession:
                 if hasattr(sc, 'model_turn') and sc.model_turn:
                     for part in sc.model_turn.parts or []:
                         if hasattr(part, 'text') and part.text and part.text.strip():
-                            logger.debug(f"Unexpected model text in gateway: '{part.text[:80]}'")
+                            logger.debug("Unexpected model text in gateway")
                         # inline_data (audio) is intentionally ignored - gateway is silent
         finally:
             # The loop ends on disconnect, error, or the consumer stopping;

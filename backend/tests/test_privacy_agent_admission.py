@@ -92,7 +92,7 @@ class AdmittedModelIdsTests(unittest.IsolatedAsyncioTestCase):
 def _build_orchestrator(configs: dict, local_only: bool, admitted: set[str] | None):
     with (
         patch("app.services.agents.orchestrator.GeminiLiveSession", return_value=AsyncMock()),
-        patch("app.services.agents.orchestrator.ConsolidatedAnalystAgent", return_value=MagicMock()),
+        patch("app.services.agents.orchestrator.ConsolidatedAnalystAgent.from_config", return_value=MagicMock()),
         patch("app.services.agents.orchestrator.ObjectionHandlerAgent", return_value=MagicMock()),
     ):
         return AgentOrchestrator(

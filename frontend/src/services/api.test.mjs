@@ -20,6 +20,7 @@ await build({
 });
 
 const {
+  searchMeetings,
   cancelTranscriptionJob,
   getSynthesis,
   waitForTranscriptionJob,
@@ -27,6 +28,24 @@ const {
 
 after(async () => {
   await rm(outputDir, { recursive: true, force: true });
+});
+
+test("meeting search keeps terms out of URLs and passes cancellation through", async () => {
+  const { signal } = new AbortController();
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url, init) => {
+      assert.equal(url, "/api/sessions/search");
+      assert.equal(init.method, "POST");
+      assert.equal(init.cache, "no-store");
+      assert.equal(init.signal, signal);
+      assert.deepEqual(JSON.parse(init.body), { query: "50% off", mode: "recurring", offset: 20 });
+      return { ok: true, json: async () => ({ matches: [], has_more: false }) };
+    };
+    assert.equal((await searchMeetings("50% off", "recurring", 20, signal)).has_more, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 // The client passes the opt-in through verbatim. The live call view gets its

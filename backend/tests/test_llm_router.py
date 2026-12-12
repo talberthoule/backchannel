@@ -124,11 +124,14 @@ class LLMRouterTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(model["supports_batch_audio"])
             self.assertFalse(model["supports_live_audio"])
 
-    def test_gpt56_family_is_selectable_for_text_only(self):
+    def test_gpt56_and_gpt6_models_are_selectable_for_text_only(self):
         from app.config import MODEL_REGISTRY
 
         by_id = {model["id"]: model for model in MODEL_REGISTRY}
-        for model_id in ("gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"):
+        for model_id in (
+            "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
+            "gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra",
+        ):
             model = by_id[model_id]
             self.assertEqual("OpenAI", model["provider"], model_id)
             self.assertEqual("stable", model["tier"], model_id)
