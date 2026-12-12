@@ -64,6 +64,19 @@ class ProbeTests(unittest.TestCase):
         self.assertTrue(usable)
         self.assertEqual("", why)
 
+    def test_frozen_probe_checks_both_packaged_speaker_models(self):
+        from app.services import speaker_diarizer
+
+        with (
+            patch.object(readiness.sys, "frozen", True, create=True),
+            patch.object(speaker_diarizer, "_get_vad_model") as vad,
+            patch.object(speaker_diarizer, "_get_embed_model", side_effect=FileNotFoundError("missing")) as embed,
+        ):
+            usable, _ = readiness.local_asr_status()
+        self.assertFalse(usable)
+        vad.assert_called_once()
+        embed.assert_called_once()
+
     def test_result_is_cached(self):
         calls = []
 

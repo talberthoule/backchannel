@@ -11,6 +11,7 @@ already resolves to a local model while it is enabled.
 
 import importlib.util
 import logging
+import sys
 import threading
 from dataclasses import dataclass
 
@@ -59,7 +60,8 @@ def _probe_local_asr() -> tuple[bool, str]:
     v0.6.1 onnx_asr could not read its own version metadata, and in v0.6.2 it
     could not read its data files. Both import fine. So import the package for
     real and resolve the resources its preprocessors open, which needs no
-    model weights and no network.
+    transcription weights and no network. Frozen builds also open both
+    bundled speaker models using the same code as a live call.
     """
     if importlib.util.find_spec("onnx_asr") is None:
         return False, "the onnx-asr runtime is not installed"
@@ -72,6 +74,13 @@ def _probe_local_asr() -> tuple[bool, str]:
         missing = [name for name in _ASR_DATA_FILES if not data.joinpath(name).is_file()]
         if missing:
             return False, f"the onnx-asr runtime is missing its data files ({', '.join(missing)})"
+        if getattr(sys, "frozen", False):
+            # Desktop builds include both networks. Exercise the actual paths
+            # in the packaged health probe before an archive can be published.
+            from app.services.speaker_diarizer import _get_embed_model, _get_vad_model
+
+            _get_vad_model()
+            _get_embed_model()
     except Exception as exc:  # noqa: BLE001 - any failure here means it cannot transcribe
         return False, f"the onnx-asr runtime failed to load ({type(exc).__name__}: {exc})"
     return True, ""

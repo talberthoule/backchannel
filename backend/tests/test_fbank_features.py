@@ -6,6 +6,7 @@ import numpy as np
 
 from app.services.speaker_diarizer import (
     EMBED_MODEL_FILENAME,
+    MODELS_DIR,
     LEGACY_EMBED_MODEL_FILENAME,
     _compute_fbank,
     resolve_embed_model_path,
@@ -21,6 +22,10 @@ def _test_signal(seconds: float = 1.0, sample_rate: int = 16000) -> np.ndarray:
 
 
 class FbankFeatureTests(unittest.TestCase):
+    def test_bundled_models_path_does_not_traverse_virtual_packages(self):
+        self.assertEqual(MODELS_DIR, os.path.abspath(MODELS_DIR))
+        self.assertEqual(os.path.basename(MODELS_DIR), "models")
+
     def test_shape_is_frames_by_80(self):
         feats = _compute_fbank(_test_signal(1.0))
         self.assertEqual(80, feats.shape[1])

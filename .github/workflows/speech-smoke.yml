@@ -1,0 +1,70 @@
+name: Packaged speech replay
+
+# Explicit opt-in. Each runner fetches about 2 GB of speech models.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published desktop version, including the v prefix
+        required: true
+        type: string
+      checksums:
+        description: Reviewed JSON object mapping each platform ID to its archive SHA-256
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            os: windows-latest
+            app: Backchannel/Backchannel.exe
+          - platform: macos-arm64
+            os: macos-latest
+            app: Backchannel.app/Contents/MacOS/Backchannel
+          - platform: linux-x64
+            os: ubuntu-latest
+            app: Backchannel/Backchannel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch and check the public release
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+          CHECKSUMS: ${{ inputs.checksums }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir package
+          curl --fail --silent --show-error --retry 3 --output archive \
+            "https://downloads.backchannel.page/api/download/releases/$VERSION/$PLATFORM"
+          python - <<'PY'
+          import hashlib, json, os
+          expected = json.loads(os.environ["CHECKSUMS"])[os.environ["PLATFORM"]]
+          with open("archive", "rb") as archive:
+              if hashlib.file_digest(archive, "sha256").hexdigest() != expected:
+                  raise SystemExit("Release checksum mismatch")
+          PY
+          case "$PLATFORM" in
+            windows-x64) python -m zipfile -e archive package ;;
+            macos-arm64) ditto -x -k archive package ;;
+            linux-x64) tar -xzf archive -C package ;;
+          esac
+      - name: Install test client
+        run: python -m pip install httpx==0.28.1 websockets==14.1 soundfile==0.13.1 numpy==2.2.6
+      - name: Verify local model downloads, German captions and stored text
+        run: python desktop/scripts/smoke_speech.py package/${{ matrix.app }}

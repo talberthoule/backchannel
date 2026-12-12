@@ -20,7 +20,10 @@ except ImportError:  # pragma: no cover - exercised via the numpy fallback path
 
 logger = logging.getLogger(__name__)
 
-MODELS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "models")
+# Frozen Python modules can live only in PyInstaller's archive. On POSIX,
+# opening app/services/../../models fails when app/services is absent even
+# though the sibling models directory is bundled. Collapse the path first.
+MODELS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "models"))
 
 # WeSpeaker ResNet152-LM (VoxCeleb). The legacy filename is misleading: it
 # holds WeSpeaker ResNet34-LM, not ECAPA-TDNN. Kept as a fallback so
