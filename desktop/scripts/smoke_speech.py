@@ -61,7 +61,9 @@ def matched(lines):
 
 def fresh_env(folder):
     allowed = {
-        "SYSTEMROOT", "SYSTEMDRIVE", "USERPROFILE", "LOCALAPPDATA", "WINDIR",
+        # PostgreSQL on Windows grants a temporary profile ACL to USERNAME
+        # before it re-executes under a restricted token on hosted runners.
+        "SYSTEMROOT", "SYSTEMDRIVE", "USERNAME", "USERPROFILE", "LOCALAPPDATA", "WINDIR",
         "PROGRAMDATA", "COMSPEC", "APPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)",
         "TEMP", "TMP", "TMPDIR", "PATH", "PATHEXT", "NUMBER_OF_PROCESSORS",
         "PROCESSOR_ARCHITECTURE", "HOME", "USER", "LANG",
@@ -170,7 +172,7 @@ def main():
             try:
                 port = wait_for_health(proc, folder / "launcher.json", time.monotonic() + 240)
                 if port is None:
-                    raise RuntimeError("Packaged app failed to start")
+                    raise RuntimeError(f"Packaged app failed to start (exit {proc.poll()})")
                 verify(port, wav, pcm)
             finally:
                 if not stop_process(proc, folder / "stop", 90):
