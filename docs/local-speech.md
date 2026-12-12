@@ -66,9 +66,15 @@ Runtime 1.21.1. The scorer disabled Python socket connections and DNS lookups.
 
 | Saved transcript model | Meeting speech, 54 clips | Short replies, 20 clips | English, 16 clips | German, 16 clips | Meeting processing time per minute of audio |
 | --- | ---: | ---: | ---: | ---: | ---: |
+| Whisper Base | 51.73% | 107.04% | 13.93% | 20.31% | 39.5 s |
+| Parakeet v2 (English only) | 27.84% | 61.97% | 8.08% | - | 9.5 s |
 | Parakeet v3 | 34.27% | 60.56% | 8.91% | 7.20% | 4.1 s |
 | Fluid Speech Pro | 27.68% | 56.34% | 9.47% | 4.37% | 9.2 s |
 | Nemotron Unified ASR | 30.31% | 66.20% | 8.08% | 3.08% | 4.9 s |
+
+Fluid and English-only Parakeet v2 differed by one word error across 607
+reference words. That gap is too small to recommend switching from v2 for
+English alone. Error rates can exceed 100% when a recognizer adds words.
 
 Timings exclude loading, speaker processing and analysis. Other work on the
 machine varied. Short replies remain difficult and individual scores can move

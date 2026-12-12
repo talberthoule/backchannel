@@ -487,6 +487,18 @@ To verify the default Compose build on an isolated GitHub runner, use
 manual job builds both images without provider credentials and checks the
 backend imports and speech preprocessor with networking off.
 
+For an unattended test of the published desktop apps, dispatch
+`speech-smoke.yml` on master with the canonical `version` and `checksums`,
+a JSON object mapping the three platform IDs to independently verified
+SHA-256 digests. The workflow verifies each public archive before running
+it. It downloads about 2 GB of models per runner with no provider keys. The
+test uses a new local profile with Privacy First and PII Shield enabled,
+imports a public German clip with Parakeet v3 and Whisper Turbo, checks
+download status, and replays the clip over WebSocket for live and stored
+German text. It prints counts only. The clip comes from the
+[Google FLEURS](https://huggingface.co/datasets/google/fleurs) German test
+split under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 Do not call the release complete until every platform build and publication
 passes, each platform appears in the entitled portal as soon as it completes,
 downloads match manifest sizes and SHA-256 values, the macOS cache is deleted,

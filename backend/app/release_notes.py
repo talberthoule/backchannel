@@ -10,10 +10,22 @@ Bodies are GitHub-flavored markdown rendered in the Admin -> About tab. Keep
 them user-facing summaries (no download links or repo internals) and ASCII.
 """
 
-APP_VERSION = "0.7.0"
+APP_VERSION = "0.7.1"
 
 # Newest first; the first entry's version must equal APP_VERSION.
 RELEASE_NOTES: list[dict] = [
+    {
+        "version": "0.7.1",
+        "date": "2026-12-12",
+        "title": "Restore saved transcripts in desktop bundles",
+        "body": """Fixes a desktop packaging issue that could leave a meeting
+without a saved transcript even while live captions appeared. Linux and
+macOS builds now locate the bundled speaker models directly. The desktop
+release check loads both models before publication.
+
+If a previous meeting has missing lines, check whether its audio was saved
+before using Re-transcribe. Export any existing transcript first.""",
+    },
     {
         "version": "0.7.0",
         "date": "2026-12-12",
