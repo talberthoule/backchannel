@@ -10,6 +10,8 @@ import asyncio
 import logging
 import threading
 
+import numpy as np
+
 from app.config import settings
 from app.services.audio_utils import pcm16_to_float32
 from app.services.batch_transcriber import (
@@ -17,7 +19,8 @@ from app.services.batch_transcriber import (
     _audio_has_speech_energy,
     filter_transcript_text,
 )
-from app.services import model_downloads
+from app.services import model_downloads, pinned_speech
+from app.services.pinned_speech import FLUID, UNIFIED
 from app.services.secrets import data_dir
 from app.services.transcription_language import language_code_or_none
 from app.services.runtime_activity import track
@@ -29,6 +32,8 @@ LOCAL_MODEL_MAP = {
     "local-parakeet-tdt-0.6b": "nemo-parakeet-tdt-0.6b-v2",
     "local-parakeet-tdt-0.6b-v3": "nemo-parakeet-tdt-0.6b-v3",
     "local-whisper-large-v3-turbo": "onnx-community/whisper-large-v3-turbo",
+    FLUID: "fluid-speech-pro-fp32",
+    UNIFIED: "nemotron-unified-0.6b-int8",
 }
 
 # onnx-asr quantization per model; unlisted models load full precision. v3's
@@ -67,7 +72,7 @@ def _watch_growth(key: str, path, stop: threading.Event) -> None:
 
 def _asr_options(model_id: str) -> dict:
     options = {"quantization": LOCAL_MODEL_QUANTIZATION.get(model_id)}
-    if model_id == "local-parakeet-tdt-0.6b-v3":
+    if model_id in ("local-parakeet-tdt-0.6b-v3", FLUID, UNIFIED):
         # Short bursts share the CPU with the diarizer. On a 15s German clip,
         # four threads without idle spinning used 2.6 CPU-s vs 29 at default.
         import onnxruntime as ort
@@ -79,11 +84,35 @@ def _asr_options(model_id: str) -> dict:
     return options
 
 
+OPTIONAL_ASR_MODELS = frozenset((FLUID, UNIFIED))
+
+
+def available_for_fit(model_id: str) -> bool:
+    # A routine fit check should not pull gigabytes of optional weights.
+    if model_id not in OPTIONAL_ASR_MODELS:
+        return True
+    path = data_dir() / "asr-models" / LOCAL_MODEL_MAP[model_id]
+    return pinned_speech.is_ready(model_id, path)
+
+
+def _open_model(model_id, name, path):
+    import onnx_asr
+
+    options = _asr_options(model_id)
+    if model_id in OPTIONAL_ASR_MODELS:
+        pinned_speech.ensure_files(model_id, path)
+        if model_id == UNIFIED:
+            from app.services.nemotron_asr import NemotronUnified
+            return NemotronUnified(path, options["sess_options"])
+        # The full-precision export works on the shipped CPU runtime. It was
+        # also much faster than the block-quantized variant on short clips.
+        return onnx_asr.load_model("nemo-conformer-tdt", path, providers=["CPUExecutionProvider"], **options)
+    return onnx_asr.load_model(name, path, **options)
+
+
 def _load_model(model_id: str):
     with _load_lock:
         if model_id not in _loaded:
-            import onnx_asr
-
             name = LOCAL_MODEL_MAP[model_id]
             models_dir = data_dir() / "asr-models"
             models_dir.mkdir(parents=True, exist_ok=True)
@@ -95,7 +124,7 @@ def _load_model(model_id: str):
             logger.info(f"Loading local ASR model {name} (downloads on first use)")
             # Weights already on disk load in a second; only an actual fetch is
             # worth telling the user about.
-            fetching = not path.is_dir()
+            fetching = not path.is_dir() or not available_for_fit(model_id)
             key = f"asr:{model_id}"
             stop = threading.Event()
             watcher: threading.Thread | None = None
@@ -107,9 +136,7 @@ def _load_model(model_id: str):
                 watcher.start()
             try:
                 with track("ASR model download"):
-                    _loaded[model_id] = onnx_asr.load_model(
-                        name, path, **_asr_options(model_id)
-                    )
+                    _loaded[model_id] = _open_model(model_id, name, path)
             except Exception as exc:  # noqa: BLE001 - recorded for the UI, then re-raised
                 if watcher is not None:
                     model_downloads.fail(key, f"{type(exc).__name__}: {exc}")
@@ -151,6 +178,32 @@ def create_transcriber(model_id: str, session_id=None, language: str | None = No
     return BatchTranscriber(model_id=model_id, session_id=session_id, language=language)
 
 
+def _quiet_speech(pcm: bytes) -> bool:
+    """Recheck quiet local audio with Silero. Never relax provider upload gates."""
+    from app.services.speaker_diarizer import VoiceActivityDetector
+
+    if not _audio_has_speech_energy(pcm, threshold=0.0005):
+        return False
+    samples = pcm16_to_float32(pcm)
+    # Raise quiet speech to a consistent level for VAD only. The recognizer
+    # always sees the original waveform. Reject isolated clicks or pops.
+    rms = float(np.sqrt(np.mean(samples ** 2)))
+    frames = np.clip(samples * (0.03 / rms), -1, 1)
+    consecutive = 0
+    try:
+        detector = VoiceActivityDetector()
+        size = detector.FRAME_SAMPLES
+        for i in range(0, len(frames) - size + 1, size):
+            probability = detector.process_frame(frames[i:i + size])
+            consecutive = consecutive + 1 if probability >= settings.VAD_THRESHOLD else 0
+            if consecutive >= 4:
+                return True
+    except Exception:  # Native ONNX errors do not inherit from RuntimeError.
+        # Retain the original energy floor when VAD assets are unavailable.
+        return False
+    return False
+
+
 class LocalTranscriber:
     """Transcribes PCM16 16kHz mono segments with a local ONNX model."""
 
@@ -170,7 +223,7 @@ class LocalTranscriber:
     async def transcribe_segment(self, pcm_bytes: bytes) -> str | None:
         if len(pcm_bytes) < self._sample_rate:  # less than 0.5s of audio
             return None
-        if not _audio_has_speech_energy(pcm_bytes):
+        if not _audio_has_speech_energy(pcm_bytes) and not await asyncio.to_thread(_quiet_speech, pcm_bytes):
             logger.info(f"Skipping segment: below energy floor ({len(pcm_bytes)} bytes)")
             return None
 

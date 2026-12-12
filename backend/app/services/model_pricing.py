@@ -130,6 +130,8 @@ MODEL_PRICING: dict[str, dict | None] = {
     "local-whisper-large-v3-turbo": _price(0.0, 0.0),
     "local-parakeet-tdt-0.6b": _price(0.0, 0.0),
     "local-parakeet-tdt-0.6b-v3": _price(0.0, 0.0),
+    "local-fluid-speech-pro": _price(0.0, 0.0),
+    "local-nemotron-unified-asr": _price(0.0, 0.0),
     "local-parakeet-live": _price(0.0, 0.0),
     "local-parakeet-v3-live": _price(0.0, 0.0),
 }

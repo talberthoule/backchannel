@@ -416,7 +416,9 @@ class RunAsrFitTests(unittest.IsolatedAsyncioTestCase):
             async def transcribe_segment(self, pcm_bytes):
                 return "hi"
 
-        report = await run_asr_fit(b"\x00" * 320000, make_transcriber=FakeTranscriber)
+        from unittest.mock import patch
+        with patch("app.services.local_fit.available_for_fit", return_value=True):
+            report = await run_asr_fit(b"\x00" * 320000, make_transcriber=FakeTranscriber)
 
         # Every bundled local ASR model is measured.
         from app.services.local_transcriber import LOCAL_MODEL_MAP

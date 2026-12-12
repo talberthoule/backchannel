@@ -100,6 +100,8 @@ class Settings(BaseSettings):
 
     # Speaker diarization settings
     LIVE_DIARIZER: str = "lightweight"
+    # Optional absolute path to NVIDIA's nemo-speech CLI for audio imports.
+    NEMOTRON_DIARIZATION_CLI: str = ""
     SPEAKER_SIMILARITY_THRESHOLD: float = 0.68
     SPEAKER_COHERENCE_WINDOW_MS: int = 3000
     SPEAKER_COHERENCE_THRESHOLD: float = 0.40
@@ -538,6 +540,30 @@ MODEL_REGISTRY: list[dict] = [
         "provider": "Local",
         "description": "Local NVIDIA Parakeet v3 transcription via ONNX in 25 European languages; detects the language, no API key, about 0.7 GB on first use",
         "tier": "stable",
+        "requires_key": None,
+        "supports_text": False,
+        "supports_batch_audio": True,
+        "supports_live_audio": False,
+        "languages": list(PARAKEET_V3_LANGUAGES),
+    },
+    {
+        "id": "local-fluid-speech-pro",
+        "name": "Fluid Speech Pro (Local)",
+        "provider": "Local",
+        "description": "Saved transcripts in 25 European languages. Automatic language detection. About 2.7 GB on first use, with higher memory use than Parakeet v3.",
+        "tier": "experimental",
+        "requires_key": None,
+        "supports_text": False,
+        "supports_batch_audio": True,
+        "supports_live_audio": False,
+        "languages": list(PARAKEET_V3_LANGUAGES),
+    },
+    {
+        "id": "local-nemotron-unified-asr",
+        "name": "Nemotron Unified ASR 0.6B (Local)",
+        "provider": "Local",
+        "description": "Saved transcripts in 25 European languages with automatic detection. Offline ONNX version, about 0.7 GB on first use.",
+        "tier": "experimental",
         "requires_key": None,
         "supports_text": False,
         "supports_batch_audio": True,
