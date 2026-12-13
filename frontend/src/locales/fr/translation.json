@@ -277,12 +277,14 @@
     "activate": "Activer"
   },
   "documents": {
+    "forAsk": "Documents pour les questions",
+    "preparing": "Préparation des documents…",
+    "askReady": "Prêt pour les questions",
+    "localFormats": "Fichiers locaux uniquement (.txt, .md, .docx)",
     "uploadFailed": "Échec de l'import.",
     "deleteTitle": "Supprimer le document",
     "deleteMessage": "Supprimer ce document ? Cette action est irréversible.",
     "deleted": "Document supprimé",
-    "privacyTitle": "L'import de documents est désactivé en mode Privacy First",
-    "privacyBody": "Les documents importés sont envoyés à l'API Gemini Files pour analyse, ce que Privacy First bloque. Désactivez Privacy First dans Admin pour importer des documents.",
     "uploading": "Import en cours...",
     "dropPrefix": "Glissez-déposez des fichiers ici, ou",
     "browse": "parcourez",
@@ -895,6 +897,7 @@
     "progressAria": "Progression : {{action}}"
   },
   "batchTranscription": {
+    "useFit": "Utiliser {{model}} selon le test de cet appareil",
     "loadFailed": "Impossible de charger les paramètres de transcription.",
     "updateFailed": "Impossible de mettre à jour le modèle de transcription.",
     "notSelected": "Non sélectionné",
@@ -1041,6 +1044,7 @@
     "enhancedBody": "Le mode amélioré utilise NeMo Sortformer une fois que cet ordinateur a réussi le test de performance. Il peut séparer plus précisément les tours de parole dans les appels à plusieurs intervenants, mais il est plus lourd et traite l'audio par courts lots."
   },
   "pii": {
+    "aliases": "Alias séparés par des virgules",
     "shieldName": "le PII Shield",
     "protected": "protégé",
     "notCovered": "non couvert",

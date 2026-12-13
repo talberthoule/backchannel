@@ -20,6 +20,8 @@ interface BatchTranscriptionCardProps {
 export default function BatchTranscriptionCard({ models, localOnly = false, lockLabel = "Privacy First", onLiveModelChanged, gatewayModelId }: BatchTranscriptionCardProps) {
   const { t } = useTranslation();
   const [config, setConfig] = useState<TranscriptionConfig | null>(null);
+  const [updatedModels, setUpdatedModels] = useState<ModelInfo[] | null>(null);
+  useEffect(() => setUpdatedModels(null), [models]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,14 +45,17 @@ export default function BatchTranscriptionCard({ models, localOnly = false, lock
   useEffect(() => { void load(); }, [load, localOnly, gatewayModelId]);
 
   const batchModels = useMemo(
-    () => models.filter((model) => model.supports_batch_audio),
-    [models]
+    () => (updatedModels ?? models).filter((model) => model.supports_batch_audio),
+    [models, updatedModels]
   );
   const liveModels = useMemo(
-    () => models.filter((model) => model.supports_live_audio),
-    [models]
+    () => (updatedModels ?? models).filter((model) => model.supports_live_audio),
+    [models, updatedModels]
   );
 
+  const fit = batchModels.find((model) => model.recommendations?.some(
+    (item) => item.role === "batch_transcription" && item.source === "local_fit" && item.recommended,
+  ));
   const selectedModel = batchModels.find((model) => model.id === config?.batch_model_id);
   const liveModel = liveModels.find((model) => model.id === config?.live_preview_model_id);
   // Under Privacy First a local live model (the experimental on-device captioner)
@@ -71,6 +76,9 @@ export default function BatchTranscriptionCard({ models, localOnly = false, lock
     try {
       setConfig(await api.updateTranscriptionConfig(data));
       setError(null);
+      if (data.language !== undefined) {
+        setUpdatedModels(await api.listModels());
+      }
       if (data.live_preview_model_id !== undefined) onLiveModelChanged?.();
     } catch (err) {
       console.error("Failed to update transcription config", err);
@@ -153,6 +161,15 @@ export default function BatchTranscriptionCard({ models, localOnly = false, lock
           >
             {renderOptions(batchModels, config?.batch_model_id, "batch_transcription")}
           </select>
+          {fit && selectedModel?.id === "local-whisper-base" && fit.id !== selectedModel.id && (
+            <div className="mt-2 space-y-1 font-body text-xs text-brand-gray">
+              <button type="button" disabled={saving} onClick={() => void update({ batch_model_id: fit.id })}
+                className="font-semibold text-brand-teal hover:underline disabled:opacity-50">
+                {t("batchTranscription.useFit", { model: fit.name })}
+              </button>
+              <p>{fit.description}</p>
+            </div>
+          )}
         </div>
         <div>
           <label className="mb-1 block font-body text-xs font-medium text-brand-gray">{t("batchTranscription.liveLabel")}</label>

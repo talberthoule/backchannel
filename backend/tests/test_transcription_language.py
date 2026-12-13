@@ -270,7 +270,7 @@ class LiveGatewayTests(unittest.TestCase):
 
     def test_openai_realtime_payload_carries_language(self):
         transcription = _session_update_payload("gpt-live-transcribe", "de")["session"]["audio"]["input"]["transcription"]
-        self.assertEqual({"model": "gpt-live-transcribe", "language": "de"}, transcription)
+        self.assertEqual({"model": "gpt-live-transcribe", "languages": ["de"]}, transcription)
         bare = _session_update_payload("gpt-live-transcribe")["session"]["audio"]["input"]["transcription"]
         self.assertEqual({"model": "gpt-live-transcribe"}, bare)
         self.assertEqual("de", OpenAIRealtimeSession(model_override="gpt-live-transcribe", language="de")._language)

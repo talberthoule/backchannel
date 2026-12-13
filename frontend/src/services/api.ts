@@ -101,10 +101,11 @@ export const deleteDirective = (sessionId: string, id: string) =>
   request<void>(`/sessions/${sessionId}/directives/${id}`, { method: "DELETE" });
 
 // Documents
-export const uploadDocument = async (sessionId: string, file: File): Promise<Document> => {
+export const uploadDocument = async (sessionId: string, file: File, prepareForAsk = false): Promise<Document> => {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${BASE}/sessions/${sessionId}/documents`, {
+  const query = prepareForAsk ? "?prepare_for_ask=true" : "";
+  const res = await fetch(`${BASE}/sessions/${sessionId}/documents${query}`, {
     method: "POST",
     body: form,
   });

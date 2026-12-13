@@ -17,6 +17,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from .variants import candidates
+
 PERSON = "PERSON"
 ORG = "ORG"
 LOCATION = "LOCATION"
@@ -175,6 +177,7 @@ def _find_introductions(text: str) -> list[Span]:
 class RosterEntry:
     value: str
     category: str
+    aliases: tuple[str, ...] = ()
 
 
 _WORD_CHARS = r"A-Za-z0-9'À-ɏ"
@@ -183,12 +186,14 @@ _WORD_CHARS = r"A-Za-z0-9'À-ɏ"
 def find_roster(text: str, roster: list[RosterEntry], categories: set[str]) -> list[Span]:
     """Known names and terms: the session's speakers and the protected-terms list.
 
+    Exact entries and aliases precede bounded spelling variants.
     The full value matches case-insensitively as a whole word. For a person's
     multi-word name each part of three letters or more also matches on its own,
     but only with its original capitalization, so a speaker called Bill Brown
     is caught as "Bill" or "Brown" while "the bill" and "brown paper" pass.
     """
     spans: list[Span] = []
+    terms = []
     for entry in roster:
         value = entry.value.strip()
         if not value or entry.category not in categories:
@@ -196,22 +201,39 @@ def find_roster(text: str, roster: list[RosterEntry], categories: set[str]) -> l
         pattern = re.compile(rf"(?<![{_WORD_CHARS}]){re.escape(value)}(?![{_WORD_CHARS}])", re.IGNORECASE)
         for m in pattern.finditer(text):
             spans.append(Span(m.start(), m.end(), entry.category, m.group(), 1.0, "roster"))
+        if entry.category in (PERSON, ORG, LOCATION):
+            terms.append((value, entry.category, value, False))
+            for alias in entry.aliases:
+                if not alias.strip():
+                    continue
+                for hit in re.finditer(rf"(?<!\w){re.escape(alias)}(?!\w)", text, re.IGNORECASE):
+                    spans.append(Span(hit.start(), hit.end(), entry.category, hit.group(), 0.99, "alias", value))
         if entry.category != PERSON:
             continue
         parts = [p for p in re.split(r"[\s,]+", value) if len(p) >= 3 and p[0].isupper()]
         if len(parts) < 2:
             continue
         for part in parts:
+            terms.append((part, PERSON, value, True))
             part_pattern = re.compile(rf"(?<![{_WORD_CHARS}]){re.escape(part)}(?![{_WORD_CHARS}])")
             for m in part_pattern.finditer(text):
                 spans.append(Span(m.start(), m.end(), PERSON, m.group(), 0.9, "roster", canonical=value))
+    matches = {}
+    for a, b, category, canonical, score in candidates(text, terms):
+        matches.setdefault((a, b), {})[(category, canonical)] = score
+    for (a, b), identities in matches.items():
+        if any(s.start < b and a < s.end and s.score >= 0.99 for s in spans):
+            continue
+        if len(identities) == 1:
+            (category, canonical), score = next(iter(identities.items()))
+            spans.append(Span(a, b, category, text[a:b], score, "variant", canonical))
     return spans
 
 
 # At equal length the roster wins outright: it knows that "Brown" is Bill
 # Brown and that "Cyberdyne" is a company, where the model only guesses a
 # category. Patterns come next (an email is an email whatever a model says).
-_SOURCE_RANK = {"roster": 4, "pattern": 3, "introduction": 2, "ner": 1}
+_SOURCE_RANK = {"roster": 6, "alias": 5, "variant": 4, "pattern": 3, "introduction": 2, "ner": 1}
 
 
 def resolve_spans(spans: list[Span]) -> list[Span]:

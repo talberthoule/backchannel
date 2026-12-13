@@ -1076,6 +1076,8 @@ export default function App() {
       case "active":
         return (
           <ActiveCallView
+            documents={documents}
+            onRefreshDocuments={refreshDocuments}
             ending={endingCall}
             session={session}
             questions={allQuestions}

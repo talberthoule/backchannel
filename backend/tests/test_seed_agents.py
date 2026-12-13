@@ -58,6 +58,13 @@ class SeedPersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("gpt-4o-mini-transcribe", batch.value)
         db.commit.assert_awaited_once()
 
+    async def test_new_setting_uses_measured_local_speech_recommendation(self):
+        db = _FakeSession(agents=[])
+        choice = "local-parakeet-tdt-0.6b-v3"
+        load = mock.AsyncMock(return_value={choice: [{"role": "batch_transcription"}]})
+        await seed_agent_configs(db, load)
+        self.assertEqual(db.settings[SETTING_BATCH_TRANSCRIBER_MODEL].value, choice)
+
     async def test_missing_rows_are_blank_and_missing_batch_setting_is_keyless(self):
         db = _FakeSession(agents=[])
 

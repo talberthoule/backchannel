@@ -25,9 +25,10 @@ class ModelPricingTableTests(unittest.TestCase):
         self.assertEqual(missing, set(), f"registry models missing pricing rows: {sorted(missing)}")
 
     def test_no_stale_pricing_rows(self):
-        # Removing a model from the registry must also remove its pricing row.
+        # Redirects retain their old rates for previously recorded usage.
+        from app.config import MODEL_REDIRECTS
         registry_ids = {model["id"] for model in MODEL_REGISTRY}
-        stale = set(MODEL_PRICING) - registry_ids
+        stale = set(MODEL_PRICING) - registry_ids - set(MODEL_REDIRECTS)
         self.assertEqual(stale, set(), f"pricing rows for models not in the registry: {sorted(stale)}")
 
     def test_priced_rows_have_sane_rates(self):

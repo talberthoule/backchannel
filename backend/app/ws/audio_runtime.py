@@ -55,7 +55,15 @@ def _create_audio_processors(
     session_id: uuid.UUID,
     local_embedding,
 ):
-    diarizer = create_diarizer(
+    local = is_local_model(transcription_config.batch_model_id)
+
+    def for_recognizer(*args, **kwargs):
+        processor = create_diarizer(*args, **kwargs)
+        if local and hasattr(processor, "allow_local_pauses"):
+            processor.allow_local_pauses()
+        return processor
+
+    diarizer = for_recognizer(
         runtime_config.effective_live_diarizer,
         registry=_new_speaker_registry(
             runtime_config.speaker_similarity_threshold,
@@ -69,7 +77,7 @@ def _create_audio_processors(
     )
 
     def create_system_diarizer():
-        return create_diarizer(
+        return for_recognizer(
             runtime_config.effective_live_diarizer,
             registry=_new_speaker_registry(
                 runtime_config.speaker_similarity_threshold,
@@ -80,7 +88,7 @@ def _create_audio_processors(
         diarizer,
         transcriber,
         create_system_diarizer,
-        is_local_model(transcription_config.batch_model_id),
+        local,
     )
 
 

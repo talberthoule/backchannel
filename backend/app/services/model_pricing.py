@@ -18,18 +18,14 @@ minute of audio, for models billed by duration instead. A model mapped to
 ``None`` is in the registry but has no published pricing of either kind;
 the UI renders it as "-" and excludes it from cost estimates.
 
-``tests/test_model_pricing.py`` asserts this table stays in one-to-one
-sync with ``MODEL_REGISTRY``, so adding or removing a registry model
-without updating this table fails the suite.
+``tests/test_model_pricing.py`` checks every model and allows historical
+prices for Google redirects. These are standard-tier estimates.
 """
 
-# Date the rates below were last verified against BOTH provider pricing
-# pages. The Google rows were re-verified against ai.google.dev/gemini-api/
-# docs/pricing on 2026-09-01 (cached and audio rates filled in from it); the
-# OpenAI pricing page refused the fetch that day (HTTP 403), so the OpenAI
-# rows still date from this verification and are worth a sweep before any
-# cost figure is quoted externally.
-PRICING_AS_OF = "2026-07-23"
+# See https://developers.openai.com/api/docs/pricing and
+# https://ai.google.dev/gemini-api/docs/pricing. Recheck 3.6/3.8 Flash
+# after December 31 and Gemini 4 cache writes on January 12.
+PRICING_AS_OF = "2026-12-12"
 
 
 def _price(
@@ -68,6 +64,12 @@ MODEL_PRICING: dict[str, dict | None] = {
     # Cached-input is published for both and is filled in here -- ALP-285 notes
     # every Gemini row leaving it None, which blocks measuring cache savings.
     # 3.8 Flash (2026-09-02) is listed at the same rates as 3.7 and 3.6.
+    "gemini-4-carbon": _price(4.00, 20.00, cached_input_per_million=0.20),
+    "gemini-4-neon": _price(3.00, 15.00, cached_input_per_million=0.15),
+    "gemini-4-hydrogen": _price(1.50, 7.50, cached_input_per_million=0.075),
+    "gemini-4-live": _price(0.75, 4.50, audio_input_per_million=3.00, audio_output_per_million=12.00),
+    "gemini-3.8-live": _price(0.75, 4.50, audio_input_per_million=3.00, audio_output_per_million=12.00),
+    "gpt-transcribe": _price(None, None, per_minute=0.0045),
     "gemini-3.8-flash": _price(0.75, 3.75, cached_input_per_million=0.075),
     "gemini-3.7-flash": _price(0.75, 3.75, cached_input_per_million=0.075),
     "gemini-3.6-flash": _price(0.75, 3.75, cached_input_per_million=0.075),
@@ -76,7 +78,7 @@ MODEL_PRICING: dict[str, dict | None] = {
     "gemini-3.5-flash": _price(1.50, 9.00, cached_input_per_million=0.15),
     "gemini-3.5-flash-lite": _price(0.30, 2.50, cached_input_per_million=0.03),
     # Not listed on the pricing page as of 2026-09-01; rates unchanged.
-    "gemini-3-flash-preview": _price(0.50, 3.00),
+    "gemini-3-flash-preview": _price(0.50, 3.00, cached_input_per_million=0.05, audio_input_per_million=1.00),
     "gemini-3.1-pro-preview": _price(2.00, 12.00, cached_input_per_million=0.20),  # <=200k-token tier
     "gemini-3.1-flash-lite": _price(0.25, 1.50, cached_input_per_million=0.025, audio_input_per_million=0.50),
     # Dedicated speech models, standard rates checked 2026-12-12.
@@ -99,8 +101,8 @@ MODEL_PRICING: dict[str, dict | None] = {
     "gpt-6.2-sol": _price(2.00, 10.00, cached_input_per_million=0.10),
     "gpt-6.3-astra": _price(8.00, 40.00, cached_input_per_million=0.40),
     "gpt-5.6-sol": _price(5.00, 30.00, cached_input_per_million=0.50),
-    "gpt-5.6-terra": _price(2.50, 15.00, cached_input_per_million=0.25),
-    "gpt-5.6-luna": _price(1.00, 6.00, cached_input_per_million=0.10),
+    "gpt-5.6-terra": _price(2.00, 12.00, cached_input_per_million=0.20),
+    "gpt-5.6-luna": _price(0.20, 1.20, cached_input_per_million=0.02),
     "gpt-5.5": _price(5.00, 30.00, cached_input_per_million=0.50),
     "gpt-5.4": _price(2.50, 15.00, cached_input_per_million=0.25),
     "gpt-5.4-mini": _price(0.75, 4.50, cached_input_per_million=0.075),
@@ -115,12 +117,9 @@ MODEL_PRICING: dict[str, dict | None] = {
     # silently free; what it actually reports is audio duration, which is
     # recorded as token_usage.audio_seconds and priced from per_minute.
     "gpt-live-transcribe": _price(None, None, per_minute=0.017),
-    # Audio-capable chat models (Chat Completions input_audio path). Text
-    # rates from the per-model pages; gpt-audio-1.5 audio input is billed at
-    # 32.00/1M audio tokens. The gpt-audio-mini page publishes no separate
-    # audio-token rate, so only its text rates are recorded.
-    "gpt-audio-1.5": _price(2.50, 10.00, audio_input_per_million=32.00),
-    "gpt-audio-mini": _price(0.60, 2.40),
+    # Audio-capable chat models use distinct text and audio rates.
+    "gpt-audio-1.5": _price(2.50, 10.00, audio_input_per_million=32.00, audio_output_per_million=64.00),
+    "gpt-audio-mini": _price(0.60, 2.40, audio_input_per_million=10.00, audio_output_per_million=20.00),
     # Self-hosted OpenAI-compatible endpoint: the rate depends entirely on
     # what the operator points it at (free local server, or a paid proxy), so
     # there is no publishable per-token price.

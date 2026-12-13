@@ -902,6 +902,10 @@ def local_recommendations_from_fit(
         elif batch_candidates:
             best_rank = max(multilingual_rank(c[1]) for c in batch_candidates)
             batch_candidates = [c for c in batch_candidates if multilingual_rank(c[1]) == best_rank]
+    elif language is not None:
+        # A current green v3 or Turbo run is preferable to a faster Base run.
+        stronger = [c for c in batch_candidates if c[1] != "local-whisper-base"]
+        batch_candidates = stronger or batch_candidates
     if batch_candidates:
         _, model_id, _ = min(batch_candidates, key=lambda choice: (choice[0], choice[1]))
         recommendations.setdefault(model_id, []).append(

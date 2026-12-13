@@ -277,12 +277,14 @@
     "activate": "활성화"
   },
   "documents": {
+    "forAsk": "질문용 문서",
+    "preparing": "문서 준비 중…",
+    "askReady": "질문 가능",
+    "localFormats": "로컬 파일만 지원 (.txt, .md, .docx)",
     "uploadFailed": "업로드하지 못했습니다.",
     "deleteTitle": "문서 삭제",
     "deleteMessage": "이 문서를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
     "deleted": "문서를 삭제했습니다",
-    "privacyTitle": "개인정보 우선 모드에서는 문서 업로드를 사용할 수 없습니다",
-    "privacyBody": "업로드한 문서는 분석을 위해 Gemini Files API로 전송되지만, 개인정보 우선 모드에서는 이를 차단합니다. 문서를 업로드하려면 관리 화면에서 개인정보 우선 모드를 끄세요.",
     "uploading": "업로드하는 중...",
     "dropPrefix": "파일을 여기로 끌어다 놓거나",
     "browse": "찾아보기",
@@ -895,6 +897,7 @@
     "progressAria": "{{action}} 진행률"
   },
   "batchTranscription": {
+    "useFit": "기기 테스트 결과에 따라 {{model}} 사용",
     "loadFailed": "전사 설정을 불러오지 못했습니다.",
     "updateFailed": "전사 모델을 업데이트하지 못했습니다.",
     "notSelected": "선택되지 않음",
@@ -1041,6 +1044,7 @@
     "enhancedBody": "향상 모드는 이 컴퓨터가 벤치마크를 통과한 후 NeMo Sortformer를 사용합니다. 여러 화자가 참여한 통화에서 화자 발언을 더 정확하게 구분할 수 있지만, 더 무겁고 오디오를 짧은 배치 단위로 처리합니다."
   },
   "pii": {
+    "aliases": "쉼표로 별칭 구분",
     "shieldName": "PII Shield",
     "protected": "보호됨",
     "notCovered": "보호 대상 아님",

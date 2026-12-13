@@ -428,6 +428,11 @@ class SpeakerDiarizer:
     def registry(self) -> SpeakerRegistry:
         return self._registry
 
+    def allow_local_pauses(self) -> None:
+        """Give local recognition more context without lengthening the minimum
+        valid utterance, maximum turn or explicit stop/flush boundaries."""
+        self._silence_gap_samples = max(self._silence_gap_samples, int(0.95 * self._sample_rate))
+
     def feed_audio(self, pcm16_bytes: bytes) -> list[DiarizedSegment]:
         """Process incoming PCM16 audio. Returns completed segments."""
         self._pending_audio.extend(pcm16_bytes)

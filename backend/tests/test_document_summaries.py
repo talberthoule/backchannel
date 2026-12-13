@@ -163,6 +163,19 @@ class UploadDocumentRouteTests(unittest.IsolatedAsyncioTestCase):
         db.refresh = AsyncMock()
         return db
 
+    async def test_live_upload_prepares_summary_before_commit(self):
+        db = self._db()
+        session_id = uuid.uuid4()
+        with (
+            patch("app.routers.documents.is_local_only", AsyncMock(return_value=False)),
+            patch("app.routers.documents.upload_and_summarize", AsyncMock(return_value="uri")),
+            patch("app.routers.documents.summarize_document", AsyncMock(return_value="Code violet")) as summary,
+        ):
+            await upload_document(session_id, self._file(), db, prepare_for_ask=True)
+        summary.assert_awaited_once_with("uri", session_id=session_id)
+        self.assertEqual(db.add.call_args.args[0].summary, "Code violet")
+        db.commit.assert_awaited_once()
+
     async def test_privacy_first_upload_stores_a_local_excerpt(self):
         db = self._db()
         upload = AsyncMock()

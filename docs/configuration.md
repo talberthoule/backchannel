@@ -191,11 +191,13 @@ Detection is layered and entirely on-device:
 
 - pattern recognizers for the structured categories
   (`services/pii/recognizers.py`);
-- the session's roster matched as whole words: its speakers, the workspace
-  protected-terms list (client companies, code names), and every person,
-  organization and place the session's vault already holds, so a name
-  caught once is caught on every later line even without the model; each
-  capitalized part of a multi-word name maps to the same token;
+- speakers, protected terms and names already in the session vault.
+  Exact terms, aliases and close spellings map to the same identity.
+  Preview shows the matched text and score. The session ledger can show
+  up to 20 alternate spellings per identity, stored encrypted. The matcher
+  checks adjacent words and split or joined names, and requires exact
+  spelling for words up to four letters. It skips common words and
+  ambiguous guesses. Use explicit aliases for difficult pronunciations.
 - introductions ("my name is", "this is") for people;
 - optionally `Xenova/bert-base-NER` (the CoNLL-2003 BERT NER model as a
   quantized ONNX file, about 110 MB) with a WordPiece tokenizer implemented
@@ -346,9 +348,9 @@ working.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `GEMINI_MODEL` | `gemini-3.1-flash-live-preview` | Seeded default for the live audio gateway |
-| `BATCH_TRANSCRIBER_MODEL` | `gemini-3.5-flash-lite` | Fallback batch transcription model; the persisted `transcription.batch.model_id` app setting takes precedence |
-| `REFINEMENT_MODEL` | `gemini-3.5-flash` | Fallback text model, used only when the owning agent row has no model set. Post-import Analyze takes its model from the Consolidated Analyst row and Enhance Insights takes its from the Principal Agent row, so on a seeded install this default is not reached |
+| `GEMINI_MODEL` | `gemini-4-live` | Google live fallback. Choose a live gateway explicitly in Admin |
+| `BATCH_TRANSCRIBER_MODEL` | `local-whisper-base` | Fallback batch transcription model; the persisted `transcription.batch.model_id` app setting takes precedence |
+| `REFINEMENT_MODEL` | `gemini-3.8-flash` | Fallback text model, used only when the owning agent row has no model set. Post-import Analyze takes its model from the Consolidated Analyst row and Enhance Insights takes its from the Principal Agent row, so on a seeded install this default is not reached |
 | `REFINEMENT_INTERVAL_SECONDS` | 45 | Refinement cadence |
 
 ### Agent timing
@@ -451,18 +453,29 @@ Chat Completions without an explicit temperature. Standard cost estimates
 exclude cache-write premiums and long-context surcharges. Existing selections
 and default recommendations stay in place.
 
-Other entries include Google Gemini text/audio models
-(`gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-3-flash-preview`, `gemini-3.1-pro-preview`,
-`gemini-3.1-flash-lite`, `gemini-2.5-flash`, `gemini-2.5-flash-lite`,
-`gemini-2.5-pro`), the dedicated `gemini-transcribe-1` batch model, the live gateways
-`gemini-transcribe-live-1` and `gemini-3.1-flash-live-preview`, OpenAI text models
-(`gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra`, the GPT-5.6 family
-`gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, plus `gpt-5.5`, `gpt-5.4`,
-`gpt-5.4-mini`, `gpt-5.4-nano`), OpenAI speech-to-text models
-(`gpt-live-transcribe` as a realtime-only gateway; `gpt-4o-transcribe` and
-`gpt-4o-mini-transcribe` usable both as realtime gateways and as batch
-transcription models; `gpt-audio-1.5` and `gpt-audio-mini` as batch-only
-audio chat models), the `openai-compatible` placeholder for the legacy
+### Hosted speech and text models
+
+The December 2026 catalog includes Gemini 4 Hydrogen, Neon and Carbon for
+text and batch audio, Gemini 4 Live and 3.8 Live for captions, plus the
+dedicated Gemini Transcribe 1 and Transcribe Live 1. Gemini 3.8 Flash and
+3.5 Flash-Lite remain the main Google agent recommendations.
+
+OpenAI choices include GPT-6 Luna, 6.1 Terra, 6.2 Sol and 6.3 Astra.
+Use GPT Transcribe for recorded speech or committed turns, and GPT Live
+Transcribe for live captions. The cost estimate for GPT Transcribe uses
+audio duration at $0.0045 per minute. Availability depends on provider access.
+
+[Google's redirects](https://ai.google.dev/gemini-api/docs/deprecations)
+map 2.5 Flash to 3.5 Flash-Lite, 2.5 Pro and 3.7 Flash to 3.8 Flash,
+and 3.5 Flash to 3.6 Flash. Backchannel resolves those saved IDs on use
+and keeps historical usage intact. Model names show announced retirement
+dates for still-supported options. See the
+[OpenAI retirement calendar](https://developers.openai.com/api/docs/deprecations)
+before committing to an older model.
+
+### Local choices
+
+The registry also includes the `openai-compatible` placeholder for the legacy
 single self-hosted endpoint (text-capable, keyless, listed only while that
 legacy configuration is active), and key-free local models
 (`local-whisper-base`, `local-whisper-large-v3-turbo`,

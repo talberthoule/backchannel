@@ -164,6 +164,8 @@ def create_transcriber(model_id: str, session_id=None, language: str | None = No
 
     if model_id in LOCAL_MODEL_MAP:
         return LocalTranscriber(model_id, language=language)
+    from app.config import current_model_id
+    model_id = current_model_id(model_id)
     entry = next((m for m in MODEL_REGISTRY if m["id"] == model_id), None)
     if entry and entry["provider"].lower() == "openai":
         from app.services.openai_transcriber import (
@@ -223,7 +225,8 @@ class LocalTranscriber:
     async def transcribe_segment(self, pcm_bytes: bytes) -> str | None:
         if len(pcm_bytes) < self._sample_rate:  # less than 0.5s of audio
             return None
-        if not _audio_has_speech_energy(pcm_bytes) and not await asyncio.to_thread(_quiet_speech, pcm_bytes):
+        clear_speech = _audio_has_speech_energy(pcm_bytes)
+        if not clear_speech and not await asyncio.to_thread(_quiet_speech, pcm_bytes):
             logger.info(f"Skipping segment: below energy floor ({len(pcm_bytes)} bytes)")
             return None
 
@@ -237,7 +240,10 @@ class LocalTranscriber:
                 f"Local transcription failed ({self._model_id}): {e}"
             ) from e
 
-        text = filter_transcript_text(raw if isinstance(raw, str) else "")
+        text = filter_transcript_text(
+            raw if isinstance(raw, str) else "", local_model=self._model_id,
+            clear_speech=clear_speech and len(pcm_bytes) <= 6 * self._sample_rate,
+        )
         if not text:
             return None
         # No words in the log: transcript text is personal data and the PII

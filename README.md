@@ -42,6 +42,11 @@ action items you would otherwise reconstruct from memory afterwards.
 
 ## Features
 
+[Version 0.8.0](https://backchannel.page/releases/v0.8.0/) adds document
+uploads during calls for Ask, protects alternate spellings of names, and
+offers Gemini 4 and GPT Transcribe. [Local model recommendations](docs/local-speech.md)
+use the meeting language and measured performance on your machine.
+
 - **Search meetings** across completed transcripts, titles and insights. Jump
   to a matching passage, check unanswered questions or find action items
   that came up in more than one meeting.
@@ -216,14 +221,9 @@ membership is needed. Public release notes for the current version are linked
 from the [backchannel.page](https://backchannel.page/) landing page and shown
 in-app under Admin -> About.
 
-- `Backchannel-windows-x64.zip` - unzip, run `Backchannel.exe`.
-  Windows SmartScreen will warn on first run because the build is
-  unsigned: click "More info" then "Run anyway".
-- `Backchannel-macos-arm64.zip` (Apple Silicon) - unzip, right-click
-  `Backchannel.app` and choose "Open" the first time (unsigned build).
-- `Backchannel-linux-x64.tar.gz` (x64) - a portable bundle, not a
-  package-manager installer: `tar -xzf Backchannel-linux-x64.tar.gz`,
-  then run `Backchannel/Backchannel`.
+See the [Quickstart](docs/quickstart.md) for versioned filenames,
+launch instructions, checksums and [code signing policy](https://backchannel.page/code-signing/).
+Windows and macOS builds are currently unsigned.
 
 The app lives in your system tray / menu bar and opens Backchannel in your
 default browser. Data is stored per-user (`%LOCALAPPDATA%\Backchannel` on
@@ -244,11 +244,9 @@ Keeps everything in containers, includes the optional Sortformer diarizer,
 and doesn't touch your environment - at the cost of installing Docker and a
 couple of extra setup steps.
 
-Requires Docker with the Compose plugin. The default pipeline uses a free
-[Gemini API key](https://ai.google.dev/) for transcription and agents.
-For a setup that needs no key at all, pair local ONNX Whisper/Parakeet
-transcription with a self-hosted endpoint for the agents
-(see [Configuration](docs/configuration.md#self-hosted-endpoints)).
+Requires Docker with the Compose plugin. Local speech works without a key.
+For analysis, add a self-hosted endpoint or a provider key in Admin >
+Connections, then choose models in Agents. See [Configuration](docs/configuration.md#self-hosted-endpoints).
 
 ```bash
 git clone https://github.com/talberthoule/backchannel.git

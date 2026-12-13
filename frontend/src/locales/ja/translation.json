@@ -277,12 +277,14 @@
     "activate": "有効にする"
   },
   "documents": {
+    "forAsk": "質問用の資料",
+    "preparing": "資料を準備中…",
+    "askReady": "質問できます",
+    "localFormats": "ローカル処理のみ (.txt, .md, .docx)",
     "uploadFailed": "アップロードに失敗しました。",
     "deleteTitle": "ドキュメントを削除",
     "deleteMessage": "このドキュメントを削除しますか？この操作は元に戻せません。",
     "deleted": "ドキュメントを削除しました",
-    "privacyTitle": "プライバシー優先モードでは、ドキュメントのアップロードはオフです",
-    "privacyBody": "アップロードしたドキュメントは分析のためにGemini Files APIへ送信されますが、プライバシー優先モードではこれがブロックされます。ドキュメントをアップロードするには、管理でプライバシー優先モードをオフにしてください。",
     "uploading": "アップロード中...",
     "dropPrefix": "ファイルをここにドラッグ＆ドロップするか、",
     "browse": "参照",
@@ -895,6 +897,7 @@
     "progressAria": "{{action}}の進行状況"
   },
   "batchTranscription": {
+    "useFit": "端末のテスト結果に基づき {{model}} を使用",
     "loadFailed": "文字起こしの設定を読み込めません。",
     "updateFailed": "文字起こしモデルを更新できません。",
     "notSelected": "未選択",
@@ -1041,6 +1044,7 @@
     "enhancedBody": "拡張モードは、このマシンがベンチマークに合格すると、NeMo Sortformerを使用します。複数の話者がいる通話で発言の区切りをより正確に分離できますが、負荷が高く、音声を短いバッチ単位で処理します。"
   },
   "pii": {
+    "aliases": "別名をカンマで区切る",
     "shieldName": "PII Shield",
     "protected": "保護済み",
     "notCovered": "対象外",

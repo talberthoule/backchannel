@@ -26,7 +26,6 @@ async def upload_and_summarize(content: bytes, filename: str, mime_type: str) ->
 
     try:
         uploaded = await client.aio.files.upload(file=tmp_path, config={"mime_type": mime_type})
-        logger.info(f"Uploaded file {filename} -> {uploaded.uri}")
         return uploaded.uri
     finally:
         os.unlink(tmp_path)

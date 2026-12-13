@@ -340,7 +340,7 @@ class BriefingSynthesisAsyncTests(unittest.IsolatedAsyncioTestCase):
                 session_id=session_id,
                 source="brief_meeting_lens",
             )
-        record.assert_awaited_once_with(session_id, "brief_meeting_lens", "gemini-3.5-flash", usage)
+        record.assert_awaited_once_with(session_id, "brief_meeting_lens", "gemini-3.6-flash", usage)
 
     async def test_post_call_context_includes_live_signal_history(self):
         history = [

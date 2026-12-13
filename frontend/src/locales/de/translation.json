@@ -277,12 +277,14 @@
     "activate": "Aktivieren"
   },
   "documents": {
+    "forAsk": "Dokumente für Fragen",
+    "preparing": "Dokumente werden vorbereitet…",
+    "askReady": "Für Fragen bereit",
+    "localFormats": "Nur lokale Dateien (.txt, .md, .docx)",
     "uploadFailed": "Upload fehlgeschlagen.",
     "deleteTitle": "Dokument löschen",
     "deleteMessage": "Dieses Dokument löschen? Dies kann nicht rückgängig gemacht werden.",
     "deleted": "Dokument gelöscht",
-    "privacyTitle": "Der Dokument-Upload ist im Modus „Privacy First“ deaktiviert",
-    "privacyBody": "Hochgeladene Dokumente werden zur Analyse an die Gemini Files API gesendet, was Privacy First blockiert. Deaktivieren Sie Privacy First in der Administration, um Dokumente hochzuladen.",
     "uploading": "Wird hochgeladen...",
     "dropPrefix": "Dateien hierher ziehen und ablegen oder",
     "browse": "durchsuchen",
@@ -895,6 +897,7 @@
     "progressAria": "Fortschritt: {{action}}"
   },
   "batchTranscription": {
+    "useFit": "Laut Gerätetest {{model}} verwenden",
     "loadFailed": "Die Transkriptionseinstellungen konnten nicht geladen werden.",
     "updateFailed": "Das Transkriptionsmodell konnte nicht aktualisiert werden.",
     "notSelected": "Nicht ausgewählt",
@@ -1041,6 +1044,7 @@
     "enhancedBody": "Erweitert nutzt NeMo Sortformer, nachdem dieser Rechner den Benchmark bestanden hat. Damit lassen sich Sprecherwechsel in Gesprächen mit mehreren Sprechern genauer trennen, es ist jedoch rechenintensiver und verarbeitet Audio in kurzen Batches."
   },
   "pii": {
+    "aliases": "Aliasse mit Kommas trennen",
     "shieldName": "PII Shield",
     "protected": "geschützt",
     "notCovered": "nicht abgedeckt",

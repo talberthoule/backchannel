@@ -10,10 +10,39 @@ Bodies are GitHub-flavored markdown rendered in the Admin -> About tab. Keep
 them user-facing summaries (no download links or repo internals) and ASCII.
 """
 
-APP_VERSION = "0.7.2"
+APP_VERSION = "0.8.0"
 
 # Newest first; the first entry's version must equal APP_VERSION.
 RELEASE_NOTES: list[dict] = [
+    {
+        "version": "0.8.0",
+        "date": "2026-12-12",
+        "title": "Ask about files during a call and protect alternate spellings",
+        "body": """## Use a document during a call
+
+Open **Documents for Ask**, upload a file and wait for **Ready for Ask**.
+Ask can use the saved summary immediately. Privacy First and PII Shield
+use a local excerpt from text, Markdown and Word (.docx) files. Other
+uploads use Gemini Files and can incur provider charges.
+
+## Keep more of the conversation
+
+Local transcription allows a longer pause between phrases. Stronger
+local models keep clear one-word replies. Run the local fit test with
+your meeting language to see a suggested upgrade from Whisper Base.
+
+PII Shield recognizes close spellings and split names. Add aliases for
+unusual pronunciations and check the matched text and score in Preview.
+Review the results before relying on automatic protection.
+
+## Choose current cloud models
+
+Try Gemini 4 Hydrogen, Neon or Carbon for analysis, Gemini 4 Live for
+captions, or GPT Transcribe for saved speech and committed live turns.
+OpenAI agent recommendations now use GPT-6 models. Existing selections
+are preserved. Google model IDs that already redirect use their current
+destinations. Older models with known retirement dates are labeled.""",
+    },
     {
         "version": "0.7.2",
         "date": "2026-12-12",

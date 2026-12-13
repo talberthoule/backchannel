@@ -30,9 +30,11 @@ await build({
     contents: `
       import React from "react";
       import { renderToStaticMarkup } from "react-dom/server";
+      import { ConfirmProvider } from "../ConfirmProvider";
+      export { uploadDocuments } from "../PreCall/DocumentUpload";
       import ActiveCallView from "./ActiveCallView.tsx";
       export function render(props) {
-        return renderToStaticMarkup(React.createElement(ActiveCallView, props));
+        return renderToStaticMarkup(<ConfirmProvider><ActiveCallView {...props} /></ConfirmProvider>);
       }
     `,
     resolveDir: dirname(componentPath),
@@ -45,7 +47,7 @@ await build({
   outfile: outputPath,
 });
 
-const { render } = createRequire(import.meta.url)(outputPath);
+const { render, uploadDocuments } = createRequire(import.meta.url)(outputPath);
 
 after(async () => {
   await rm(outputDir, { recursive: true, force: true });
@@ -72,6 +74,8 @@ function props(overrides = {}) {
       speaker_context_dirty: false,
       speaker_context_enhanced_at: null,
     },
+    documents: [],
+    onRefreshDocuments: noop,
     questions: [],
     transcripts: [],
     directives: [],
@@ -347,4 +351,14 @@ test("the Strategic chip stays hidden when no signal has been captured", () => {
   assert.match(html, />All<span/);
   assert.doesNotMatch(html, />Strategic<span/);
   assert.doesNotMatch(html, />History<span/);
+});
+
+test("live documents prepare a summary and refresh before the next Ask", async () => {
+  const html = render(props({ documents: [{ id: "d", filename: "spec.txt", summary_source: "local_extract" }] }));
+  assert.match(html, /<details[^>]*>.*?spec.txt/s);
+  assert.match(html, /type="file"/);
+  const calls = [];
+  await uploadDocuments("s1", ["spec.txt"], true, () => calls.push("refresh"),
+    async (...args) => calls.push(args));
+  assert.deepEqual(calls, [["s1", "spec.txt", true], "refresh"]);
 });

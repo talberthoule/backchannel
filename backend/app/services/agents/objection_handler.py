@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 # Low-latency model: objection surfacing is time-critical, so the default
 # trades some depth for speed. Overridable via agent config.
-DEFAULT_OBJECTION_MODEL = "gemini-3.1-flash-lite"
+DEFAULT_OBJECTION_MODEL = "gemini-3.5-flash-lite"
 
 VALID_SEVERITIES = {"high", "medium", "low"}
 

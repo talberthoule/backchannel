@@ -329,6 +329,28 @@ secrets, or CI/CD until the user explicitly approved the final release phase
 -- applied through the `v0.4.0` genesis release and is now closed; `v0.4.0`
 is tagged and published.
 
+## Windows code signing prerequisites
+
+Current Windows archives have no Authenticode signature. The Ed25519
+updater trust chain is separate. Keep the [code signing policy](https://backchannel.page/code-signing/)
+and [privacy policy](https://backchannel.page/privacy/) linked from the
+homepage, download portal and release pages.
+
+Before requesting a certificate, confirm public MIT licensing, active
+maintenance, repository ownership, MFA for each person with write access,
+review of outside contributions, product and version resources on the
+actual executable and a successful tag-based Actions build. Describe
+explicit recording controls, optional provider transfers and local processing.
+Review the [Foundation requirements](https://signpath.org/terms.html)
+and obtain the maintainer's authorization before applying.
+
+After acceptance, require MFA on SignPath and manual approval for each
+production request. Limit signing to first-party executables from the
+reviewed tag. Verify the returned Authenticode signature and product version
+before archiving, smoking and hashing the final bundle. Keep credentials out
+of the build job. Only once granted, add the required attribution to the policy
+using the provider's current wording and links.
+
 ## Release checklist
 
 ### 1. Prepare and validate

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import MODEL_REGISTRY
+from app.config import MODEL_REGISTRY, current_model_id
 from app.models import AgentConfig
 from app.services.app_settings import get_app_setting, set_app_setting
 from app.services.pii.state import shield_enabled
@@ -36,12 +36,12 @@ class TranscriptionRuntimeConfig:
 
 
 def is_supported_transcription_model(model_id: str) -> bool:
-    model = next((model for model in MODEL_REGISTRY if model["id"] == model_id), None)
+    model = next((model for model in MODEL_REGISTRY if model["id"] == current_model_id(model_id)), None)
     return bool(model and model.get("supports_batch_audio"))
 
 
 def is_supported_live_model(model_id: str) -> bool:
-    model = next((model for model in MODEL_REGISTRY if model["id"] == model_id), None)
+    model = next((model for model in MODEL_REGISTRY if model["id"] == current_model_id(model_id)), None)
     return bool(model and model.get("supports_live_audio"))
 
 
@@ -71,6 +71,7 @@ async def get_transcription_runtime_config(db: AsyncSession) -> TranscriptionRun
         SETTING_BATCH_TRANSCRIBER_MODEL,
         "",
     )
+    configured_model = current_model_id(configured_model)
     if (
         is_supported_transcription_model(configured_model)
         and not is_local_model(configured_model)

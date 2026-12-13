@@ -332,7 +332,7 @@ async def run_session_synthesis(
             session_id=session_id,
             source=BRIEF_ARBITER_SLUG,
             reasoning_effort=(
-                "high" if arbiter_cfg.model_id == "gpt-5.6-sol" else None
+                "high" if arbiter_cfg.model_id in {"gpt-5.6-sol", "gpt-6.2-sol"} else None
             ),
             system=arbiter_system,
         )

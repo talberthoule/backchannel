@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SILENT_AUDIO_LEVEL, type AudioLevelSource } from "../../hooks/useAudioCapture";
-import type { AgentActivitySnapshot, AudioSendStats, ModelInfo, PostProcessingProgress as PostProcessingProgressState, Question, Session, SessionSynthesis, Speaker, StopDrainMode, TranscriptEntry } from "../../types";
+import type { AgentActivitySnapshot, AudioSendStats, Document, ModelInfo, PostProcessingProgress as PostProcessingProgressState, Question, Session, SessionSynthesis, Speaker, StopDrainMode, TranscriptEntry } from "../../types";
 import AgentActivityPanel, { activityEmptyMessage } from "./AgentActivityPanel";
 import AudioIndicator from "./AudioIndicator";
+import DocumentUpload from "../PreCall/DocumentUpload";
 import DirectiveBar from "./DirectiveBar";
 import PostProcessingProgress from "./PostProcessingProgress";
 import QuestionList from "./QuestionList";
@@ -12,6 +13,8 @@ import TranscriptPanel from "./TranscriptPanel";
 
 interface ActiveCallViewProps {
   session: Session;
+  documents: Document[];
+  onRefreshDocuments: () => void;
   questions: Question[];
   transcripts: TranscriptEntry[];
   onEndCall: (drain?: StopDrainMode) => void;
@@ -83,6 +86,8 @@ function useSessionTimer(startedAt: string | null) {
 
 export default function ActiveCallView({
   session,
+  documents,
+  onRefreshDocuments,
   questions,
   transcripts,
   onEndCall,
@@ -424,7 +429,17 @@ export default function ActiveCallView({
         </div>
       </div>
 
-      {/* Bottom: Directive bar */}
+      {!ending && (
+        <details className="shrink-0 border-t border-brand-light-gray-1 bg-surface px-4">
+          <summary className="cursor-pointer py-2 font-body text-sm font-medium text-brand-teal hover:underline">
+            {t("documents.forAsk")} ({documents.length})
+          </summary>
+          <div className="max-h-[30vh] overflow-y-auto pb-3">
+            <DocumentUpload key={session.id} sessionId={session.id} documents={documents}
+              onRefresh={onRefreshDocuments} prepareForAsk />
+          </div>
+        </details>
+      )}
       <DirectiveBar
         onAddDirective={onAddDirective}
         onAsk={onAsk}

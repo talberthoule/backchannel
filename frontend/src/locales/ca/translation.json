@@ -277,12 +277,14 @@
     "activate": "Activa"
   },
   "documents": {
+    "forAsk": "Documents per a preguntes",
+    "preparing": "S’estan preparant els documents…",
+    "askReady": "A punt per a preguntes",
+    "localFormats": "Només fitxers locals (.txt, .md, .docx)",
     "uploadFailed": "Ha fallat la pujada.",
     "deleteTitle": "Suprimeix el document",
     "deleteMessage": "Vols suprimir aquest document? No es pot desfer.",
     "deleted": "Document suprimit",
-    "privacyTitle": "La pujada de documents està desactivada al mode Privacy First",
-    "privacyBody": "Els documents pujats s'envien a l'API Gemini Files perquè els analitzi, cosa que Privacy First bloqueja. Desactiva Privacy First a Administració per poder pujar documents.",
     "uploading": "S'està pujant...",
     "dropPrefix": "Arrossega i deixa anar fitxers aquí, o",
     "browse": "navega",
@@ -895,6 +897,7 @@
     "progressAria": "Progrés: {{action}}"
   },
   "batchTranscription": {
+    "useFit": "Utilitza {{model}} segons la prova del dispositiu",
     "loadFailed": "No s'ha pogut carregar la configuració de la transcripció.",
     "updateFailed": "No s'ha pogut actualitzar el model de transcripció.",
     "notSelected": "No seleccionat",
@@ -1041,6 +1044,7 @@
     "enhancedBody": "El mode millorat utilitza NeMo Sortformer quan aquest equip supera la prova de rendiment. Pot separar els torns dels parlants amb més precisió en trucades amb diversos parlants, però és més pesat i processa l'àudio en lots curts."
   },
   "pii": {
+    "aliases": "Àlies separats per comes",
     "shieldName": "el PII Shield",
     "protected": "protegit",
     "notCovered": "no cobert",

@@ -277,12 +277,14 @@
     "activate": "启用"
   },
   "documents": {
+    "forAsk": "提问文档",
+    "preparing": "正在准备文档…",
+    "askReady": "可以提问",
+    "localFormats": "仅限本地处理 (.txt, .md, .docx)",
     "uploadFailed": "上传失败。",
     "deleteTitle": "删除文档",
     "deleteMessage": "要删除此文档吗？此操作无法撤销。",
     "deleted": "文档已删除",
-    "privacyTitle": "“隐私优先”模式下无法上传文档",
-    "privacyBody": "上传的文档会发送到 Gemini Files API 进行分析，而“隐私优先”会阻止这一行为。如需上传文档，请在管理中关闭“隐私优先”。",
     "uploading": "正在上传...",
     "dropPrefix": "将文件拖放到此处，或",
     "browse": "浏览",
@@ -895,6 +897,7 @@
     "progressAria": "{{action}}进度"
   },
   "batchTranscription": {
+    "useFit": "根据设备测试结果使用 {{model}}",
     "loadFailed": "无法加载转录设置。",
     "updateFailed": "无法更新转录模型。",
     "notSelected": "未选择",
@@ -1041,6 +1044,7 @@
     "enhancedBody": "增强模式在此机器通过基准测试后使用 NeMo Sortformer。它在多人通话中能更准确地区分发言轮次，但更耗资源，并按短批次处理音频。"
   },
   "pii": {
+    "aliases": "用英文逗号分隔别名",
     "shieldName": "PII Shield",
     "protected": "已保护",
     "notCovered": "未覆盖",

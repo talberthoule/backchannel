@@ -2,7 +2,9 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.config import current_model_id
 
 
 # --- Sessions ---
@@ -107,6 +109,7 @@ class DocumentOut(BaseModel):
     filename: str
     mime_type: str
     gemini_file_uri: str
+    summary_source: str = ""
     uploaded_at: datetime
 
     model_config = {"from_attributes": True}
@@ -426,6 +429,8 @@ class AgentConfigUpdate(BaseModel):
 
 
 class AgentConfigOut(BaseModel):
+    _current_id = field_validator("model_id")(current_model_id)
+
     id: uuid.UUID
     slug: str
     name: str

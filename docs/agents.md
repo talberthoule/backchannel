@@ -48,14 +48,14 @@ Cloud recommendations are grouped by role:
 
 | Role | Google | OpenAI |
 | --- | --- | --- |
-| Audio gateway | `gemini-3.1-flash-live-preview` | `gpt-live-transcribe` |
-| Consolidated Analyst, Principal Agent, Strategic Signals, meeting/discovery briefing lenses, Live Ask | `gemini-3.8-flash` | `gpt-5.6-terra` |
-| Objection Handler | `gemini-3.5-flash-lite` | `gpt-5.6-luna` |
-| Opportunity Specialist | `gemini-3.8-flash` | `gpt-5.6-luna` |
-| Briefing Arbiter | `gemini-3.8-flash` | `gpt-5.6-sol` (high effort) |
-| Batch transcription | `gemini-3.5-flash-lite` | `gpt-4o-mini-transcribe` |
+| Audio gateway | `gemini-4-live` | `gpt-live-transcribe` |
+| Consolidated Analyst, Principal Agent, Strategic Signals, meeting/discovery briefing lenses, Live Ask | `gemini-3.8-flash` | `gpt-6.1-terra` |
+| Objection Handler | `gemini-3.5-flash-lite` | `gpt-6-luna` |
+| Opportunity Specialist | `gemini-3.8-flash` | `gpt-6-luna` |
+| Briefing Arbiter | `gemini-3.8-flash` | `gpt-6.2-sol` (high effort) |
+| Batch transcription | `gemini-3.5-flash-lite` | `gpt-transcribe` |
 
-`gpt-5.6-sol` high effort is reserved for the Briefing Arbiter. Self-hosted
+`gpt-6.2-sol` high effort is reserved for the Briefing Arbiter. Self-hosted
 recommendations come from the current Local Fit result instead of a static
 model name.
 
@@ -106,6 +106,16 @@ There is no standalone question-hunter agent: question generation is one
 enabled lens of `consolidated_analyst`. The `question_hunter` label only
 survives as a backward-compatible `agent_source` value on exported/saved
 question items.
+
+
+## Ask about a document during a call
+
+Expand **Documents for Ask** above the question bar. Upload the file and
+wait for **Ready for Ask**. Your next question uses the stored summary.
+This does not refresh the running interval agents. With Privacy First
+or PII Shield enabled, use a text, Markdown or DOCX file. Only a bounded
+excerpt is available, so Ask can miss details outside that excerpt.
+Otherwise the upload and summary use Gemini and may incur charges.
 
 ## Reading a long call
 
@@ -172,7 +182,7 @@ routing for the cloud gateways is unchanged.
 
 Setting the
 `audio_gateway` agent to an OpenAI realtime transcription model
-(`gpt-live-transcribe`, `gpt-4o-transcribe`, or `gpt-4o-mini-transcribe`)
+(`gpt-live-transcribe`, `gpt-transcribe`, `gpt-4o-transcribe`, or `gpt-4o-mini-transcribe`)
 switches the interim gateway from Gemini Live to the OpenAI Realtime API.
 
 `backend/app/config.py` still contains legacy toggles such as

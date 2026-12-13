@@ -72,7 +72,8 @@ class ShieldSettings:
             return cls()
         categories = [c for c in data.get("categories", DEFAULT_CATEGORIES) if c in CATEGORIES]
         terms = [
-            {"value": str(t.get("value", "")).strip(), "category": t.get("category", ORG)}
+            {"value": str(t.get("value", "")).strip(), "category": t.get("category", ORG),
+             **({"aliases": t["aliases"]} if isinstance(t.get("aliases"), list) and t["aliases"] else {})}
             for t in data.get("protected_terms", [])
             if isinstance(t, dict) and str(t.get("value", "")).strip()
         ]
@@ -193,19 +194,19 @@ async def session_roster(db: AsyncSession, session_id: uuid.UUID, settings: Shie
     entries: list[RosterEntry] = []
     seen: set[tuple[str, str]] = set()
 
-    def add(value: str, category: str) -> None:
+    def add(value: str, category: str, aliases=()) -> None:
         key = (category, value.strip().casefold())
         if value.strip() and key not in seen:
             seen.add(key)
-            entries.append(RosterEntry(value.strip(), category))
+            entries.append(RosterEntry(value.strip(), category, tuple(aliases)))
 
+    for term in settings.protected_terms:
+        add(term["value"], term["category"], term.get("aliases", ()))
     result = await db.execute(select(Speaker).where(Speaker.session_id == session_id))
     for speaker in result.scalars().all():
         for name in (speaker.name, speaker.display_name):
             if name and not _is_generic_speaker_name(name):
                 add(name, PERSON)
-    for term in settings.protected_terms:
-        add(term["value"], term["category"])
     for token, value in (await vault.reveal_map(db, session_id)).items():
         category = token[1:token.index("_")]
         if category in _ROSTER_CATEGORIES:
@@ -259,6 +260,8 @@ async def protect_text(
     known_before = await vault.entry_count(db, session_id)
     for span in spans:
         token = await vault.token_for(db, session_id, span.category, span.value)
+        if span.source in ("variant", "alias"):
+            await vault.note_variant(db, session_id, token, span.text)
         pieces.append(text[cursor:span.start])
         pieces.append(token)
         cursor = span.end
@@ -310,7 +313,7 @@ async def preview(db: AsyncSession, text: str, session_id: uuid.UUID | None = No
     """
     settings = await get_settings(db)
     roster = await session_roster(db, session_id, settings) if session_id else [
-        RosterEntry(t["value"], t["category"]) for t in settings.protected_terms
+        RosterEntry(t["value"], t["category"], tuple(t.get("aliases", ()))) for t in settings.protected_terms
     ]
     spans = await asyncio.to_thread(detect, text, roster, settings)
     counters: dict[str, int] = {}

@@ -1,5 +1,21 @@
 # Choosing a local speech model
 
+## Choose a model for this computer
+
+An untested installation starts with Whisper Base to keep the first
+download small and support languages beyond Parakeet's coverage. In
+**Admin > Transcription & Audio**, set the meeting language and run the
+local fit test. A current result that keeps up with live speech can offer
+Parakeet v3 or Whisper Turbo in place of Base. Select the suggestion to
+apply it. Existing choices stay in place until you change them. Fluid
+Speech Pro and Nemotron Unified remain manual choices.
+
+Lightweight live diarization allows at least 950 ms of silence before
+closing a local turn. Stop still flushes immediately. Stronger local
+models can keep clear, short single-word replies. Whisper Base keeps its
+stricter filter. Repeated stage directions and counting runs are filtered.
+
+
 For a first pass, keep your current transcription model. Try **Fluid Speech Pro**
 if distant voices in meeting recordings are hard to follow and you have room for
 a larger download. Try **Nemotron Unified ASR** for a smaller download or

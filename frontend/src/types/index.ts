@@ -122,6 +122,7 @@ export interface Document {
   filename: string;
   mime_type: string;
   gemini_file_uri: string;
+  summary_source?: string;
   uploaded_at: string;
 }
 
@@ -539,6 +540,7 @@ export type PiiCategory =
   | "PERSON" | "ORG" | "LOCATION" | "EMAIL" | "PHONE" | "SSN" | "CARD" | "IP" | "ADDRESS";
 
 export interface PiiProtectedTerm {
+  aliases?: string[];
   value: string;
   category: PiiCategory;
 }

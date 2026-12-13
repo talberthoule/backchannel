@@ -2,30 +2,48 @@
 
 ## Desktop app (easiest)
 
-Prefer the shortest path? Download the latest desktop build from the
-[Backchannel download portal](https://downloads.backchannel.page/).
-Downloads are open to everyone; no account, GitHub identity, or repository
-membership is required. See the public [v0.4.0 release notes](https://backchannel.page/releases/v0.4.0/)
-for the current asset inventory.
+Open the [download portal](https://downloads.backchannel.page/) and choose
+the latest release for your platform. Public downloads require no account.
+The [release archive](https://backchannel.page/releases/) lists the exact
+files and setup notes for each version. Replace `vX.Y.Z` below with the
+version you downloaded.
 
-- **Windows** -- `Backchannel-windows-x64.zip`; unzip and run `Backchannel.exe`.
-- **macOS** (Apple Silicon) -- `Backchannel-macos-arm64.zip`; unzip and open `Backchannel.app`.
-- **Linux** (x64) -- `Backchannel-linux-x64.tar.gz`; a portable bundle (not a
-  package-manager installer): `tar -xzf` it and run `Backchannel/Backchannel`.
+| Platform | Archive | Launch |
+| --- | --- | --- |
+| Windows x64 | `Backchannel-windows-x64-vX.Y.Z.zip` | Extract the whole folder and run `Backchannel.exe`. |
+| macOS Apple Silicon | `Backchannel-macos-arm64-vX.Y.Z.zip` | Extract and open `Backchannel.app`. |
+| Linux x64 | `Backchannel-linux-x64-vX.Y.Z.tar.gz` | Extract with `tar -xzf Backchannel-linux-x64-vX.Y.Z.tar.gz` and run `./Backchannel/Backchannel`. |
+
+Windows and macOS builds are unsigned. Check the source and SHA-256
+against the [public release metadata](https://downloads.backchannel.page/api/download/releases)
+before opening. See the [code signing policy](https://backchannel.page/code-signing/).
 
 The app runs from your system tray / menu bar and stores data per-user --
 `%LOCALAPPDATA%\Backchannel` on Windows,
 `~/Library/Application Support/Backchannel` on macOS,
-`~/.local/share/backchannel` on Linux -- no Docker needed. Set a Gemini API key in Admin -> Connections on first run ([Getting API Keys](api-keys.md) shows how to create one in about two minutes). For the full self-hosted stack, use Docker Compose below.
+`~/.local/share/backchannel` on Linux.
+
+### Set up your first meeting
+
+1. Open **Admin > Transcription & Audio**. Local Whisper Base is the
+   keyless starting point on an untested machine. Allow time for a model
+   download on first use. Set your meeting language and run the local fit
+   test before choosing a larger [speech model](local-speech.md).
+2. For insights or Ask, add a self-hosted text endpoint or a Google or
+   OpenAI key in **Admin > Connections**. Choose models in **Agents**.
+   Turn on **Privacy First** to restrict AI processing to local services.
+3. Start a session, allow microphone access and start recording with the
+   participants' consent. Open **Documents for Ask** during a call to add
+   context. Wait for **Ready for Ask** before asking about a file. With
+   Privacy First or PII Shield enabled, use a text, Markdown or DOCX file.
 
 ### Keeping the desktop app up to date
 
-From v0.4.0 the desktop app updates itself in place. "Check for updates" in
+Recent desktop builds can update in place. "Check for updates" in
 the tray menu (or Admin -> About) checks for a newer version; when one is
 available, download it from the update card, completing the authorization
-step in the secure downloads window if prompted. Every update is verified
-against the Ed25519 signing keys shipped with the app before it is applied,
-and installation is blocked until any active call, recording, or
+step in the secure downloads window if prompted. The updater verifies the package
+against the Ed25519 keys shipped with the app. Installation waits until any active call, recording, or
 post-processing has finished. The app then restarts into the new version,
 keeping a backup and rolling back to the previous version automatically if
 the new one fails to start.
@@ -34,26 +52,26 @@ the new one fails to start.
 
 - Docker with Docker Compose (the primary way to run the stack), or
   Node 24.x / Python 3.11+ / PostgreSQL 16 for local development
-- A Google Gemini API key (transcription and default analysis models).
-  An OpenAI key is optional and only needed for OpenAI-routed agents.
-  New to either provider? [Getting API Keys](api-keys.md) is a two-minute
-  walkthrough.
+- [API keys](api-keys.md) are optional. Only the cloud providers you choose
+  require credentials. A self-hosted text endpoint can power analysis.
 - `ffmpeg` on `PATH` when running outside Docker, if you want compressed
   audio imports (MP3, M4A) or the browser-recorded voice profile and mic
   benchmark clips (WebM). Desktop releases after v0.3.1 bundle ffmpeg on
-  Windows and Linux; the macOS desktop bundle still needs a system install
+  Windows and Linux. The macOS desktop bundle still needs a system install.
 
-API keys can be supplied two ways:
+If you choose a cloud model, configure its key in one of two places.
 
 1. In the app: Admin -> Connections stores keys encrypted at rest
    (see [Configuration](configuration.md)) -- recommended.
 2. Environment fallback: copy `.env.example` to `.env` and set
-   `GEMINI_API_KEY` (and optionally `OPENAI_API_KEY`).
+   `GEMINI_API_KEY` or `OPENAI_API_KEY` as needed.
 
 ## Docker Compose (primary)
 
 ```bash
-cp .env.example .env   # then edit values
+git clone https://github.com/talberthoule/backchannel.git
+cd backchannel
+cp .env.example .env   # skip if .env already exists
 docker compose up --build
 ```
 

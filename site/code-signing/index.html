@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Code signing policy | Backchannel</title>
+  <meta name="description" content="How Backchannel builds, reviews and verifies its desktop releases." />
+  <link rel="canonical" href="https://backchannel.page/code-signing/" />
+  <meta property="og:title" content="Code signing policy | Backchannel" />
+  <meta property="og:description" content="How Backchannel builds, reviews and verifies its desktop releases." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Backchannel" />
+  <meta property="og:url" content="https://backchannel.page/code-signing/" />
+  <meta property="og:image" content="https://backchannel.page/assets/og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://backchannel.page/assets/og-image.png" />
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+
+<a class="skip-link" href="#top">Skip to content</a>
+
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="/">
+      <img src="/assets/favicon.svg" alt="" />
+      backchannel
+    </a>
+    <nav class="site-nav">
+      <a href="/#features">Features</a>
+      <a href="/#quickstart">Quickstart</a>
+      <a href="/#how-it-works">How it works</a>
+      <a href="/#architecture">Architecture</a>
+      <a href="/#agents">Agents</a>
+      <a href="/blog/">Writing</a>
+      <a href="/docs/">Docs</a>
+      <a class="btn primary nav-cta" href="https://github.com/talberthoule/backchannel">Star on GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section>
+    <div class="wrap">
+      <span class="kicker">Backchannel &middot; December 12, 2026</span>
+      <h1>Code signing policy</h1>
+      <p class="lede">How Backchannel builds, reviews and verifies its desktop releases.</p>
+    </div>
+  </section>
+  <section class="alt">
+    <div class="wrap">
+      <h2>Current status</h2>
+      <p class="sub">Backchannel currently distributes unsigned Windows and macOS applications. Windows may show an unknown publisher. We are preparing for the SignPath Foundation program. We have no certificate or approval from SignPath.</p>
+    </div>
+  </section>
+  <section>
+    <div class="wrap">
+      <h2>Who can authorize a release</h2>
+      <p class="sub">The <a href="https://github.com/talberthoule">project maintainer, talberthoule</a>, is the committer, reviewer of external contributions and release approver. Contributors submit changes for review. Repository and signing access require multi-factor authentication. Every production signing request will require a maintainer to check the source, build and artifact and approve that specific request manually.</p>
+    </div>
+  </section>
+  <section class="alt">
+    <div class="wrap">
+      <h2>What we verify</h2>
+      <p class="sub">Releases start with an annotated version tag in the <a href="https://github.com/talberthoule/backchannel">public MIT-licensed repository</a>. GitHub Actions builds each platform from the tagged source, runs native startup and archive checks, and hands the checksum-verified archive to a separate publisher. Future Windows signing will cover only our own build artifacts.</p>
+    </div>
+  </section>
+  <section>
+    <div class="wrap">
+      <h2>How to check a download</h2>
+      <p class="sub">Compare the SHA-256 hash of the complete archive with its entry in the <a href="https://downloads.backchannel.page/api/download/releases">release metadata</a>. The in-app updater verifies an Ed25519 signature on the update descriptor and checks the downloaded archive. Windows Authenticode publisher verification is a separate process. See our <a href="/privacy/">privacy policy</a>.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap footer-compare">
+    <span>Compare:</span>
+    <a href="/open-source-meeting-assistants/">Open-source meeting assistants</a>
+    <a href="/otter-alternative/">Open-source Otter.ai alternative</a>
+    <a href="/fireflies-alternative/">Fireflies.ai alternative without the bot</a>
+    <a href="/granola-alternative/">Open-source Granola alternative</a>
+    <a href="/fathom-alternative/">Fathom alternative</a>
+    <a href="/gong-and-backchannel/">Gong and Backchannel</a>
+    <a href="/teams-premium-alternative/">Teams Premium alternative</a>
+  </div>
+  <div class="wrap footer-compare">
+    <a href="/code-signing/">Code signing policy</a>
+    <a href="/privacy/">Privacy policy</a>
+    <span>Privacy:</span>
+    <a href="/private-meeting-ai/">Private meeting AI</a>
+    <a href="/blog/three-degrees-of-local/">Three degrees of local</a>
+  </div>
+  <div class="wrap">
+    <span>Backchannel -- an open-source, self-hosted AI meeting assistant.</span>
+    <span>Released under the <a href="https://github.com/talberthoule/backchannel/blob/master/LICENSE">MIT License</a>.</span>
+    <span><a href="/releases/">All releases</a></span>
+  </div>
+</footer>
+
+<script src="/lightbox.js" defer></script>
+
+</body>
+</html>

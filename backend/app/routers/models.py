@@ -93,7 +93,7 @@ async def list_models(db: AsyncSession = Depends(get_db)):
                     "source": "provider_default",
                     **(
                         {"reasoning_effort": "high"}
-                        if model["id"] == "gpt-5.6-sol" and role == "brief_arbiter"
+                        if model["id"] == "gpt-6.2-sol" and role == "brief_arbiter"
                         else {}
                     ),
                 }

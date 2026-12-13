@@ -8,9 +8,25 @@ interface Props {
   sessionId: string;
   documents: Document[];
   onRefresh: () => void;
+  prepareForAsk?: boolean;
 }
 
-export default function DocumentUpload({ sessionId, documents, onRefresh }: Props) {
+export async function uploadDocuments(
+  sessionId: string, files: File[], prepareForAsk: boolean, refresh: () => void,
+  upload = api.uploadDocument,
+) {
+  let saved = false;
+  try {
+    for (const file of files) {
+      await upload(sessionId, file, prepareForAsk);
+      saved = true;
+    }
+  } finally {
+    if (saved) await refresh();
+  }
+}
+
+export default function DocumentUpload({ sessionId, documents, onRefresh, prepareForAsk = false }: Props) {
   const { t } = useTranslation();
   const { confirm, toast } = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -19,32 +35,30 @@ export default function DocumentUpload({ sessionId, documents, onRefresh }: Prop
   const [error, setError] = useState<string | null>(null);
   const [localOnly, setLocalOnly] = useState(false);
 
-  // Document upload sends files to the Gemini Files API, which Privacy First
-  // blocks server-side; check the flag so the UI can say so up front.
   useEffect(() => {
-    api
-      .getPrivacyConfig()
-      .then((p) => setLocalOnly(p.local_only))
-      .catch(() => setLocalOnly(false));
+    let current = true;
+    Promise.all([api.getPrivacyConfig(), api.getPiiShield()])
+      .then(([privacy, shield]) => {
+        if (current) setLocalOnly(privacy.local_only || shield.settings.enabled);
+      })
+      .catch(() => { /* The server enforces both privacy settings on each request. */ });
+    return () => { current = false; };
   }, []);
 
   const handleFiles = useCallback(
     async (files: FileList | File[]) => {
+      if (uploading) return;
       setUploading(true);
       setError(null);
       try {
-        for (const file of Array.from(files)) {
-          await api.uploadDocument(sessionId, file);
-        }
-        onRefresh();
+        await uploadDocuments(sessionId, Array.from(files), prepareForAsk, onRefresh);
       } catch (err) {
-        console.error("Upload failed:", err);
         setError(err instanceof Error ? err.message : t("documents.uploadFailed"));
       } finally {
         setUploading(false);
       }
     },
-    [sessionId, onRefresh],
+    [sessionId, onRefresh, prepareForAsk, uploading, t],
   );
 
   const handleDrop = useCallback(
@@ -73,38 +87,11 @@ export default function DocumentUpload({ sessionId, documents, onRefresh }: Prop
     }
   };
 
-  if (localOnly) {
-    return (
-      <div className="space-y-3">
-        <div className="rounded-lg border-2 border-dashed border-brand-light-gray-1 bg-brand-light-gray-2 p-6 text-center">
-          {/* Shield icon */}
-          <svg
-            className="mx-auto h-8 w-8 text-brand-mid-gray"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={1.5}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"
-            />
-          </svg>
-          <p className="font-display text-sm font-semibold text-brand-dark-gray mt-2">
-            {t("documents.privacyTitle")}
-          </p>
-          <p className="font-body text-sm text-brand-gray mt-1 leading-relaxed">
-            {t("documents.privacyBody")}
-          </p>
-        </div>
-        {renderDocumentList()}
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-3">
+      <p className="font-body text-sm text-brand-gray" role="status">
+        {uploading ? t("documents.preparing") : localOnly ? t("documents.localFormats") : t("preCall.sections.documentsGemini")}
+      </p>
       {/* Drop zone */}
       <div
         onDragOver={(e) => {
@@ -113,7 +100,7 @@ export default function DocumentUpload({ sessionId, documents, onRefresh }: Prop
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={handleDrop}
-        className={`rounded-lg border-2 border-dashed p-8 text-center transition-colors
+        className={`rounded-lg border-2 border-dashed ${prepareForAsk ? "p-3" : "p-8"} text-center transition-colors
           ${
             dragging
               ? "border-brand-teal-light bg-brand-teal-light/5"
@@ -123,6 +110,7 @@ export default function DocumentUpload({ sessionId, documents, onRefresh }: Prop
         <input
           ref={fileInputRef}
           type="file"
+          disabled={uploading}
           multiple
           className="hidden"
           onChange={(e) => {
@@ -205,6 +193,9 @@ export default function DocumentUpload({ sessionId, documents, onRefresh }: Prop
                 </svg>
                 <span className="font-body text-sm text-brand-dark-gray truncate">
                   {doc.filename}
+                  {prepareForAsk && doc.summary_source && (
+                    <span className="ml-2 text-xs text-brand-teal">{t("documents.askReady")}</span>
+                  )}
                 </span>
               </div>
 

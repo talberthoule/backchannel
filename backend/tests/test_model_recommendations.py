@@ -39,28 +39,28 @@ class CloudRecommendationTests(unittest.IsolatedAsyncioTestCase):
             if item["source"] == "provider_default"
         }
         expected = {
-            ("audio_gateway", "google"): "gemini-3.1-flash-live-preview",
+            ("audio_gateway", "google"): "gemini-4-live",
             ("audio_gateway", "openai"): "gpt-live-transcribe",
             ("consolidated_analyst", "google"): "gemini-3.8-flash",
-            ("consolidated_analyst", "openai"): "gpt-5.6-terra",
+            ("consolidated_analyst", "openai"): "gpt-6.1-terra",
             ("objection_handler", "google"): "gemini-3.5-flash-lite",
-            ("objection_handler", "openai"): "gpt-5.6-luna",
+            ("objection_handler", "openai"): "gpt-6-luna",
             ("synthesizer", "google"): "gemini-3.8-flash",
-            ("synthesizer", "openai"): "gpt-5.6-terra",
+            ("synthesizer", "openai"): "gpt-6.1-terra",
             ("opportunity_specialist", "google"): "gemini-3.8-flash",
-            ("opportunity_specialist", "openai"): "gpt-5.6-luna",
+            ("opportunity_specialist", "openai"): "gpt-6-luna",
             ("strategic_signals", "google"): "gemini-3.8-flash",
-            ("strategic_signals", "openai"): "gpt-5.6-terra",
+            ("strategic_signals", "openai"): "gpt-6.1-terra",
             ("brief_meeting_lens", "google"): "gemini-3.8-flash",
-            ("brief_meeting_lens", "openai"): "gpt-5.6-terra",
+            ("brief_meeting_lens", "openai"): "gpt-6.1-terra",
             ("brief_discovery_lens", "google"): "gemini-3.8-flash",
-            ("brief_discovery_lens", "openai"): "gpt-5.6-terra",
+            ("brief_discovery_lens", "openai"): "gpt-6.1-terra",
             ("brief_arbiter", "google"): "gemini-3.8-flash",
-            ("brief_arbiter", "openai"): "gpt-5.6-sol",
+            ("brief_arbiter", "openai"): "gpt-6.2-sol",
             ("live_ask", "google"): "gemini-3.8-flash",
-            ("live_ask", "openai"): "gpt-5.6-terra",
+            ("live_ask", "openai"): "gpt-6.1-terra",
             ("batch_transcription", "google"): "gemini-3.5-flash-lite",
-            ("batch_transcription", "openai"): "gpt-4o-mini-transcribe",
+            ("batch_transcription", "openai"): "gpt-transcribe",
         }
         self.assertEqual(expected, actual)
         self.assertEqual(
@@ -73,17 +73,17 @@ class CloudRecommendationTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(
             {"brief_arbiter"},
-            {item["role"] for item in by_id["gpt-5.6-sol"]["recommendations"]},
+            {item["role"] for item in by_id["gpt-6.2-sol"]["recommendations"]},
         )
         self.assertEqual(
             "high",
-            by_id["gpt-5.6-sol"]["recommendations"][0]["reasoning_effort"],
+            by_id["gpt-6.2-sol"]["recommendations"][0]["reasoning_effort"],
         )
         for model_id, model in by_id.items():
             models.ModelOut.model_validate(model)
             for recommendation in model["recommendations"]:
                 if recommendation.get("reasoning_effort") == "high":
-                    self.assertEqual(("gpt-5.6-sol", "brief_arbiter"), (
+                    self.assertEqual(("gpt-6.2-sol", "brief_arbiter"), (
                         model_id,
                         recommendation["role"],
                     ))

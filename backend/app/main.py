@@ -77,6 +77,13 @@ def _add_thinking_token_column(connection, inspector, tables):
             )
 
 
+def _add_pii_variants(connection, inspector, tables) -> None:
+    if "pii_vault_entries" in tables:
+        columns = {c["name"] for c in inspector.get_columns("pii_vault_entries")}
+        if "variants_encrypted" not in columns:
+            connection.execute(text("ALTER TABLE pii_vault_entries ADD COLUMN variants_encrypted TEXT"))
+
+
 def _add_transcript_refinement_columns(connection, inspector, tables) -> None:
     """raw_text and refined_at on transcript_entries (transcript refiner, v0.6.0)."""
     if "transcript_entries" not in tables:
@@ -276,6 +283,8 @@ async def _add_missing_columns(conn):
                     )
                 )
 
+        _add_pii_variants(connection, inspector, tables)
+
         if "documents" in tables:
             columns = {c["name"] for c in inspector.get_columns("documents")}
             if "summary" not in columns:
@@ -346,10 +355,11 @@ async def lifespan(app: FastAPI):
     # Seed agent configs and knowledge sources
     from app.database import async_session
     from app.services.llm_endpoint import migrate_legacy_endpoint
+    from app.services.local_fit import local_model_recommendations
     from app.services.seed_agents import seed_agent_configs
     from app.services.seed_knowledge import seed_knowledge_sources
     async with async_session() as db:
-        await seed_agent_configs(db)
+        await seed_agent_configs(db, local_model_recommendations)
         await seed_knowledge_sources(db)
         # One-time: promote a pre-existing single OpenAI-compatible endpoint
         # into a named endpoint so its model shows up in the model pickers.

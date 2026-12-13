@@ -277,12 +277,14 @@
     "activate": "Activeren"
   },
   "documents": {
+    "forAsk": "Documenten voor vragen",
+    "preparing": "Documenten voorbereiden…",
+    "askReady": "Klaar voor vragen",
+    "localFormats": "Alleen lokale bestanden (.txt, .md, .docx)",
     "uploadFailed": "Uploaden mislukt.",
     "deleteTitle": "Document verwijderen",
     "deleteMessage": "Dit document verwijderen? Dit kan niet ongedaan worden gemaakt.",
     "deleted": "Document verwijderd",
-    "privacyTitle": "Documenten uploaden staat uit in Privacy First-modus",
-    "privacyBody": "Geüploade documenten worden voor analyse naar de Gemini Files API gestuurd, wat Privacy First blokkeert. Schakel Privacy First uit in Beheer om documenten te uploaden.",
     "uploading": "Uploaden...",
     "dropPrefix": "Sleep bestanden hierheen, of",
     "browse": "blader",
@@ -895,6 +897,7 @@
     "progressAria": "Voortgang: {{action}}"
   },
   "batchTranscription": {
+    "useFit": "{{model}} gebruiken op basis van de apparaattest",
     "loadFailed": "De transcriptie-instellingen kunnen niet worden geladen.",
     "updateFailed": "Het transcriptiemodel kan niet worden bijgewerkt.",
     "notSelected": "Niet geselecteerd",
@@ -1041,6 +1044,7 @@
     "enhancedBody": "Verbeterd gebruikt NeMo Sortformer nadat deze machine de benchmark heeft doorstaan. Het kan sprekersbeurten nauwkeuriger scheiden in gesprekken met meerdere sprekers, maar is zwaarder en verwerkt audio in korte batches."
   },
   "pii": {
+    "aliases": "Aliassen gescheiden door komma’s",
     "shieldName": "PII Shield",
     "protected": "beschermd",
     "notCovered": "niet gedekt",

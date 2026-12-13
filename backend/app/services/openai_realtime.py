@@ -37,6 +37,7 @@ COMMIT_INTERVAL_BYTES = 3 * 32000
 # Registry ids are the real API transcription model ids and pass through as-is.
 TRANSCRIBE_MODEL_IDS = {
     "gpt-live-transcribe",
+    "gpt-transcribe",
     "gpt-4o-transcribe",
     "gpt-4o-mini-transcribe",
 }
@@ -78,7 +79,10 @@ def _session_update_payload(model: str, language: str | None = None) -> dict:
     when the workspace sets one; without it the model detects the language."""
     transcription = {"model": model}
     if language:
-        transcription["language"] = language
+        if model in {"gpt-live-transcribe", "gpt-transcribe"}:
+            transcription["languages"] = [language]
+        else:
+            transcription["language"] = language
     return {
         "type": "session.update",
         "session": {
@@ -101,7 +105,7 @@ def _parse_event(event: dict) -> str | None:
     if not text:
         return None
     if _is_hallucination(text):
-        logger.info(f"Filtered hallucinated realtime transcription: '{text[:80]}'")
+        logger.info("Filtered hallucinated realtime transcript (%d chars)", len(text))
         return None
     return text
 

@@ -67,6 +67,7 @@ class PiiVaultEntry(Base):
     token: Mapped[str] = mapped_column(String(40))
     value_hmac: Mapped[str] = mapped_column(String(64))
     value_encrypted: Mapped[str] = mapped_column(Text)
+    variants_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 

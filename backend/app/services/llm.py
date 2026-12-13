@@ -19,7 +19,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel
 
-from app.config import MODEL_REGISTRY, settings
+from app.config import MODEL_REGISTRY, current_model_id, settings
 from app.services.custom_endpoints import is_endpoint_model
 from app.services.llm_endpoint import (
     OPENAI_COMPATIBLE_PROVIDER,
@@ -139,7 +139,7 @@ class LLMModelNotSelected(ValueError):
 
 
 def registry_entry(model_id: str) -> dict | None:
-    return next((m for m in MODEL_REGISTRY if m["id"] == model_id), None)
+    return next((m for m in MODEL_REGISTRY if m["id"] == current_model_id(model_id)), None)
 
 
 def provider_for(model_id: str) -> str:
@@ -196,7 +196,7 @@ async def _call_google(model_id: str, prompt: str, system: str | None, temperatu
     config_kwargs = {}
     if system is not None:
         config_kwargs["system_instruction"] = system
-    if temperature is not None:
+    if temperature is not None and not model_id.startswith("gemini-4-"):
         config_kwargs["temperature"] = temperature
     client = genai.Client(api_key=key)
     response = await client.aio.models.generate_content(
@@ -237,6 +237,7 @@ async def generate_text(
     source: str = "",
 ) -> str:
     target = await _prepare_call(model_id, "text generation", source)
+    model_id = current_model_id(model_id)
     # The PII Shield's model-call boundary repairs one missed session token,
     # then refuses anything that is still unsafe (services/pii/egress.py).
     prompt, system = await pii_egress.protect_and_guard(
@@ -377,6 +378,14 @@ async def _google_json(
 ):
     client = genai.Client(api_key=key)
 
+    def generation_limits(retry=False):
+        limits = _google_retry_generation_limits() if retry else _google_generation_limits()
+        if model_id.startswith("gemini-4-"):
+            limits.pop("temperature", None)
+            if limits.pop("thinking_config", None) is not None:
+                limits["thinking_config"] = types.ThinkingConfig(thinking_level="LOW")
+        return limits
+
     async def call(text_prompt: str, config):
         response = await client.aio.models.generate_content(
             model=model_id,
@@ -400,7 +409,7 @@ async def _google_json(
                 response_mime_type="application/json",
                 response_schema=response_schema,
                 **instruction,
-                **_google_generation_limits(),
+                **generation_limits(),
             ),
         )
         return _parse_google_response(response, response_schema)
@@ -418,7 +427,7 @@ async def _google_json(
             types.GenerateContentConfig(
                 response_mime_type="application/json",
                 **instruction,
-                **_google_retry_generation_limits(),
+                **generation_limits(retry=True),
             ),
         )
     except TypeError:
@@ -701,6 +710,7 @@ async def generate_json(
     cacheable prefix at all (ALP-285).
     """
     target = await _prepare_call(model_id, "structured generation", source)
+    model_id = current_model_id(model_id)
     # The shield guards both halves. An instruction block is prompt text that
     # leaves the machine like any other, so splitting a prompt must not move
     # anything past the egress boundary.

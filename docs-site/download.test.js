@@ -42,7 +42,14 @@ test('recipient page uses only local assets and the exact public Turnstile widge
     '/downloads.js',
     'https://challenges.cloudflare.com/turnstile/v0/api.js',
   ]);
-  assert.deepEqual(remoteAssets, ['https://challenges.cloudflare.com/turnstile/v0/api.js']);
+  assert.deepEqual(remoteAssets, [
+    'https://challenges.cloudflare.com/turnstile/v0/api.js',
+    'https://backchannel.page/code-signing/',
+    'https://backchannel.page/privacy/',
+  ]);
+  for (const policy of ['code-signing', 'privacy']) {
+    assert.ok(html.includes(`<a href="https://backchannel.page/${policy}/"`));
+  }
   assert.match(html, /src="https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js"\s+defer/);
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>|<style\b|\sstyle=|\son\w+=/i);
 });

@@ -10,7 +10,7 @@ from app.models import Document
 from app.schemas import DocumentOut
 from app.services.pii import shield
 from app.services.file_parsing import parse_docx, parse_markdown, parse_text
-from app.services.gemini_files import upload_and_summarize
+from app.services.gemini_files import summarize_document, upload_and_summarize
 from app.services.privacy import is_local_only
 
 router = APIRouter(prefix="/api/sessions/{session_id}/documents", tags=["documents"])
@@ -56,7 +56,10 @@ def local_extract_summary(content: bytes, filename: str, shielded: bool = False)
 
 
 @router.post("", response_model=DocumentOut, status_code=201)
-async def upload_document(session_id: uuid.UUID, file: UploadFile, db: AsyncSession = Depends(get_db)):
+async def upload_document(
+    session_id: uuid.UUID, file: UploadFile, db: AsyncSession = Depends(get_db),
+    prepare_for_ask: bool = False,
+):
     content = await file.read()
     shielded = (await shield.get_settings(db)).enabled
     if await is_local_only() or shielded:
@@ -80,6 +83,16 @@ async def upload_document(session_id: uuid.UUID, file: UploadFile, db: AsyncSess
             mime_type=file.content_type or "application/octet-stream",
             gemini_file_uri=await upload_and_summarize(content, file.filename, file.content_type),
         )
+        if prepare_for_ask:
+            # Live Ask reads stored summaries. Pre-call still summarizes lazily.
+            try:
+                summary = await summarize_document(doc.gemini_file_uri, session_id=session_id)
+            except Exception:
+                raise HTTPException(502, "Could not summarize the document for Ask.") from None
+            if not summary or not summary.strip():
+                raise HTTPException(502, "No document summary was returned for Ask.")
+            doc.summary = summary
+            doc.summary_source = "gemini"
     db.add(doc)
     await db.commit()
     await db.refresh(doc)

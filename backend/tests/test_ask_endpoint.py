@@ -14,6 +14,7 @@ from app.routers.ask import (
     AskIn,
     ask,
     build_asked_row,
+    build_live_prompt,
     clamp_answer,
     load_live_context,
 )
@@ -66,6 +67,7 @@ class AskedRowTests(unittest.TestCase):
 
 def _db_mock():
     db = AsyncMock()
+    db.add = MagicMock()
     db.get.return_value = SimpleNamespace(
         name="Session",
         meeting_type="discovery",
@@ -76,6 +78,19 @@ def _db_mock():
     result.scalar_one_or_none.return_value = None
     db.execute = AsyncMock(return_value=result)
     return db
+
+
+class LiveDocumentContextTests(unittest.IsolatedAsyncioTestCase):
+    async def test_next_ask_reads_newly_saved_document_summary(self):
+        db, session_id = _db_mock(), uuid4()
+        documents = db.execute.return_value.all
+        documents.return_value = []
+        question = "What is the launch color?"
+        before = build_live_prompt(await load_live_context(session_id, db), question)
+        documents.return_value = [SimpleNamespace(filename="spec.txt", summary="Launch color is violet")]
+        after = build_live_prompt(await load_live_context(session_id, db), question)
+        self.assertNotIn("violet", before)
+        self.assertIn("Launch color is violet", after)
 
 
 class AskEmptyAnswerTests(unittest.IsolatedAsyncioTestCase):

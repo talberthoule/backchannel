@@ -32,6 +32,7 @@ session_router = APIRouter(prefix="/api/sessions/{session_id}/pii", tags=["pii-s
 class ProtectedTerm(BaseModel):
     value: str = Field(min_length=1, max_length=200)
     category: str = Field(default="ORG")
+    aliases: list[str] = Field(default_factory=list, max_length=20)
 
 
 class ShieldUpdate(BaseModel):
@@ -72,7 +73,10 @@ def _merge_update(current: shield.ShieldSettings, update: ShieldUpdate) -> shiel
 def _valid_term(term: ProtectedTerm) -> dict:
     if term.category not in CATEGORIES:
         raise HTTPException(400, f"Unknown category: {term.category}")
-    return {"value": term.value.strip(), "category": term.category}
+    aliases = list(dict.fromkeys(v.strip() for v in term.aliases if v.strip()))
+    if any(len(v) > 200 for v in aliases) or (aliases and term.category not in {"PERSON", "ORG", "LOCATION"}):
+        raise HTTPException(400, "Use short aliases for people, organizations or places.")
+    return {"value": term.value.strip(), "category": term.category, **({"aliases": aliases} if aliases else {})}
 
 
 @router.put("")
@@ -162,7 +166,8 @@ async def session_ledger(session_id: uuid.UUID, db: AsyncSession = Depends(get_d
         )
     ).scalars().all()
     entries = [
-        {"category": row.category, "ordinal": row.ordinal, "value": vault.decrypt(row.value_encrypted)}
+        {"category": row.category, "ordinal": row.ordinal, "value": vault.decrypt(row.value_encrypted),
+         "variants": vault.variants(row)}
         for row in rows
     ]
     if entries:

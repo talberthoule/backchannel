@@ -205,13 +205,16 @@ function TermsSection({ settings, saving, onApply }: { settings: PiiShieldSettin
   const { t } = useTranslation();
   const [value, setValue] = useState("");
   const [category, setCategory] = useState<PiiCategory>("ORG");
+  const [aliases, setAliases] = useState("");
 
   const add = () => {
     const trimmed = value.trim();
     if (!trimmed) return;
     setValue("");
     if (settings.protected_terms.some((t) => t.value.toLowerCase() === trimmed.toLowerCase())) return;
-    onApply({ protected_terms: [...settings.protected_terms, { value: trimmed, category }] });
+    const spellings = aliases.split(",").map((a) => a.trim()).filter(Boolean);
+    setAliases("");
+    onApply({ protected_terms: [...settings.protected_terms, { value: trimmed, category, aliases: spellings }] });
   };
   const remove = (term: string) =>
     onApply({ protected_terms: settings.protected_terms.filter((t) => t.value !== term) });
@@ -230,6 +233,13 @@ function TermsSection({ settings, saving, onApply }: { settings: PiiShieldSettin
           placeholder={t("pii.termPlaceholder")}
           maxLength={200}
           className="min-w-[12rem] flex-1 rounded-md border border-brand-light-gray-1 bg-surface px-3 py-1.5 font-body text-xs text-brand-dark-gray placeholder:text-brand-mid-gray focus:border-brand-teal focus:ring-1 focus:ring-brand-teal-light"
+        />
+        <input
+          value={aliases}
+          onChange={(e) => setAliases(e.target.value)}
+          placeholder={t("pii.aliases")}
+          aria-label={t("pii.aliases")}
+          className="min-w-0 flex-1 rounded-md border border-brand-light-gray-1 bg-surface px-3 py-1.5 font-body text-xs text-brand-dark-gray focus:ring-1 focus:ring-brand-teal-light"
         />
         <select
           value={category}
@@ -254,7 +264,7 @@ function TermsSection({ settings, saving, onApply }: { settings: PiiShieldSettin
         <ul className="mt-2 flex flex-wrap gap-1.5">
           {settings.protected_terms.map((term) => (
             <li key={term.value} className="inline-flex items-center gap-1 rounded-full border border-brand-light-gray-1 bg-brand-light-gray-2 py-0.5 pl-2.5 pr-1 font-body text-xs text-brand-dark-gray">
-              {term.value}
+              {term.value}{term.aliases?.length ? " (" + term.aliases.join(", ") + ")" : ""}
               <span className="text-[10px] uppercase text-brand-mid-gray">
                 {TERM_LABEL_KEYS[term.category] ? t(TERM_LABEL_KEYS[term.category]!) : term.category.toLowerCase()}
               </span>
@@ -322,7 +332,7 @@ function PreviewSection() {
               {preview.findings.map((f, i) => (
                 <li key={i} className="rounded-full border border-brand-light-gray-1 bg-surface px-2 py-0.5 font-body text-[11px] text-brand-dark-gray">
                   <span className="font-mono">{f.token}</span> = {f.text}
-                  <span className="ml-1 text-brand-mid-gray">({f.source})</span>
+                  <span className="ml-1 text-brand-mid-gray">({f.source} · {Math.round(f.score * 100)}%)</span>
                 </li>
               ))}
             </ul>

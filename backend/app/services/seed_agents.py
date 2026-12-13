@@ -162,8 +162,10 @@ SEED_CONFIGS = [
 ]
 
 
-async def seed_agent_configs(db: AsyncSession):
-    """Insert default agent configs if they don't already exist."""
+async def seed_agent_configs(db: AsyncSession, load_recommendations=None):
+    """Seed only missing choices. Startup supplies the local fit reader so
+    the benchmark can reuse the seed prompts without a circular import.
+    """
     for cfg in SEED_CONFIGS:
         result = await db.execute(
             select(AgentConfig).where(AgentConfig.slug == cfg["slug"])
@@ -177,7 +179,12 @@ async def seed_agent_configs(db: AsyncSession):
         if existing is not None:
             _seed_missing_lenses(existing)
     if await get_app_setting(db, SETTING_BATCH_TRANSCRIBER_MODEL, None) is None:
-        await set_app_setting(db, SETTING_BATCH_TRANSCRIBER_MODEL, "local-whisper-base")
+        recommendations = await load_recommendations(db) if load_recommendations else {}
+        selected = next((
+            model for model, roles in recommendations.items()
+            if model.startswith("local-") and any(role["role"] == "batch_transcription" for role in roles)
+        ), "local-whisper-base")
+        await set_app_setting(db, SETTING_BATCH_TRANSCRIBER_MODEL, selected)
     await db.commit()
 
 

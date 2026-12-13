@@ -149,17 +149,34 @@ def _audio_has_speech_energy(pcm_bytes: bytes, threshold: float = _ENERGY_FLOOR)
     return rms >= threshold
 
 
-def filter_transcript_text(text: str) -> str | None:
+def _local_noise(text: str) -> bool:
+    if re.fullmatch(r"(?:\((?:sings?|singing|music|laughter|silence)\)[\s.,!]*)+", text, re.I):
+        return True
+    # Small-Whisper counting runs and loops, without dropping ordinary dates.
+    if re.fullmatch(r"(?:\d[\s,.]+){6,}\d[.!]?", text):
+        return True
+    words = " ".join(re.findall(r"\w+", text.casefold()))
+    if re.search(r"\b((?:\w+\s+){3,7})\1\1", words + " "):
+        return True
+    # A decoder loop may trail off midway through the third repetition.
+    return bool(re.search(r"\b((?:\w+ ){4,7})\1.{1,3}$", words))
+
+
+def filter_transcript_text(text: str, *, local_model: str = "", clear_speech: bool = False) -> str | None:
     """Shared post-filters for any transcriber: hallucinations and too-short output."""
     text = (text or "").strip()
     if not text:
         return None
-    if _is_hallucination(text):
+    if _is_hallucination(text) or (local_model and _local_noise(text)):
         # Length only: transcript text is personal data and the PII Shield
         # has not seen it yet at this point.
         logger.info(f"Filtered hallucinated transcript ({len(text)} chars)")
         return None
-    if _too_short(text):
+    keep_word = (
+        clear_speech and local_model and local_model != "local-whisper-base"
+        and re.fullmatch(r"[^\W\d_]{2,32}[.!?]?", text)
+    )
+    if _too_short(text) and not keep_word:
         logger.info(f"Filtered short transcript ({len(text)} chars)")
         return None
     return text

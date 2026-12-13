@@ -30,12 +30,12 @@ class TranscriptionRuntimeTests(unittest.TestCase):
 
     def test_supported_batch_models_are_registry_models(self):
         registry_ids = {model["id"] for model in MODEL_REGISTRY}
-        self.assertIn("gemini-3.5-flash", registry_ids)
+        self.assertNotIn("gemini-3.5-flash", registry_ids)
         self.assertIn("gemini-3.8-flash", registry_ids)
-        self.assertIn("gemini-3.7-flash", registry_ids)
+        self.assertNotIn("gemini-3.7-flash", registry_ids)
         self.assertIn("gemini-3.5-flash-lite", registry_ids)
         self.assertIn("gemini-3.1-flash-lite", registry_ids)
-        self.assertIn("gemini-2.5-flash", registry_ids)
+        self.assertNotIn("gemini-2.5-flash", registry_ids)
         self.assertNotIn("gemini-2.0-flash", registry_ids)
         self.assertNotIn("gemini-2.5-flash-preview-05-20", registry_ids)
         self.assertNotIn("gemini-2.5-pro-preview-05-06", registry_ids)

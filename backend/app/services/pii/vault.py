@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import json
 import hashlib
 import logging
 import re
@@ -198,6 +199,23 @@ async def token_for(db: AsyncSession, session_id: uuid.UUID, category: str, valu
         vault.by_hmac[digest] = token
         vault.by_token[token] = row.value_encrypted
     return token
+
+
+def variants(row: PiiVaultEntry) -> list[str]:
+    encrypted = getattr(row, "variants_encrypted", None)
+    return json.loads(decrypt(encrypted) or "[]") if isinstance(encrypted, str) and encrypted else []
+
+
+async def note_variant(db: AsyncSession, session_id: uuid.UUID, token: str, spelling: str) -> None:
+    row = await db.scalar(select(PiiVaultEntry).where(
+        PiiVaultEntry.session_id == session_id, PiiVaultEntry.token == token,
+    ).with_for_update())
+    if row is None:
+        return
+    seen = variants(row)
+    if len(seen) < 20 and spelling not in seen:
+        _remember_plaintext(spelling, row.category)
+        row.variants_encrypted = encrypt(json.dumps([*seen, spelling]))
 
 
 async def reveal_map(db: AsyncSession, session_id: uuid.UUID) -> dict[str, str]:

@@ -72,9 +72,9 @@ class Settings(BaseSettings):
     LLM_JSON_REASONING_EFFORT: str = "low"
     DATABASE_URL: str = "postgresql+asyncpg://callhelper:changeme@db:5432/callhelper"
     FRONTEND_DIST: str = ""  # path to built frontend; empty = nginx serves it (Docker)
-    GEMINI_MODEL: str = "gemini-3.1-flash-live-preview"
+    GEMINI_MODEL: str = "gemini-4-live"
     BATCH_TRANSCRIBER_MODEL: str = "local-whisper-base"
-    REFINEMENT_MODEL: str = "gemini-3.5-flash"
+    REFINEMENT_MODEL: str = "gemini-3.8-flash"
     REFINEMENT_INTERVAL_SECONDS: int = 45
 
     # Agent toggles
@@ -175,7 +175,7 @@ settings = Settings()
 # Add new models here as they become available.
 
 DEFAULT_MODEL_RECOMMENDATION_ROLES: dict[str, tuple[str, ...]] = {
-    "gemini-3.1-flash-live-preview": ("audio_gateway",),
+    "gemini-4-live": ("audio_gateway",),
     "gemini-3.8-flash": (
         "consolidated_analyst",
         "synthesizer",
@@ -188,7 +188,7 @@ DEFAULT_MODEL_RECOMMENDATION_ROLES: dict[str, tuple[str, ...]] = {
     ),
     "gemini-3.5-flash-lite": ("objection_handler", "batch_transcription"),
     "gpt-live-transcribe": ("audio_gateway",),
-    "gpt-5.6-terra": (
+    "gpt-6.1-terra": (
         "consolidated_analyst",
         "synthesizer",
         "strategic_signals",
@@ -196,9 +196,9 @@ DEFAULT_MODEL_RECOMMENDATION_ROLES: dict[str, tuple[str, ...]] = {
         "brief_discovery_lens",
         "live_ask",
     ),
-    "gpt-5.6-luna": ("objection_handler", "opportunity_specialist"),
-    "gpt-5.6-sol": ("brief_arbiter",),
-    "gpt-4o-mini-transcribe": ("batch_transcription",),
+    "gpt-6-luna": ("objection_handler", "opportunity_specialist"),
+    "gpt-6.2-sol": ("brief_arbiter",),
+    "gpt-transcribe": ("batch_transcription",),
 }
 
 # The languages NVIDIA lists for Parakeet TDT 0.6B v3 (model card). A registry
@@ -209,7 +209,75 @@ PARAKEET_V3_LANGUAGES: tuple[str, ...] = (
     "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk",
 )
 
+# Google already forwards these requests. Preserve saved IDs and usage history.
+MODEL_REDIRECTS = {
+    "gemini-3.7-flash": "gemini-3.8-flash",
+    "gemini-3.5-flash": "gemini-3.6-flash",
+    "gemini-2.5-flash": "gemini-3.5-flash-lite",
+    "gemini-2.5-pro": "gemini-3.8-flash",
+}
+
+
+def current_model_id(model_id: str) -> str:
+    return MODEL_REDIRECTS.get(model_id, model_id)
+
+
 MODEL_REGISTRY: list[dict] = [
+    {
+        "id": "gemini-4-hydrogen",
+        "name": "Gemini 4 Hydrogen",
+        "provider": "Google",
+        "description": "Fast multimodal analysis and routine meeting tasks",
+        "tier": "stable",
+        "requires_key": "google",
+        "supports_text": True,
+        "supports_batch_audio": True,
+        "supports_live_audio": False,
+    },
+    {
+        "id": "gemini-4-neon",
+        "name": "Gemini 4 Neon",
+        "provider": "Google",
+        "description": "Multimodal reasoning for detailed analysis and briefings",
+        "tier": "stable",
+        "requires_key": "google",
+        "supports_text": True,
+        "supports_batch_audio": True,
+        "supports_live_audio": False,
+    },
+    {
+        "id": "gemini-4-carbon",
+        "name": "Gemini 4 Carbon",
+        "provider": "Google",
+        "description": "Advanced reasoning for complex synthesis and long documents",
+        "tier": "stable",
+        "requires_key": "google",
+        "supports_text": True,
+        "supports_batch_audio": True,
+        "supports_live_audio": False,
+    },
+    {
+        "id": "gemini-4-live",
+        "name": "Gemini 4 Live",
+        "provider": "Google",
+        "description": "Native audio with streaming input captions",
+        "tier": "stable",
+        "requires_key": "google",
+        "supports_text": False,
+        "supports_batch_audio": False,
+        "supports_live_audio": True,
+    },
+    {
+        "id": "gemini-3.8-live",
+        "name": "Gemini 3.8 Live",
+        "provider": "Google",
+        "description": "Native streaming input captions",
+        "tier": "stable",
+        "requires_key": "google",
+        "supports_text": False,
+        "supports_batch_audio": False,
+        "supports_live_audio": True,
+    },
     {
         "id": "gemini-3.5-flash-lite",
         "name": "Gemini 3.5 Flash-Lite",
@@ -233,35 +301,10 @@ MODEL_REGISTRY: list[dict] = [
         "supports_live_audio": False,
     },
     {
-        "id": "gemini-3.7-flash",
-        "name": "Gemini 3.7 Flash",
-        "provider": "Google",
-        "description": "Previous frontier-speed model for agentic, coding, and multimodal reasoning tasks; thinking levels low/medium/high",
-        "tier": "stable",
-        "requires_key": "google",
-        "supports_text": True,
-        "supports_batch_audio": True,
-        "supports_live_audio": False,
-    },
-    # Kept selectable rather than retired: stored agent_configs.model_id rows
-    # are never rewritten in place (ALP-188) and there is no alias resolver on
-    # the text path, so removing an id strands every install that selected it.
-    {
         "id": "gemini-3.6-flash",
         "name": "Gemini 3.6 Flash",
         "provider": "Google",
         "description": "Stable frontier-speed model for agentic, coding, and multimodal reasoning tasks",
-        "tier": "stable",
-        "requires_key": "google",
-        "supports_text": True,
-        "supports_batch_audio": True,
-        "supports_live_audio": False,
-    },
-    {
-        "id": "gemini-3.5-flash",
-        "name": "Gemini 3.5 Flash",
-        "provider": "Google",
-        "description": "Stable frontier Flash model for agentic, coding, and multimodal analysis tasks",
         "tier": "stable",
         "requires_key": "google",
         "supports_text": True,
@@ -292,7 +335,7 @@ MODEL_REGISTRY: list[dict] = [
     },
     {
         "id": "gemini-3.1-flash-lite",
-        "name": "Gemini 3.1 Flash-Lite",
+        "name": "Gemini 3.1 Flash-Lite (retires 2027-05-07)",
         "provider": "Google",
         "description": "Stable low-latency, cost-effective multimodal model for high-volume workflows",
         "tier": "stable",
@@ -302,32 +345,10 @@ MODEL_REGISTRY: list[dict] = [
         "supports_live_audio": False,
     },
     {
-        "id": "gemini-2.5-flash",
-        "name": "Gemini 2.5 Flash",
-        "provider": "Google",
-        "description": "Stable price-performance model for low-latency, high-volume reasoning tasks",
-        "tier": "stable",
-        "requires_key": "google",
-        "supports_text": True,
-        "supports_batch_audio": True,
-        "supports_live_audio": False,
-    },
-    {
         "id": "gemini-2.5-flash-lite",
-        "name": "Gemini 2.5 Flash-Lite",
+        "name": "Gemini 2.5 Flash-Lite (prior access required)",
         "provider": "Google",
         "description": "Stable fastest and lowest-cost model in the Gemini 2.5 family",
-        "tier": "stable",
-        "requires_key": "google",
-        "supports_text": True,
-        "supports_batch_audio": True,
-        "supports_live_audio": False,
-    },
-    {
-        "id": "gemini-2.5-pro",
-        "name": "Gemini 2.5 Pro",
-        "provider": "Google",
-        "description": "Stable deep reasoning model for complex tasks, code, and long-context analysis",
         "tier": "stable",
         "requires_key": "google",
         "supports_text": True,
@@ -479,7 +500,7 @@ MODEL_REGISTRY: list[dict] = [
     },
     {
         "id": "gpt-5.4-nano",
-        "name": "GPT-5.4 Nano",
+        "name": "GPT-5.4 Nano (retires 2027-04-01)",
         "provider": "OpenAI",
         "description": "Cheapest, fastest GPT-5.4-class model for simple high-volume tasks",
         "tier": "stable",
@@ -615,6 +636,17 @@ MODEL_REGISTRY: list[dict] = [
         "supports_live_audio": False,
     },
     {
+        "id": "gpt-transcribe",
+        "name": "GPT Transcribe",
+        "provider": "OpenAI",
+        "description": "Speech recognition for saved segments and manually committed live audio",
+        "tier": "stable",
+        "requires_key": "openai",
+        "supports_text": False,
+        "supports_batch_audio": True,
+        "supports_live_audio": True,
+    },
+    {
         "id": "gpt-live-transcribe",
         "name": "GPT Live Transcribe",
         "provider": "OpenAI",
@@ -627,7 +659,7 @@ MODEL_REGISTRY: list[dict] = [
     },
     {
         "id": "gpt-4o-transcribe",
-        "name": "GPT-4o Transcribe",
+        "name": "GPT-4o Transcribe (retires 2027-02-26)",
         "provider": "OpenAI",
         "description": "GPT-4o speech-to-text for batch segment transcription and realtime interim transcripts",
         "tier": "stable",
@@ -638,7 +670,7 @@ MODEL_REGISTRY: list[dict] = [
     },
     {
         "id": "gpt-4o-mini-transcribe",
-        "name": "GPT-4o Mini Transcribe",
+        "name": "GPT-4o Mini Transcribe (retires 2027-02-26)",
         "provider": "OpenAI",
         "description": "Lower-cost GPT-4o mini speech-to-text for batch segments and realtime interim transcripts",
         "tier": "stable",
@@ -664,7 +696,7 @@ MODEL_REGISTRY: list[dict] = [
     },
     {
         "id": "gpt-audio-mini",
-        "name": "GPT Audio Mini",
+        "name": "GPT Audio Mini (retires 2027-01-20)",
         "provider": "OpenAI",
         "description": "Cost-efficient OpenAI audio chat model for batch segment transcription",
         "tier": "stable",

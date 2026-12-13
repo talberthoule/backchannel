@@ -44,6 +44,7 @@ OPENAI_CHAT_COMPLETIONS_URL = "https://api.openai.com/v1/chat/completions"
 # Registry ids served by the specialized /v1/audio/transcriptions endpoint.
 # Every other audio-capable OpenAI id goes through chat completions.
 OPENAI_TRANSCRIBE_MODEL_IDS = frozenset({
+    "gpt-transcribe",
     "gpt-4o-transcribe",
     "gpt-4o-mini-transcribe",
 })
@@ -69,7 +70,7 @@ class OpenAITranscriber:
         data = {"model": self._model_id, "response_format": "json"}
         if self._language:
             # ISO 639-1; omitted for auto so the endpoint detects the language.
-            data["language"] = self._language
+            data["languages[]" if self._model_id == "gpt-transcribe" else "language"] = self._language
         kwargs = {
             "headers": {"Authorization": f"Bearer {key}"},
             "data": data,
@@ -110,12 +111,10 @@ class OpenAITranscriber:
                 f"OpenAI batch transcription failed ({self._model_id}): {e}"
             ) from e
 
-        await record_token_usage(
-            self._session_id,
-            "batch_transcriber",
-            self._model_id,
-            payload.get("usage") if isinstance(payload, dict) else None,
-        )
+        usage = payload.get("usage") if isinstance(payload, dict) else None
+        if self._model_id == "gpt-transcribe" and not (usage or {}).get("seconds"):
+            usage = {**(usage or {}), "seconds": len(pcm_bytes) / (2 * self._sample_rate)}
+        await record_token_usage(self._session_id, "batch_transcriber", self._model_id, usage)
         text = filter_transcript_text(
             (payload.get("text") or "") if isinstance(payload, dict) else ""
         )
@@ -214,12 +213,10 @@ class OpenAIChatTranscriber:
                 f"OpenAI batch transcription failed ({self._model_id}): {e}"
             ) from e
 
-        await record_token_usage(
-            self._session_id,
-            "batch_transcriber",
-            self._model_id,
-            payload.get("usage") if isinstance(payload, dict) else None,
-        )
+        usage = payload.get("usage") if isinstance(payload, dict) else None
+        if self._model_id == "gpt-transcribe" and not (usage or {}).get("seconds"):
+            usage = {**(usage or {}), "seconds": len(pcm_bytes) / (2 * self._sample_rate)}
+        await record_token_usage(self._session_id, "batch_transcriber", self._model_id, usage)
         text = filter_transcript_text(_chat_completion_text(payload))
         if not text:
             return None

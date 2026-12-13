@@ -277,12 +277,14 @@
     "activate": "Etkinleştir"
   },
   "documents": {
+    "forAsk": "Sorular için belgeler",
+    "preparing": "Belgeler hazırlanıyor…",
+    "askReady": "Sorular için hazır",
+    "localFormats": "Yalnızca yerel dosyalar (.txt, .md, .docx)",
     "uploadFailed": "Yükleme başarısız oldu.",
     "deleteTitle": "Belgeyi sil",
     "deleteMessage": "Bu belge silinsin mi? Bu işlem geri alınamaz.",
     "deleted": "Belge silindi",
-    "privacyTitle": "Privacy First modunda belge yükleme kapalıdır",
-    "privacyBody": "Yüklenen belgeler analiz için Gemini Files API'ye gönderilir ve Privacy First bunu engeller. Belge yüklemek için Yönetim'den Privacy First'ü kapatın.",
     "uploading": "Yükleniyor...",
     "dropPrefix": "Dosyaları buraya sürükleyip bırakın veya",
     "browse": "göz atın",
@@ -895,6 +897,7 @@
     "progressAria": "İlerleme: {{action}}"
   },
   "batchTranscription": {
+    "useFit": "Cihaz testine göre {{model}} kullan",
     "loadFailed": "Transkripsiyon ayarları yüklenemedi.",
     "updateFailed": "Transkripsiyon modeli güncellenemedi.",
     "notSelected": "Seçilmedi",
@@ -1041,6 +1044,7 @@
     "enhancedBody": "Gelişmiş mod, bu makine kıyaslamayı geçtikten sonra NeMo Sortformer'ı kullanır. Çok konuşmacılı görüşmelerde konuşma sıralarını daha doğru ayırabilir, ancak daha ağırdır ve sesi kısa gruplar halinde işler."
   },
   "pii": {
+    "aliases": "Takma adları virgülle ayırın",
     "shieldName": "PII Shield",
     "protected": "korunuyor",
     "notCovered": "kapsam dışı",

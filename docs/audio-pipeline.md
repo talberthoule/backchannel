@@ -44,7 +44,7 @@ diagnostics endpoints (`/api/diagnostics/diarization`):
 | `VAD_THRESHOLD` | 0.6 | Silero speech probability required to count as speech |
 | `MIN_SEGMENT_MS` | 750 | Segments shorter than this are dropped |
 | `MAX_SEGMENT_MS` | 15000 | Force a segment boundary after this much speech |
-| `SILENCE_GAP_MS` | 600 | Silence long enough to close the current segment |
+| `SILENCE_GAP_MS` | 600 | Silence before closing a segment. Lightweight live diarization uses at least 950 ms for local batch speech |
 | `SPEAKER_SIMILARITY_THRESHOLD` | 0.68 | Cosine similarity required to match an existing speaker embedding |
 | `MIN_NEW_SPEAKER_MS` | 4000 | Minimum speech needed before enrolling a new voice profile |
 | `MAX_SPEAKER_PROFILES_PER_TRACK` | 4 | Safety cap for auto-enrolled profiles on each audio track |
@@ -154,7 +154,7 @@ Diarized segments are transcribed in original audio order through
   [Configuration](configuration.md#privacy-first-local-only-mode)).
 - OpenAI-provider registry IDs route to OpenAI
   (`backend/app/services/openai_transcriber.py`): the specialized transcribe
-  models (`gpt-4o-transcribe`, `gpt-4o-mini-transcribe`) go through
+  models (`gpt-transcribe`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`) go through
   `/v1/audio/transcriptions` (`OpenAITranscriber`), and the audio chat
   models (`gpt-audio-1.5`, `gpt-audio-mini`) go through Chat Completions
   with an `input_audio` content part (`OpenAIChatTranscriber`).
@@ -191,9 +191,10 @@ workspace's meeting language (`transcription.language`, `auto` by default)
 is passed to every transcriber that accepts one; see
 [Configuration](configuration.md#meeting-language).
 
-Filters drop low-energy segments, known phantom phrases (common
-hallucinations on near-silence), and single-word outputs before anything is
-saved. The phantom phrases include Whisper's usual non-English ones, such as
+Filters drop low-energy noise and known phantom phrases. On local
+models other than Whisper Base, a clear segment up to three seconds
+long can retain a single word. Repeated stage directions, counting
+runs and obvious decoder loops are filtered on the local path. The phantom phrases include Whisper's usual non-English ones, such as
 subtitle credits and "thanks for watching" in German, Spanish, French,
 Portuguese, Italian, Japanese, Korean and Chinese. Chinese, Japanese, Thai
 and other languages written without spaces are measured in characters

@@ -333,3 +333,15 @@ test('progressive release recovery names the platform boundary precisely', () =>
   assert.match(releasing, /GitHub note creation fails after Latest advances/i);
   assert.doesNotMatch(releasing, /point Latest at a partial release/i);
 });
+
+test('release, download and signing pages disclose the current signing status', () => {
+  for (const page of [html, read('../site/releases/index.html'), read('../site/downloads/index.html'),
+                      read('../site/releases/v0.8.0/index.html')]) {
+    assert.ok(page.includes('/code-signing/">Code signing policy</a>'));
+    assert.ok(page.includes('/privacy/">Privacy policy</a>'));
+  }
+  const policy = read('../site/code-signing/index.html');
+  assert.ok(policy.includes('unsigned Windows'));
+  assert.ok(policy.includes('Ed25519'));
+  assert.ok(read('../site/privacy/index.html').includes('Gemini Files'));
+});

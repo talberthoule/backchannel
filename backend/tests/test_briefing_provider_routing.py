@@ -27,7 +27,7 @@ from app.services.briefing_synthesis import (
 )
 
 OPENAI_MODEL = "gpt-5.6-luna"
-GOOGLE_MODEL = "gemini-3.5-flash"
+GOOGLE_MODEL = "gemini-3.6-flash"
 
 
 def _chat_response(content=None, status=200, message="You exceeded your current quota."):

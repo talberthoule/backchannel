@@ -277,12 +277,14 @@
     "activate": "Activate"
   },
   "documents": {
+    "forAsk": "Documents for Ask",
+    "preparing": "Preparing documents…",
+    "askReady": "Ready for Ask",
+    "localFormats": "Local files only (.txt, .md, .docx)",
     "uploadFailed": "Upload failed.",
     "deleteTitle": "Delete document",
     "deleteMessage": "Delete this document? This cannot be undone.",
     "deleted": "Document deleted",
-    "privacyTitle": "Document upload is off in Privacy First mode",
-    "privacyBody": "Uploaded documents are sent to the Gemini Files API for analysis, which Privacy First blocks. Turn off Privacy First in Admin to upload documents.",
     "uploading": "Uploading...",
     "dropPrefix": "Drag and drop files here, or",
     "browse": "browse",
@@ -895,6 +897,7 @@
     "progressAria": "{{action}} progress"
   },
   "batchTranscription": {
+    "useFit": "Use {{model}} based on this device’s test",
     "loadFailed": "Unable to load transcription settings.",
     "updateFailed": "Unable to update transcription model.",
     "notSelected": "Not selected",
@@ -1041,6 +1044,7 @@
     "enhancedBody": "Enhanced uses NeMo Sortformer after this machine passes the benchmark. It can separate speaker turns more accurately in multi-speaker calls, but it is heavier and processes audio in short batches."
   },
   "pii": {
+    "aliases": "Aliases, separated by commas",
     "shieldName": "the PII Shield",
     "protected": "protected",
     "notCovered": "not covered",
@@ -1085,7 +1089,7 @@
     "retryDownload": "Retry download",
     "downloadNow": "Download now",
     "termsTitle": "Protected terms",
-    "termsBody": "Names the model might miss and that must never leave this machine: client companies, project code names, a person who is never introduced. Matched as whole words in every session.",
+    "termsBody": "Names the model might miss and that must never leave this machine: client companies, project code names, a person who is never introduced. The shield checks exact terms, aliases and close spellings in every session.",
     "termPlaceholder": "Acme Corporation",
     "termCategory": "Term category",
     "organization": "Organization",
