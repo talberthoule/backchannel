@@ -7,16 +7,6 @@ name: Security
 # to fail whenever a new CVE lands upstream - that is the signal, not a defect.
 # Whether a red run here blocks a merge is a branch-protection setting, not
 # something this file decides.
-#
-# EXPECTED RED ON ITS FIRST RUN. Verified locally on 2026-07-30:
-#   backend/requirements.txt  15 known CVEs (python-multipart 0.0.18 x6,
-#                             starlette 0.41.3 x9) - tracked in ALP-186
-#   frontend                  1 high (postcss)
-#   docs-site                 6 (5 high: miniflare/wrangler chain, svgo)
-# Do not "fix" that by loosening the thresholds; fix the dependencies.
-#
-# Not included on purpose: bandit and semgrep. An uncurated SAST run over this
-# codebase produces more noise than signal, and nobody owns the rule set yet.
 
 on:
   pull_request:
@@ -45,16 +35,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The repository is public, so CodeQL is available at no cost.
-        language: [python, javascript-typescript]
+        language: [python, javascript-typescript, actions, java-kotlin]
     steps:
-      - uses: actions/checkout@v4
-      - uses: github/codeql-action/init@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          language: ${{ matrix.language }}
-      # No build step: both languages are interpreted, so CodeQL's default
-      # extraction covers them without a compile.
-      - uses: github/codeql-action/analyze@v3
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        if: matrix.language == 'java-kotlin'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.language == 'java-kotlin' && 'manual' || 'none' }}
+      - name: Compile the Android probe for Kotlin analysis
+        if: matrix.language == 'java-kotlin'
+        working-directory: spikes/android
+        run: bash build_debug.sh
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           category: "/language:${{ matrix.language }}"
 
@@ -62,8 +61,10 @@ jobs:
     name: pip-audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           # Matches backend/Dockerfile. See tests.yml for why this is pinned.
           python-version: "3.12"
@@ -92,8 +93,10 @@ jobs:
       run:
         working-directory: ${{ matrix.project }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       # AUDIT WHAT SHIPS (ALP-196). The two projects need OPPOSITE treatment,
