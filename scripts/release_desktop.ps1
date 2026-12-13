@@ -344,7 +344,7 @@ function Start-HostedRelease {
     Invoke-Checked "Dispatching desktop release" {
         & $script:Gh workflow run desktop-release.yml --ref master `
             -f "release_ref=$Version" -f "expected_commit=$Commit" `
-            -f "correlation_id=$dispatchCorrelation" -f "platforms=$selection"
+            -f "correlation_id=$dispatchCorrelation" -f "platforms=$selection" -f "mode=publish"
     } | Out-Null
     foreach ($attempt in 1..60) {
         $runs = @(Invoke-GhJson -Arguments @(

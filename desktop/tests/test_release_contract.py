@@ -167,14 +167,17 @@ class ReleaseContractTests(unittest.TestCase):
         for trigger in ("push", "pull_request", "schedule", "tags", "branches"):
             with self.subTest(trigger=trigger):
                 self.assertNotIn(trigger + ":", WORKFLOW)
-        self.assertIn("run-name: Desktop release", WORKFLOW)
+        self.assertIn("run-name: ${{ inputs.mode == 'publish' && 'Desktop release' || 'Desktop verification' }}", WORKFLOW)
         self.assertEqual(
             list(inputs),
-            ["release_ref", "expected_commit", "correlation_id", "platforms"],
+            ["release_ref", "expected_commit", "correlation_id", "platforms", "mode"],
         )
         for name in ("release_ref", "expected_commit", "correlation_id"):
             with self.subTest(input=name):
                 self.assertIn("required: true", inputs[name])
+        self.assertIn("type: choice", inputs["mode"])
+        self.assertIn("default: verify", inputs["mode"])
+        self.assertIn('-f "mode=publish"', COORDINATOR)
         # Preserve the old manual default. The coordinator always passes the pending subset.
         self.assertIn("required: false", inputs["platforms"])
         self.assertIn("\n        default: macos-arm64\n", inputs["platforms"])
@@ -201,10 +204,17 @@ class ReleaseContractTests(unittest.TestCase):
                 self.assertIn(
                     "if: ${{ contains(inputs.platforms, '%s') }}" % spec["id"], build
                 )
+                self.assertIn(
+                    "        if: ${{ inputs.mode == 'publish' }}\n        uses: actions/cache/save@", build
+                )
+                self.assertIn(
+                    "    if: ${{ inputs.mode == 'publish' && github.ref == 'refs/heads/master' }}\n",
+                    publish,
+                )
                 self.assertIn("needs: build-%s\n" % platform, publish)
                 self.assertIn("needs: [build-%s, publish-%s]" % (platform, platform), cleanup)
                 self.assertIn(
-                    "if: ${{ always() && needs.build-%s.result == 'success' }}"
+                    "if: ${{ always() && inputs.mode == 'publish' && needs.build-%s.result == 'success' }}"
                     % platform,
                     cleanup,
                 )

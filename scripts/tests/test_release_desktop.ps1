@@ -179,6 +179,7 @@ $script:Gh = {
     $global:LASTEXITCODE = 0
     if ($args[0] -eq "workflow") {
         $script:dispatchCount++
+        Assert-True ($args -ccontains "mode=publish") "Coordinator must opt in to publication"
         $script:selection = @($args | Where-Object { $_ -like "platforms=*" })[0]
         $script:correlation = @($args | Where-Object { $_ -like "correlation_id=*" })[0].Split("=")[1]
         return

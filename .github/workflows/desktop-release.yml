@@ -1,5 +1,5 @@
 name: Desktop release
-run-name: Desktop release ${{ inputs.release_ref }} (${{ inputs.correlation_id }})
+run-name: ${{ inputs.mode == 'publish' && 'Desktop release' || 'Desktop verification' }} ${{ inputs.release_ref }} (${{ inputs.correlation_id }})
 
 on:
   workflow_dispatch:
@@ -18,12 +18,19 @@ on:
         type: string
       platforms:
         description: >-
-          Space-separated platform ids to build and publish (macos-arm64,
+          Space-separated platform ids to build (macos-arm64,
           windows-x64, linux-x64). The coordinator passes only pending
           platforms. Manual runs without a selection retain the macOS default.
         required: false
         type: string
         default: macos-arm64
+      mode:
+        description: Verify builds only or publish the selected pending platforms
+        type: choice
+        default: verify
+        options:
+          - verify
+          - publish
 
 permissions:
   contents: read
@@ -143,12 +150,14 @@ jobs:
           echo "cache_key=$cache_key" >> "$GITHUB_OUTPUT"
 
       - name: Save macOS handoff
+        if: ${{ inputs.mode == 'publish' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: controller/release-assets/Backchannel-macos-arm64.zip
           key: ${{ steps.handoff.outputs.cache_key }}
 
   publish-macos:
+    if: ${{ inputs.mode == 'publish' && github.ref == 'refs/heads/master' }}
     needs: build-macos
     runs-on: macos-latest
     environment: production
@@ -214,7 +223,7 @@ jobs:
 
   cleanup-macos:
     needs: [build-macos, publish-macos]
-    if: ${{ always() && needs.build-macos.result == 'success' }}
+    if: ${{ always() && inputs.mode == 'publish' && needs.build-macos.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -372,12 +381,14 @@ jobs:
           echo "cache_key=$cache_key" >> "$GITHUB_OUTPUT"
 
       - name: Save Windows handoff
+        if: ${{ inputs.mode == 'publish' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: controller/release-assets/Backchannel-windows-x64.zip
           key: ${{ steps.handoff.outputs.cache_key }}
 
   publish-windows:
+    if: ${{ inputs.mode == 'publish' && github.ref == 'refs/heads/master' }}
     needs: build-windows
     runs-on: windows-latest
     environment: production
@@ -444,7 +455,7 @@ jobs:
 
   cleanup-windows:
     needs: [build-windows, publish-windows]
-    if: ${{ always() && needs.build-windows.result == 'success' }}
+    if: ${{ always() && inputs.mode == 'publish' && needs.build-windows.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -561,12 +572,14 @@ jobs:
           echo "cache_key=$cache_key" >> "$GITHUB_OUTPUT"
 
       - name: Save Linux handoff
+        if: ${{ inputs.mode == 'publish' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: controller/release-assets/Backchannel-linux-x64.tar.gz
           key: ${{ steps.handoff.outputs.cache_key }}
 
   publish-linux:
+    if: ${{ inputs.mode == 'publish' && github.ref == 'refs/heads/master' }}
     needs: build-linux
     runs-on: ubuntu-latest
     environment: production
@@ -633,7 +646,7 @@ jobs:
 
   cleanup-linux:
     needs: [build-linux, publish-linux]
-    if: ${{ always() && needs.build-linux.result == 'success' }}
+    if: ${{ always() && inputs.mode == 'publish' && needs.build-linux.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write

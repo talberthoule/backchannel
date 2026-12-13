@@ -451,17 +451,37 @@ survives another platform's failure. Retry only pending platforms. Conflicting
 immutable metadata requires investigation. The coordinator updates GitHub
 notes once every platform has valid metadata.
 
+### Verify a tagged build without publishing
+
+The manual workflow defaults to `mode=verify`. This mode builds the selected
+platforms from a reviewed annotated tag in master history and runs the native
+bundle and update archive tests. Windows also checks both first-party
+executables in the ZIP against the current signature policy. Verify mode skips
+the release cache upload, all production jobs and cache cleanup. It never
+requests publication credentials or changes a download. Expect the run title
+to start with **Desktop verification**.
+
+```bash
+gh workflow run desktop-release.yml --ref master \
+    -f "release_ref=vX.Y.Z" -f "expected_commit=<peeled tag commit>" \
+    -f "correlation_id=<32 hex>" -f "platforms=windows-x64 linux-x64 macos-arm64" \
+    -f mode=verify
+```
+
 ### Direct dispatch when the operator cannot reach R2
 
 If the operator network blocks the R2 storage domain, verify which platforms
 are missing using the public portal and prior workflow results. Dispatch only
 those platforms with the annotated tag's peeled commit and a fresh correlation
 ID. The manual workflow defaults to macOS alone when platforms are omitted.
+The coordinator sets `mode=publish` explicitly. Use this mode manually only
+when ready to publish.
 
 ```bash
 gh workflow run desktop-release.yml --ref master \
     -f "release_ref=vX.Y.Z" -f "expected_commit=<peeled tag commit>" \
-    -f "correlation_id=<32 hex>" -f "platforms=windows-x64 linux-x64 macos-arm64"
+    -f "correlation_id=<32 hex>" -f "platforms=windows-x64 linux-x64 macos-arm64" \
+    -f mode=publish
 ```
 
 Avoid overlapping dispatches for the same platform. Inspect the protected
