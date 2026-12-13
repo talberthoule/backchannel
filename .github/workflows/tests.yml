@@ -52,6 +52,17 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: python -m unittest discover -s tests
 
+  integrations:
+    name: Local MCP stdio contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r integrations/requirements.txt
+      - run: python -m unittest discover -s integrations
+
   frontend:
     name: Frontend tests and build
     runs-on: ubuntu-latest

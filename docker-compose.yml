@@ -31,6 +31,7 @@ services:
       - "127.0.0.1:8001:8000"
     env_file: .env
     environment:
+      BACKCHANNEL_INTEGRATION_BRIDGE: "1"
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-callhelper}:${POSTGRES_PASSWORD:-changeme}@db:5432/${POSTGRES_DB:-callhelper}
       INSTALL_SORTFORMER: ${INSTALL_SORTFORMER:-true}
       PYTORCH_INDEX_URL: ${PYTORCH_INDEX_URL:-auto}

@@ -53,6 +53,7 @@ export default defineConfig({
             'local-speech',
             'websocket-protocol',
             'rest-api',
+            'local-integrations',
             'configuration',
             'deployment',
             'releasing',

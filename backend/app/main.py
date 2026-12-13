@@ -10,7 +10,7 @@ from app.config import settings
 from app.database import engine
 from app.models import Base
 from app.release_notes import APP_VERSION
-from app.routers import agents, analyze, artifacts, ask, chat, credentials, retranscribe, diagnostics, directives, documents, endpoints, groups, imports, knowledge, meta, model_downloads, models, offerings, pii_shield, privacy, questions, sessions, speakers, synthesis, transcripts, updates
+from app.routers import agents, analyze, artifacts, ask, chat, credentials, retranscribe, diagnostics, directives, documents, endpoints, groups, imports, integrations, knowledge, meta, model_downloads, models, offerings, pii_shield, privacy, questions, sessions, speakers, synthesis, transcripts, updates
 from app.services.pii.egress import PiiEgressBlocked
 from app.services.pii.reveal_middleware import PiiRevealMiddleware
 from app.services.privacy import LocalOnlyModeError
@@ -413,6 +413,7 @@ app.add_middleware(PiiRevealMiddleware)
 app.add_middleware(request_guard.RequestGuardMiddleware)
 
 app.include_router(sessions.router)
+app.include_router(integrations.router)
 app.include_router(agents.router)
 app.include_router(groups.router)
 app.include_router(directives.router)

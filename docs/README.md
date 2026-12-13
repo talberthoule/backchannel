@@ -40,6 +40,7 @@ and access events live in D1, not the local application's PostgreSQL database.
 | [Choosing a local speech model](local-speech.md) | Measured accuracy, offline testing and optional Nemotron 3 file imports |
 | [Audio Pipeline](audio-pipeline.md) | Capture format, VAD and diarization, batch transcription routing, audio storage |
 | [WebSocket Protocol](websocket-protocol.md) | Binary audio framing and every JSON message type on `/ws/{session_id}` |
+| [Local tools and MCP](local-integrations.md) | Grant and revoke read-only access to meetings |
 | [REST API](rest-api.md) | Endpoint reference for all routers, grouped by resource |
 | [Configuration](configuration.md) | Settings, environment variables, encrypted credentials, the model registry |
 | [Deployment](deployment.md) | Docker Compose plus the ordered D1, R2, Worker, Turnstile, and release-access production gate |

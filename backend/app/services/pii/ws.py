@@ -39,7 +39,7 @@ class RevealingWebSocket:
             async with async_session() as db:
                 mapping = await vault.reveal_map(db, self._session_id)
             if mapping:
-                data, count = shield._walk(data, mapping)
+                data, count = shield.substitute_payload(data, mapping)
                 self._pending += count
                 await self._maybe_flush()
         await self._inner.send_json(data, mode)

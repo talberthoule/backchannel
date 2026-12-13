@@ -375,14 +375,14 @@ async def reveal_text(
     return revealed
 
 
-def _walk(obj: Any, mapping: dict[str, str]) -> tuple[Any, int]:
+def substitute_payload(obj: Any, mapping: dict[str, str]) -> tuple[Any, int]:
     if isinstance(obj, str):
         return substitute(obj, mapping)
     if isinstance(obj, list):
         total = 0
         out = []
         for item in obj:
-            value, count = _walk(item, mapping)
+            value, count = substitute_payload(item, mapping)
             out.append(value)
             total += count
         return out, total
@@ -390,7 +390,7 @@ def _walk(obj: Any, mapping: dict[str, str]) -> tuple[Any, int]:
         total = 0
         out = {}
         for key, item in obj.items():
-            value, count = _walk(item, mapping)
+            value, count = substitute_payload(item, mapping)
             out[key] = value
             total += count
         return out, total
@@ -409,7 +409,7 @@ async def reveal_payload(
     mapping = await vault.reveal_map(db, session_id)
     if not mapping:
         return payload
-    revealed, count = _walk(payload, mapping)
+    revealed, count = substitute_payload(payload, mapping)
     if count and audit:
         await record_reveal(session_id, route, count)
     return revealed

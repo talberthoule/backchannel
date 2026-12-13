@@ -64,6 +64,8 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     # URL userinfo: https://user:password@host
     (re.compile(r"(?i)(https?://)([^/\s@:]+):([^/\s@]+)@"), rf"\1{REDACTED}@"),
+    # The local grant is also sensitive outside Authorization headers.
+    (re.compile(r"\bbc1\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}"), REDACTED),
     # Published key prefixes.
     (re.compile(r"\bAIza[0-9A-Za-z_-]{20,}"), REDACTED),
     (re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"), REDACTED),

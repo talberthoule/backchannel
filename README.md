@@ -279,6 +279,7 @@ Full setup options (local development, migrations, GPU validation) are in
 | [Agent System](docs/agents.md) | Each agent's trigger and purpose, configuration and overrides |
 | [Audio Pipeline](docs/audio-pipeline.md) | Capture format, VAD/diarization, transcription routing, audio storage |
 | [WebSocket Protocol](docs/websocket-protocol.md) | Binary audio framing and every message type on `/ws/{session_id}` |
+| [Local tools and MCP](docs/local-integrations.md) | Grant and revoke read-only access to meetings |
 | [REST API](docs/rest-api.md) | Endpoint reference for every router |
 | [Configuration](docs/configuration.md) | Settings, environment variables, credentials, model registry |
 | [Deployment](docs/deployment.md) | Compose services, GPU support, nginx proxying, startup behavior |

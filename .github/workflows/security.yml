@@ -77,6 +77,9 @@ jobs:
       - name: Desktop dependencies
         if: always()
         run: pip-audit -r desktop/requirements.txt
+      - name: Local MCP adapter
+        if: always()
+        run: pip-audit -r integrations/requirements.txt
 
   node-deps:
     name: npm audit (${{ matrix.project }})
