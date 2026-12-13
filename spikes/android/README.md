@@ -45,6 +45,33 @@ python emulator_probe.py emulator-5554 \
 The driver removes both packages at the end. Never use this driver with a
 personal device or private data.
 
+## Nano-only test
+
+Select **nano_only** when starting **Android diagnostic probes** to use a
+fresh Android 17 Google Play x86_64 image and Pixel 10 Pro hardware profile
+with 8 GiB RAM. The default workflow keeps the Android 13 playback checks.
+For a local run on a fresh, unlocked English-language AVD, use the pinned
+Artemis environment above.
+
+```sh
+python -m unittest test_emulator_probe
+python emulator_probe.py emulator-5554 \
+  build/outputs/apk/debug/BackchannelSpike-debug.apk --nano-only
+```
+
+This mode skips the player APK, audio permission grants and projection
+dialogs. It checks for the Play Store, Google Play services and AICore
+separately. When ML Kit first reports unavailable it waits 45 seconds and
+relaunches the probe for one more check. This interval is a diagnostic
+choice. A freshly provisioned device may need longer to fetch configuration.
+No account, AICore download or cloud inference is requested.
+
+A successful run means the availability check worked. Only **Nano finished**
+indicates an attempted synthetic sweep. Read the valid schema, detection
+and buyer attribution counts separately. An unavailable result is useful for
+testing the app's response to a missing service. It gives no latency, context
+or accuracy measurement. The driver verifies erasure and uninstalls the probe.
+
 ## Device check
 
 For a manual test, install the debug APK on a dedicated test phone. Use
@@ -69,8 +96,10 @@ three approved UTF-8 transcripts in the app's private files directory
 as 1.txt through 3.txt. Use S1 and S2 participant labels with the matching
 speaker roles. Relaunch and choose **Test three private transcripts**.
 Never put private inputs into source, build assets, CI or a shared folder.
-The app records only lengths, token counts, timings, schema and detection
-checks or error classes in files/nano.jsonl. A syntactically valid response
+The app records model identification when available, input lengths, token
+counts, timings, timeouts, schema checks and error classes in files/nano.jsonl.
+For fictional inputs it also checks objection detection and whether the
+single expected objection is attributed to the buyer (S2). A syntactically valid response
 does not prove useful advice. No cloud fallback is configured.
 
 Use **Erase local probe data**, then uninstall the debug package. A debug

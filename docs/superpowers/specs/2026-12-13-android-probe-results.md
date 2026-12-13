@@ -95,9 +95,38 @@ quality and real transcript results are unknown. No other ML Kit feature
 can be inferred from Prompt availability. A supported physical device is
 needed to evaluate the proposed Nano path on the target phone.
 
+### Checking a Google Play image
+
+The [Android Gemini Nano overview](https://developer.android.com/ai/gemini-nano)
+identifies Android AICore as the service running the model. I repeated the
+test locally with the [Nano-only driver](../../../spikes/android/README.md#nano-only-test)
+on a Pixel 10 Pro AVD with 8 GiB configured RAM. The x86_64 Google Play
+image ran Android 17, API 37, build CE2A.260420.051.A2. The OS reported
+`sdk_gphone64_x86_64` as the device model.
+
+Google Play Store and Google Play services were installed. Android's
+package inventory, including uninstalled system packages, contained no
+`com.google.android.aicore`. ML Kit GenAI Prompt 1.0.0 reported
+`UNAVAILABLE` twice, including after a 45-second wait and app relaunch.
+No audio permissions were granted. No model download or inference ran.
+Artemis verified erasure and the runner uninstalled the app.
+
+[Google's setup guide](https://developers.google.com/ml-kit/genai/prompt/android/get-started)
+warns that a fresh device may be waiting for configuration. A short retry
+alone cannot rule out that delay. The package check is independent evidence
+of the missing service in this image. Choosing a Pixel profile does not
+provision the services or accelerator of that phone.
+
+The [supported device list](https://developers.google.com/ml-kit/genai#device_support)
+and [AICore Developer Preview](https://developers.google.com/ml-kit/genai/aicore-dev-preview)
+both point to supported hardware for direct access. Check availability
+there first. For any supported run, record the model name, input tokens,
+latency, JSON format, detection and speaker attribution separately.
+Never move the private meeting to a hosted test device.
+
 | Path | Decision |
 | --- | --- |
-| On both emulators | No agent qualifies for Nano. Show unavailable and skip analysis. |
+| On the tested images | No agent qualifies for Nano. Show unavailable and skip analysis. |
 | First on-device candidate | Test the objection handler with the production template, increasing recent windows and three consented inputs. Check response usefulness and attribution in addition to JSON format. |
 | Longer-context analysis and briefing | Keep unassigned until measurements exist. Never silently switch to cloud inference. |
 | Neither engine available | Preserve local capture and transcript work where supported. Make unavailable analysis explicit. |

@@ -1,12 +1,13 @@
-"""Only for a disposable, English-language AOSP emulator. No models or cloud."""
+"""Artemis UI checks on a disposable, English-language Android emulator."""
+import argparse
 import asyncio
 from contextlib import AsyncExitStack
 from io import BytesIO
+import json
 import re
 from pathlib import Path
 import struct
 import subprocess
-import sys
 import time
 import wave
 import xml.etree.ElementTree as ET
@@ -69,6 +70,78 @@ async def capture(driver, serial, label, mode, expected_hz, player_mode):
     print(f"{mode} WAV · {frames} frames · peak {peak}", flush=True)
 
 
+async def report_services(driver):
+    # Observe the system image independently of ML Kit's feature status.
+    for pkg in ("com.android.vending", "com.google.android.gms", "com.google.android.aicore"):
+        installed = await driver.execute_shell(f"pm list packages {pkg}")
+        present = "package:" + pkg in installed.splitlines()
+        print(pkg, "installed" if present else "absent", flush=True)
+
+
+def summarize_synthetic(raw, status):
+    # Print only counters, never a generated answer, transcript or an arbitrary field.
+    rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
+    if not rows or len(rows) > 21 or any(row.get("private") is not False for row in rows):
+        raise RuntimeError("Missing or non-synthetic Nano report")
+    if {row["fixture"] for row in rows} != {1, 2, 3}:
+        raise RuntimeError("Incomplete Nano fixture set")
+    valid = sum(row.get("schema_valid") is True for row in rows)
+    if not status.endswith(f" {valid} of {len(rows)} schema valid"):
+        raise RuntimeError("Nano totals disagree with the UI")
+    matches = sum(row.get("expected_detection") is True for row in rows)
+    positive = [row for row in rows if row["fixture"] in (1, 2)]
+    buyer = sum(row.get("buyer_attributed") is True for row in positive)
+    print(f"Synthetic detection matches {matches}/{len(rows)}, buyer attribution {buyer}/{len(positive)}",
+          flush=True)
+
+
+async def check_nano(driver, nano_only):
+    await tap(driver, "Test Nano")
+    result = await find(driver, r"Nano (unavailable|requires download|downloading|finished.*|error.*|status unknown)",
+                        timeout=1550 if nano_only else 70)
+    status = result["text"]
+    print(status, flush=True)
+    if status.startswith(("Nano error", "Nano status unknown")):
+        raise RuntimeError("Inconclusive Nano availability")
+    if status.startswith("Nano finished"):
+        raw = await driver.execute_shell(f"run-as {APP} cat files/nano.jsonl")
+        summarize_synthetic(raw, status)
+    return status
+
+
+async def erase(driver):
+    await tap(driver, "Erase local probe data")
+    await find(driver, "Ready")
+    if (await driver.execute_shell(f"run-as {APP} ls files")).strip():
+        raise RuntimeError("Probe files remained after erasure")
+
+
+async def install(driver, serial, apk, player, cleanup):
+    nano_only = player is None
+    packages = [(APP, apk)] if nano_only else [(APP, apk), (PLAYER, player)]
+    for package, path in packages:
+        if "package:" in await driver.execute_shell(f"pm path {package} 2>/dev/null || true"):
+            raise RuntimeError("A fresh AVD with no existing probes is required")
+        # A model-only check needs no audio, projection or notification grant.
+        flags = [] if nano_only else ["-g"]
+        subprocess.run(["adb", "-s", serial, "install", *flags, str(path)], check=True)
+        cleanup.callback(subprocess.run, ["adb", "-s", serial, "uninstall", package], check=True)
+
+
+async def playback_checks(driver, serial):
+    uid, _ = await start_player(driver, "allowed")
+    own_uid = int((await driver.execute_shell(f"run-as {APP} id -u")).strip())
+    if own_uid == uid:
+        raise RuntimeError("Independent playback must use a separate UID")
+    print("Confirmed distinct playback and probe UIDs", flush=True)
+    label = r"Record test player 0\.1"
+    await capture(driver, serial, label, PLAYER, 660, "allowed")
+    await capture(driver, serial, "Record test tone", "tone", 440, "allowed")
+    await capture(driver, serial, "Test blocked audio", "blocked", None, "allowed")
+    await start_player(driver, "blocked")
+    await capture(driver, serial, label, PLAYER, None, "blocked")
+
+
 async def probe(serial, apk, player):
     if not re.fullmatch(r"emulator-\d+", serial):
         raise RuntimeError("Only an Android emulator is permitted")
@@ -79,35 +152,31 @@ async def probe(serial, apk, player):
         if (await driver.execute_shell("getprop ro.kernel.qemu")).strip() != "1":
             raise RuntimeError("Refusing to run on a physical device")
         # The runner provisions a new AVD, with no accounts or meetings.
-        for prop in ("ro.product.model", "ro.build.version.release", "ro.build.version.sdk"):
+        for prop in ("ro.product.model", "ro.build.version.release", "ro.build.version.sdk", "ro.product.cpu.abi"):
             print(prop, await driver.execute_shell("getprop " + prop), flush=True)
-        for package, path in ((APP, apk), (PLAYER, player)):
-            if "package:" in await driver.execute_shell(f"pm path {package} 2>/dev/null || true"):
-                raise RuntimeError("A fresh AVD with no existing probes is required")
-            subprocess.run(["adb", "-s", serial, "install", "-g", str(path)], check=True)
-            cleanup.callback(subprocess.run, ["adb", "-s", serial, "uninstall", package], check=True)
+        await report_services(driver)
+        await install(driver, serial, apk, player, cleanup)
         await driver.launch_app(APP)
-        await tap(driver, "Test Nano")
-        nano = await find(driver, "Nano (unavailable|requires download|downloading|finished.*|error.*|status unknown)", timeout=70)
-        print(nano["text"], flush=True)
-        if nano["text"].startswith(("Nano error", "Nano status unknown")):
-            raise RuntimeError("Inconclusive Nano availability")
-        uid, _ = await start_player(driver, "allowed")
-        own_uid = int((await driver.execute_shell(f"run-as {APP} id -u")).strip())
-        if own_uid == uid:
-            raise RuntimeError("Independent playback must use a separate UID")
-        print("Confirmed distinct playback and probe UIDs", flush=True)
-        label = r"Record test player 0\.1"
-        await capture(driver, serial, label, PLAYER, 660, "allowed")
-        await capture(driver, serial, "Record test tone", "tone", 440, "allowed")
-        await capture(driver, serial, "Test blocked audio", "blocked", None, "allowed")
-        await start_player(driver, "blocked")
-        await capture(driver, serial, label, PLAYER, None, "blocked")
-        await tap(driver, "Erase local probe data")
-        await find(driver, "Ready")
-        if (await driver.execute_shell(f"run-as {APP} ls files")).strip():
-            raise RuntimeError("Probe files remained after erasure")
+        status = await check_nano(driver, player is None)
+        if player is not None:
+            await playback_checks(driver, serial)
+        elif status == "Nano unavailable":
+            # A fresh device can initially lack its AICore configuration.
+            await asyncio.sleep(45)
+            await driver.execute_shell(f"am force-stop {APP}")
+            await driver.launch_app(APP)
+            await check_nano(driver, True)
+        await erase(driver)
 
 
 if __name__ == "__main__":
-    asyncio.run(probe(sys.argv[1], Path(sys.argv[2]).resolve(strict=True), Path(sys.argv[3]).resolve(strict=True)))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("serial")
+    parser.add_argument("apk", type=Path)
+    parser.add_argument("player", type=Path, nargs="?")
+    parser.add_argument("--nano-only", action="store_true")
+    args = parser.parse_args()
+    if args.nano_only != (args.player is None):
+        parser.error("provide either the test player APK or --nano-only")
+    player = args.player.resolve(strict=True) if args.player else None
+    asyncio.run(probe(args.serial, args.apk.resolve(strict=True), player))
