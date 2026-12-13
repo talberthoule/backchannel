@@ -32,9 +32,10 @@ environment. Never use that driver with a personal device or private data.
 
 ## Device check
 
-For a manual test, install the debug APK on a dedicated test phone. Keep
-the device offline, obtain participant permission, and start a call in Teams,
-Meet or Zoom. The probes show installed client versions when recognized.
+For a manual test, install the debug APK on a dedicated test phone. Use
+a controlled test call with permission from every participant. Use only
+fictional test phrases in Teams, Meet or Zoom. The probes show installed
+client versions when recognized.
 Select that client, accept the recording and Android projection dialogs,
 and have only the remote participant speak a known phrase. The foreground
 notification includes Stop. Each run captures at most eight seconds from
@@ -48,7 +49,8 @@ to eligible media, game or unknown usages and respects the player's policy.
 Use **Test Nano** to query [ML Kit Prompt](https://developers.google.com/ml-kit/genai/prompt/android/get-started)
 without triggering a download. If available, it runs three synthetic samples
 from short to longer windows. For a separate authorized device study only,
-place three approved UTF-8 transcripts in the app's private files directory
+disconnect the phone from all networks before importing inputs. Then place
+three approved UTF-8 transcripts in the app's private files directory
 as 1.txt through 3.txt. Use S1 and S2 participant labels with the matching
 speaker roles. Relaunch and choose **Test three private transcripts**.
 Never put private inputs into source, build assets, CI or a shared folder.

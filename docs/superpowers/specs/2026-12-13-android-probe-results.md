@@ -1,0 +1,80 @@
+# Android feasibility results, December 13, 2026
+
+**Hold the native build.** These are emulator results for ALP-390.
+It clears the mechanics of playback capture. Neither the far-end conference
+audio requirement nor the Nano capacity requirement has been demonstrated.
+
+## Reproduction
+
+[GitHub Actions run 49129036382](https://github.com/talberthoule/backchannel/actions/runs/49129036382)
+ran on commit `7b32e7bcfcc1a3662e467b7daafda7c3d9ce5103`.
+The hosted SDK built the [diagnostic APK](../../../spikes/android/README.md)
+version 0.1, with no INTERNET permission in its merged manifest.
+The driver was [Google Artemis](https://github.com/google/artemis/tree/351ca8422f7b5b54e80a9c1ce03a222e02415b6b)
+on a disposable Pixel 6 hardware profile with the Android SDK x86_64 AOSP
+image, Android 13 / API 33. The test used a generated tone, an empty emulator
+and no accounts. No meeting, transcript, recording or third-party model key
+was used. The probe erased its local data at the end of the run.
+
+The repeat on Windows 11 (build 26200) used Android Emulator 37.3.10,
+the same AOSP image family and hardware profile, a separate ADB server,
+JDK 17 and Gradle 8.13. The locally built APK also passed the merged
+permission check. An unresponsive AOSP launcher covered the screen on
+the first boot. After dismissing the launcher error, Artemis completed
+both controls. The probe's private files directory was empty after erasure.
+A second unattended Windows run built offline, cold-booted the read-only
+AVD, repeated both sample counts and peaks exactly, then shut down the
+emulator and its dedicated ADB server.
+
+## Playback result
+
+The driver launched the app, selected each control and interacted with the
+system projection prompt. Each capture was restricted to the test UID and
+saved to private storage as 48 kHz mono PCM16. An independent WAV reader
+checked the header, duration and peak amplitude.
+
+| Host | Playback | Frames | Duration | Peak absolute PCM16 |
+| --- | --- | ---: | ---: | ---: |
+| GitHub Actions, Linux | Eligible 440 Hz tone | 382,976 | 7.979 s | 5,000 |
+| GitHub Actions, Linux | Capture disabled by player | 384,000 | 8.000 s | 0 |
+| Local Windows | Eligible 440 Hz tone | 384,000 | 8.000 s | 5,000 |
+| Local Windows | Capture disabled by player | 384,000 | 8.000 s | 0 |
+
+[Android's playback capture rules](https://developer.android.com/media/platform/av-capture)
+limit eligible usages to media, game and unknown. Conferencing apps can
+also choose capture policies. A silent control is useful evidence that
+recording samples alone cannot establish a working far-end channel.
+The OS consent prompt and foreground notification belong in the test plan.
+
+| Client | Installed version | Far-end speech | Notification acceptable |
+| --- | --- | --- | --- |
+| Teams | Absent | Unmeasured | Unmeasured |
+| Google Meet | Absent | Unmeasured | Unmeasured |
+| Zoom | Absent | Unmeasured | Unmeasured |
+
+No permission to record participants can be inferred from automation of
+the synthetic fixture. For an authorized field test, use a separate remote
+speaker reading a known phrase while the local participant stays silent.
+Record client version, device and OS. Verify the words in the WAV before
+deciding whether the phone can replace desktop capture. If Teams is silent,
+reconsider the product before starting an implementation.
+
+## Gemini Nano result
+
+ML Kit GenAI Prompt 1.0.0 returned UNAVAILABLE on both emulators via the
+[feature status check](https://developers.google.com/ml-kit/genai/prompt/android/get-started).
+Zero inference calls ran. Context limit, latency, JSON validity, semantic
+quality and real transcript results are unknown. No other ML Kit feature
+can be inferred from Prompt availability. A supported physical device is
+needed to evaluate the proposed Nano path on the target phone.
+
+| Path | Decision |
+| --- | --- |
+| On both emulators | No agent qualifies for Nano. Show unavailable and skip analysis. |
+| First on-device candidate | Test the objection handler with the production template, increasing recent windows and three consented inputs. Check response usefulness and attribution in addition to JSON format. |
+| Longer-context analysis and briefing | Keep unassigned until measurements exist. Never silently switch to cloud inference. |
+| Neither engine available | Preserve local capture and transcript work where supported. Make unavailable analysis explicit. |
+
+Private transcripts are outside the automated test. Do not package them,
+commit them, record them in logs or send them to a provider. This result
+does not justify a v1 implementation issue.
