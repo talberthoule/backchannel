@@ -349,6 +349,22 @@ before archiving, smoking and hashing the final bundle. Keep credentials out
 of the build job. Only once granted, add the required attribution to the policy
 using the provider's current wording and links.
 
+The controller runs `scripts/verify_windows_release.ps1` on the final
+Windows ZIP before the update smoke and handoff hash. It reads only
+`Backchannel.exe` and `BackchannelUpdater.exe`, checks their original
+filenames, product name, file and product versions against the tag and
+requires the explicitly declared unsigned state. A mixed bundle fails.
+
+Once authorized signing is in place, replace `-ExpectUnsigned` in the
+reviewed controller with `-SignerSha256` (the approved leaf certificate's
+SHA-256 fingerprint) and `-SignToolPath` (the absolute path to the trusted
+Windows SDK tool). Keep the pin and executable path independent of the
+release archive and dispatch inputs. The signed path requires a valid
+embedded signature from that certificate and a clean
+[SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)
+`verify /pa /all /tw` result for each file. Test with a real signed
+archive before switching policy. Rotate the pin through review.
+
 ## Release checklist
 
 ### 1. Prepare and validate
@@ -378,6 +394,8 @@ using the provider's current wording and links.
    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/test_migrate_releases_to_r2.ps1
    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/test_publish_release_platform.ps1
    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/test_release_desktop.ps1
+   # On Windows PowerShell 5.1
+   powershell -NoProfile -File scripts/tests/test_verify_windows_release.ps1
    ```
 
 5. Commit release metadata, then create and push an annotated canonical tag
@@ -468,6 +486,13 @@ Every platform publisher performs this fail-closed sequence:
 7. Read back and validate the platform manifest.
 8. Conditionally advance monotonic `releases/latest.json` last, using its ETag
    or `If-None-Match: *`; an older version never replaces a newer Latest.
+
+Both checkouts start at the workflow commit on `master` without persisting
+Git credentials. Before running release code, the build verifies that the
+annotated tag resolves to the expected commit and that the commit belongs
+to the history of this workflow revision. It detaches at that exact SHA.
+The protected publisher checks out the validated SHA from the build output.
+Moving the tag cannot redirect publication to a different script.
 
 Each handoff uses a non-secret Actions cache entry keyed by platform, run,
 attempt, commit and SHA-256. A fresh protected runner restores only that

@@ -78,10 +78,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       # npm ci, so this suite runs the tree that actually ships. All three
       # desktop release paths install the frontend from this committed lockfile
-      # with npm ci, which honours it exactly:
-      #   scripts/release_desktop.ps1:354            Windows x64
-      #   desktop/Dockerfile.release-linux:5         Linux x64
-      #   .github/workflows/desktop-release.yml:86   macOS arm64
+      # with npm ci. The desktop release workflow builds Windows and macOS
+      # directly and delegates Linux to desktop/Dockerfile.release-linux.
       # Resolving fresh here validated a different tree - measured ~350 lines of
       # package-lock.json apart - so bundles shipped versions nothing had run.
       #

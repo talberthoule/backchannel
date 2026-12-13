@@ -246,7 +246,10 @@ class ReleaseContractTests(unittest.TestCase):
                 self.assertNotIn("actions: write", publish)
                 self.assertIn("group: backchannel-r2-publish", publish)
                 self.assertIn("cancel-in-progress: false", publish)
-                self.assertIn("ref: ${{ inputs.release_ref }}", publish)
+                self.assertNotIn("ref: ${{ inputs.release_ref }}", WORKFLOW)
+                self.assertIn("ref: ${{ needs.build-%s.outputs.source_commit }}" % platform, publish)
+                self.assertEqual(publish.count("persist-credentials: false"), 2)
+                self.assertEqual(build.count("persist-credentials: false"), 2)
                 self.assertIn('pip install "cryptography>=41.0.0"', publish)
                 self.assertEqual(publish.count("publish_release_platform.ps1"), 1)
                 self.assertIn("-SigningMode Remote", publish)
@@ -295,7 +298,11 @@ class ReleaseContractTests(unittest.TestCase):
                 for value in (
                     "path: controller",
                     "path: source",
-                    "ref: ${{ inputs.release_ref }}",
+                    '[[ "$GITHUB_REF" == refs/heads/master ]]',
+                    'git merge-base --is-ancestor "$actual_commit" "$GITHUB_SHA"',
+                    'git checkout --detach "$actual_commit"',
+                    'echo "source_commit=$actual_commit" >> "$GITHUB_OUTPUT"',
+                    "source_commit: ${{ steps.release.outputs.source_commit }}",
                     "fetch-depth: 0",
                     "${{ inputs.expected_commit }}",
                     "${{ inputs.correlation_id }}",
@@ -483,6 +490,18 @@ class ReleaseContractTests(unittest.TestCase):
         self.assertNotIn("exclude_binaries=True", updater_block)
         self.assertRegex(SPEC, r"COLLECT\(\s*exe,\s*updater_exe,")
         self.assertIn('release_signing_keys.json"), "."', SPEC)
+
+    def test_windows_zip_has_an_explicit_signature_policy_before_smoke(self):
+        build = _job("build", "windows")
+        zipped = build.index("Compress-Archive")
+        smoke = build.index("smoke_update_archive.py")
+        verification = build[zipped:smoke]
+        self.assertIn("working-directory: controller", verification)
+        self.assertIn("RELEASE_REF: ${{ inputs.release_ref }}", verification)
+        self.assertIn("./scripts/verify_windows_release.ps1 -ReleaseRef $env:RELEASE_REF", verification)
+        self.assertIn("-Archive ./release-assets/Backchannel-windows-x64.zip -ExpectUnsigned", verification)
+        self.assertNotIn("continue-on-error", verification)
+        self.assertTrue((ROOT / "scripts" / "verify_windows_release.ps1").is_file())
 
     def test_every_native_archive_runs_the_production_update_smoke(self):
         self.assertTrue(UPDATE_SMOKE.is_file())

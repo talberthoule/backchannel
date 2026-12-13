@@ -35,6 +35,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      source_commit: ${{ steps.release.outputs.source_commit }}
       published_at: ${{ steps.release.outputs.published_at }}
       cache_key: ${{ steps.handoff.outputs.cache_key }}
       bundle_sha256: ${{ steps.handoff.outputs.bundle_sha256 }}
@@ -43,13 +44,14 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: controller
+          persist-credentials: false
 
       - name: Checkout release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.release_ref }}
           fetch-depth: 0
           path: source
+          persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -75,6 +77,10 @@ jobs:
           [[ "$(git cat-file -t "refs/tags/$RELEASE_REF")" == tag ]]
           actual_commit="$(git rev-parse "refs/tags/$RELEASE_REF^{commit}")"
           [[ "$actual_commit" == "$EXPECTED_COMMIT" ]]
+          [[ "$GITHUB_REF" == refs/heads/master ]]
+          git merge-base --is-ancestor "$actual_commit" "$GITHUB_SHA"
+          git checkout --detach "$actual_commit"
+          echo "source_commit=$actual_commit" >> "$GITHUB_OUTPUT"
           tagger_date="$(git for-each-ref --format='%(taggerdate:iso-strict)' "refs/tags/$RELEASE_REF")"
           [[ -n "$tagger_date" ]]
           published_at="$(python - "$tagger_date" <<'PY'
@@ -156,12 +162,14 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: controller
+          persist-credentials: false
 
       - name: Checkout release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.release_ref }}
+          ref: ${{ needs.build-macos.outputs.source_commit }}
           path: source
+          persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -235,6 +243,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      source_commit: ${{ steps.release.outputs.source_commit }}
       published_at: ${{ steps.release.outputs.published_at }}
       cache_key: ${{ steps.handoff.outputs.cache_key }}
       bundle_sha256: ${{ steps.handoff.outputs.bundle_sha256 }}
@@ -243,13 +252,14 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: controller
+          persist-credentials: false
 
       - name: Checkout release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.release_ref }}
           fetch-depth: 0
           path: source
+          persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -275,6 +285,10 @@ jobs:
           [[ "$(git cat-file -t "refs/tags/$RELEASE_REF")" == tag ]]
           actual_commit="$(git rev-parse "refs/tags/$RELEASE_REF^{commit}")"
           [[ "$actual_commit" == "$EXPECTED_COMMIT" ]]
+          [[ "$GITHUB_REF" == refs/heads/master ]]
+          git merge-base --is-ancestor "$actual_commit" "$GITHUB_SHA"
+          git checkout --detach "$actual_commit"
+          echo "source_commit=$actual_commit" >> "$GITHUB_OUTPUT"
           tagger_date="$(git for-each-ref --format='%(taggerdate:iso-strict)' "refs/tags/$RELEASE_REF")"
           [[ -n "$tagger_date" ]]
           published_at="$(python - "$tagger_date" <<'PY'
@@ -330,6 +344,15 @@ jobs:
           New-Item -ItemType Directory -Force -Path ../controller/release-assets | Out-Null
           Compress-Archive -LiteralPath dist/Backchannel -DestinationPath ../controller/release-assets/Backchannel-windows-x64.zip -Force
 
+      - name: Verify first-party Windows executables in the final ZIP
+        working-directory: controller
+        shell: pwsh
+        env:
+          RELEASE_REF: ${{ inputs.release_ref }}
+        run: |
+          & ./scripts/verify_windows_release.ps1 -ReleaseRef $env:RELEASE_REF `
+            -Archive ./release-assets/Backchannel-windows-x64.zip -ExpectUnsigned
+
       - name: Smoke test Windows update archive
         working-directory: source
         shell: bash
@@ -368,12 +391,14 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: controller
+          persist-credentials: false
 
       - name: Checkout release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.release_ref }}
+          ref: ${{ needs.build-windows.outputs.source_commit }}
           path: source
+          persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -448,6 +473,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      source_commit: ${{ steps.release.outputs.source_commit }}
       published_at: ${{ steps.release.outputs.published_at }}
       cache_key: ${{ steps.handoff.outputs.cache_key }}
       bundle_sha256: ${{ steps.handoff.outputs.bundle_sha256 }}
@@ -456,13 +482,14 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: controller
+          persist-credentials: false
 
       - name: Checkout release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.release_ref }}
           fetch-depth: 0
           path: source
+          persist-credentials: false
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
@@ -484,6 +511,10 @@ jobs:
           [[ "$(git cat-file -t "refs/tags/$RELEASE_REF")" == tag ]]
           actual_commit="$(git rev-parse "refs/tags/$RELEASE_REF^{commit}")"
           [[ "$actual_commit" == "$EXPECTED_COMMIT" ]]
+          [[ "$GITHUB_REF" == refs/heads/master ]]
+          git merge-base --is-ancestor "$actual_commit" "$GITHUB_SHA"
+          git checkout --detach "$actual_commit"
+          echo "source_commit=$actual_commit" >> "$GITHUB_OUTPUT"
           tagger_date="$(git for-each-ref --format='%(taggerdate:iso-strict)' "refs/tags/$RELEASE_REF")"
           [[ -n "$tagger_date" ]]
           published_at="$(python - "$tagger_date" <<'PY'
@@ -549,12 +580,14 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: controller
+          persist-credentials: false
 
       - name: Checkout release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.release_ref }}
+          ref: ${{ needs.build-linux.outputs.source_commit }}
           path: source
+          persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
