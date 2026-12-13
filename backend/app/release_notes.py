@@ -22,7 +22,8 @@ RELEASE_NOTES: list[dict] = [
 a time. Filters and transcript search still cover the whole meeting. Page
 back through earlier speech and use Live to return to the latest words.
 
-Analyze can now match new opportunities from sales and customer
+Analyze now gives the model your enabled insight types and asks for
+distinct topics. It can match new opportunities from sales and customer
 delivery meetings to your catalog or selected knowledge sources. Enable
 Opportunity Specialist and choose its model in Admin > Agents to use this.
 

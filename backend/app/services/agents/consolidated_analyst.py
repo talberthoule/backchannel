@@ -10,8 +10,9 @@ import json
 import logging
 import re
 import uuid
+from functools import lru_cache
 
-from pydantic import BaseModel, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, create_model, field_validator
 
 from app.config import settings
 from app.services.agents.activity import classify_error
@@ -85,8 +86,41 @@ class ImportedAnalystItem(_AnalystItem):
     followup_question: str | None = None
 
 
-class ImportedAnalystOutput(BaseModel):
-    items: list[ImportedAnalystItem]
+@lru_cache(maxsize=32)
+def _import_schema(types: tuple[str, ...]) -> type[BaseModel]:
+    """Constrain generation to this meeting's lenses, including custom types.
+
+    Keep per-item validation permissive for endpoints that ignore the schema.
+    A disabled type should cost one finding, never the entire response.
+    """
+    item = create_model(
+        "ImportedFinding",
+        __base__=ImportedAnalystItem if "question" in types else _AnalystItem,
+        item_type=(str, Field(json_schema_extra={"enum": list(types)})),
+    )
+    return create_model("ImportedAnalystOutput", items=(list[item], ...))
+
+
+def _import_instructions(types: tuple[str, ...]) -> str:
+    rules = [
+        "Review the entire completed meeting, including the beginning and middle.",
+        "Consider each enabled lens. Cover distinct supported topics in separate items.",
+        "Skip unsupported lenses and combine restatements of the same fact.",
+        "Use one item_type per item from " + ", ".join(types) + ".",
+        "Put the finding itself in question for every type. Keep each field to one short sentence.",
+        "Use a short excerpt as source_context. Omit optional fields that do not apply.",
+    ]
+    if "opportunity" in types:
+        rules.append(
+            "For opportunity, look for a concrete unmet need and a relevant next step. "
+            "Include it only when supported. Do not invent a product or a sale."
+        )
+    if "question" in types:
+        rules.append(
+            "Frame open questions for follow-up. For answered questions include answer_summary. "
+            "If an answer leaves a gap, set needs_followup to true and supply followup_question."
+        )
+    return "\n".join(rules)
 
 
 def analyst_suppressed_types(meeting_type: str | None) -> set[str]:
@@ -350,18 +384,9 @@ class ConsolidatedAnalystAgent:
 
         schema = ConsolidatedAnalystOutput
         if imported:
-            system = (system or "") + (
-                "\nAnalyze this entire completed meeting. Prioritize the most important "
-                "findings across the transcript. Frame open questions for future follow-up."
-            )
-            if "question" in self.enabled_types:
-                schema = ImportedAnalystOutput
-                system += (
-                    " For questions asked and answered in the transcript, use item_type "
-                    "'question' and include a concise answer_summary. If the answer leaves "
-                    "a gap, set needs_followup to true and include a followup_question. "
-                    "Leave answer_summary empty for unanswered questions."
-                )
+            types = tuple(sorted(self.enabled_types))
+            schema = _import_schema(types)
+            prompt += "\n\n## Completed meeting review\n" + _import_instructions(types)
         else:
             system = (system or "").replace(
                 "Return 0-3 items per lens.", "Rank findings across lenses."

@@ -276,8 +276,10 @@ does not trigger a new analysis of the same speech.
 **Analyze** on an imported transcript uses the Consolidated Analyst's model,
 prompt and enabled lenses. Meeting-type rules apply, including suppression
 of opportunities when offering matching is off. The analyst reads the full
-transcript in one structured request. Insights retain their lens label and
-source. With a question lens enabled, an answered question can include an
+transcript in one structured request. Its response schema lists only the
+enabled insight types, including custom ones. For providers that ignore
+the schema, Analyze discards individual findings of a disabled type and
+keeps valid findings. Insights retain their lens label and source. With a question lens enabled, an answered question can include an
 answer summary and generate a separate follow-up. If no lens applies, enable
 one in **Admin > Agents** before running Analyze.
 

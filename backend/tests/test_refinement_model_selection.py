@@ -228,6 +228,23 @@ class AnalyzeModelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ON_PREM_MODEL, call.args[0])
         self.assertEqual("analyze", call.kwargs["source"])
 
+    async def test_import_contract_changes_with_meeting_type_without_leaking_lenses(self):
+        for meeting_type, expected in (
+            ("client_sales", ["action_item", "observation", "opportunity", "question"]),
+            ("internal_checkin", ["action_item", "observation", "question"]),
+            ("customer_delivery", ["action_item", "observation", "opportunity", "question"]),
+        ):
+            with self.subTest(meeting_type=meeting_type):
+                call = await self._analyze_with(ON_PREM_MODEL, meeting_type=meeting_type)
+                schema = call.args[2].model_json_schema()
+                fields = schema["$defs"]["ImportedFinding"]["properties"]
+                self.assertEqual(expected, fields["item_type"]["enum"])
+                self.assertIn("answer_summary", fields)
+                self.assertNotIn("importance", fields)
+                self.assertNotIn("duplicate_of", fields)
+                self.assertIn("distinct supported topics", call.args[1])
+                self.assertEqual("opportunity" in expected, "unmet need" in call.args[1])
+
     async def test_unselected_model_reaches_the_shared_guard(self):
         call = await self._analyze_with("")
         self.assertEqual("", call.args[0])
@@ -248,6 +265,9 @@ class AnalyzeModelTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("[S1]: They mentioned a renewal.", prompt)
         self.assertNotIn("Disabled task", prompt)
         self.assertNotIn("Find upsells", prompt)
+        fields = call.args[2].model_json_schema()["$defs"]["ImportedFinding"]["properties"]
+        self.assertEqual(["risk"], fields["item_type"]["enum"])
+        self.assertNotIn("answer_summary", fields)
         self.assertEqual(1, self.result["analyzed"])
         [risk] = self.rows
         self.assertEqual("Ask Alex about the deadline", risk.question)
