@@ -218,22 +218,36 @@ async def live_checks(context, roster, rows, aliases, generate, request):
     emit(cycle="strategic_signals", items=sum(len(items) for items in sections if isinstance(items, list)))
 
 
+def _reference_key(value):
+    key = value.strip()
+    if key.startswith("[") and key.endswith("]"):
+        return key[1:-1]
+    return key
+
+
 def check_references(item, by_id):
-    """Check the cited row and literal quote separately from semantic review."""
+    """Audit the declared row and the alternate ID without repairing either."""
     checks = []
     for ref in item.evidence_refs:
-        key = ref.transcript_id.strip()
-        # Both contracts allow a transcript reference in the general id slot.
-        if not key and ref.type.strip().casefold() in ("", "transcript") and not ref.insight_id and not ref.source_id:
-            key = ref.id.strip()
-        if key.startswith("[") and key.endswith("]"):
-            key = key[1:-1]
-        row = by_id.get(key)
+        key = _reference_key(ref.transcript_id)
+        declared = by_id.get(key)
+        # The arbiter can move the actual row to id, leaving a non-empty
+        # schema example in transcript_id. Never use an insight as a row.
+        kind = ref.type.strip().casefold()
+        alternate = None
+        if kind == "transcript" or (not kind and not ref.insight_id and not ref.source_id):
+            alternate = by_id.get(_reference_key(ref.id))
+        row = declared or alternate
         quote = " ".join(ref.quote.split()).casefold()
+        matches = [r.sequence for r in by_id.values()
+                   if quote and quote in " ".join(r.text.split()).casefold()]
         checks.append(dict(
             turn=row.sequence if row else None,
             reference="found" if row else "unknown" if key else "missing",
-            literal_quote=(quote in " ".join(row.text.split()).casefold() if quote and row else None),
+            transcript_id_turn=declared.sequence if declared else None,
+            general_id_turn=alternate.sequence if alternate else None,
+            literal_quote=(row.sequence in matches if quote and row else None),
+            quote_turns=matches if quote else None,
         ))
     return checks
 

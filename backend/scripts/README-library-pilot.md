@@ -78,7 +78,10 @@ saved insights, directives or documents. Keep the model and settings fixed.
 * Compare each settled section with the facts, owners and deadlines in
   `expected`. The reference check resolves transcript UUIDs in v0.6.3 and
   line numbers in v0.6.4. An empty list means the item has no references.
-  A missing identifier differs from an unknown one. A null `literal_quote`
+  Check `transcript_id_turn` and `general_id_turn` separately. A resolvable
+  transcript ID takes precedence. A general ID can supply the row when the
+  dedicated field contains a placeholder. `quote_turns` lists every matching
+  row, without changing the citation to make a quote fit. A null `literal_quote`
   means there was no quote or resolvable row. True means a substring matched
   after case and whitespace normalization. Read the turn to judge support
   for the claim, even when the quote matches.

@@ -157,6 +157,27 @@ class LibraryPilotTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([c["reference"] for c in checks][-3:], ["unknown", "found", "missing"])
         self.assertEqual(pilot.check_references(pilot.briefing.BriefItem(), {}), [])
 
+    def test_placeholder_in_transcript_id_does_not_hide_a_bad_general_id(self):
+        first, second = self.windows[0][:2]
+        item = pilot.briefing.BriefItem(evidence_refs=[
+            dict(type="transcript", transcript_id="transcript line number in brackets",
+                 id="[2]", quote=first.text),
+            dict(type="transcript", transcript_id="[1]", id="[2]", quote=second.text),
+            dict(type="document", id="[1]", quote=first.text),
+            dict(type="transcript", id="[1]", quote="missing quote"),
+        ])
+        alt, conflict, document, invented = pilot.check_references(item, {"1": first, "2": second})
+        self.assertIsNone(alt["transcript_id_turn"])
+        self.assertEqual(alt["general_id_turn"], 2)
+        self.assertEqual(alt["quote_turns"], [1])
+        self.assertFalse(alt["literal_quote"])
+        self.assertEqual(conflict["turn"], 1)
+        self.assertEqual(conflict["general_id_turn"], 2)
+        self.assertFalse(conflict["literal_quote"])
+        self.assertIsNone(document["turn"])
+        self.assertEqual(invented["quote_turns"], [])
+        self.assertFalse(invented["literal_quote"])
+
     def test_repeated_body_is_frozen_and_first_result_is_retained(self):
         def result(note):
             return json.dumps(dict(
