@@ -1,0 +1,62 @@
+name: Android diagnostic probes
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  probes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: spikes/android
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the isolated probe with the hosted Android SDK
+        run: |
+          set -euo pipefail
+          test -s "$ANDROID_HOME/licenses/android-sdk-license"
+          python prepare.py
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.13-bin.zip
+          echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/gradle-8.13/bin/gradle" --no-daemon assembleDebug
+          apk="$(find build/outputs/apk/debug -name '*.apk' -print -quit)"
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/permissions"
+          if grep -Fq 'android.permission.INTERNET' "$RUNNER_TEMP/permissions"; then exit 1; fi
+          echo "PROBE_APK=$apk" >> "$GITHUB_ENV"
+      - name: Prepare the disposable emulator and pinned Google Artemis driver
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chown "$USER" /dev/kvm
+          sdkmanager "emulator" "system-images;android-33;default;x86_64" </dev/null
+          echo no | avdmanager create avd -n probe -k "system-images;android-33;default;x86_64" -d pixel_6
+          python -m pip install uv==0.12.5
+          git init -q "$RUNNER_TEMP/artemis"
+          git -C "$RUNNER_TEMP/artemis" fetch --depth 1 https://github.com/google/artemis.git 351ca8422f7b5b54e80a9c1ce03a222e02415b6b
+          git -C "$RUNNER_TEMP/artemis" checkout -q --detach FETCH_HEAD
+          uv sync --project "$RUNNER_TEMP/artemis" --frozen --no-dev --python 3.12
+      - name: Compare allowed and blocked playback and query Nano on fictional data
+        run: |
+          set -euo pipefail
+          export ANDROID_EMULATOR_USE_SYSTEM_LIBS=1
+          "$ANDROID_HOME/emulator/emulator" -avd probe -port 5554 -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-audio -no-metrics > "$RUNNER_TEMP/avd.log" 2>&1 &
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          timeout 180 adb -s emulator-5554 wait-for-device || { tail -30 "$RUNNER_TEMP/avd.log"; exit 1; }
+          timeout 240 bash -c 'until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          adb -s emulator-5554 shell input keyevent 82
+          "$RUNNER_TEMP/artemis/.venv/bin/python" emulator_probe.py emulator-5554 "$PROBE_APK"

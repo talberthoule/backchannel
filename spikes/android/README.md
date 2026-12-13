@@ -1,0 +1,60 @@
+# Android diagnostic probes
+
+This disposable debug APK answers two feasibility questions in ALP-390. It
+does not include Backchannel's database, credentials or a production Android
+application. Do not distribute it. Use a clean emulator for automation.
+
+Run **Android diagnostic probes** manually in GitHub Actions. It builds with
+the runner's existing licensed Android SDK, verifies that the merged APK
+has no INTERNET permission, boots an empty Android 13 emulator and uses
+[Google Artemis](https://github.com/google/artemis) through its Android ADB
+driver. No model key, global IDE setup or cloud agent is needed. The driver
+tests a generated 440 Hz tone, the same tone with playback capture prohibited,
+and ML Kit Prompt availability. It confirms the projection dialog for the
+fictional test on that disposable AVD only. No WAV or APK is uploaded.
+
+## Local run
+
+Use JDK 17, Python 3.12, Gradle 8.13, Android SDK 36 and a new English API 33
+AOSP x86_64 emulator. From this directory run the following.
+
+```sh
+python prepare.py
+gradle assembleDebug
+```
+
+The preparation script extracts the production objection template, fills in
+fictional setup fields and leaves the transcript slot empty. Only the
+template belongs in the assets directory. Use the pinned Artemis commit
+and frozen dependencies from the workflow, then run
+`python emulator_probe.py emulator-5554 PATH_TO_DEBUG_APK` inside that
+environment. Never use that driver with a personal device or private data.
+
+## Device check
+
+For a manual test, install the debug APK on a dedicated test phone. Keep
+the device offline, obtain participant permission, and start a call in Teams,
+Meet or Zoom. The probes show installed client versions when recognized.
+Select that client, accept the recording and Android projection dialogs,
+and have only the remote participant speak a known phrase. The foreground
+notification includes Stop. Each run captures at most eight seconds from
+the selected UID. No microphone fallback, screen frames or audio routing
+changes. Review the private files/probe.wav locally before repeating.
+A positive amplitude alone does not establish remote speech. Log whether
+the phrase is present, notification acceptability, OS and app versions.
+Android limits [playback capture](https://developer.android.com/media/platform/av-capture)
+to eligible media, game or unknown usages and respects the player's policy.
+
+Use **Test Nano** to query [ML Kit Prompt](https://developers.google.com/ml-kit/genai/prompt/android/get-started)
+without triggering a download. If available, it runs three synthetic samples
+from short to longer windows. For a separate authorized device study only,
+place three approved UTF-8 transcripts in the app's private files directory
+as 1.txt through 3.txt. Use S1 and S2 participant labels with the matching
+speaker roles. Relaunch and choose **Test three private transcripts**.
+Never put private inputs into source, build assets, CI or a shared folder.
+The app records only lengths, token counts, timings, schema and detection
+checks or error classes in files/nano.jsonl. A syntactically valid response
+does not prove useful advice. No cloud fallback is configured.
+
+Use **Erase local probe data**, then uninstall the debug package. A debug
+build permits local ADB access. Treat the host and device as trusted.
