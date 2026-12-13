@@ -1,6 +1,6 @@
 // Captures Backchannel app screenshots for the product showcase and docs.
 //
-// Usage:  node showcase/capture.mjs            (app running at localhost:3000)
+// Usage:  node showcase/capture.mjs            (isolated capture stack on port 3100)
 //         node showcase/capture.mjs --out DIR  (default: showcase/screenshots)
 //
 // Requires: python showcase/seed_demo.py --reset
@@ -19,7 +19,11 @@ const outArg = process.argv.indexOf("--out");
 const OUT = outArg > -1 ? process.argv[outArg + 1] : "showcase/screenshots";
 // Aim BACKCHANNEL_SHOWCASE_BASE at the isolated capture stack
 // (showcase/docker-compose.capture.yml) rather than the long-lived dev stack.
-const BASE = process.env.BACKCHANNEL_SHOWCASE_BASE || "http://localhost:3000";
+const port = process.env.BACKCHANNEL_CAPTURE_PORT || "3100";
+const BASE = (process.env.BACKCHANNEL_SHOWCASE_BASE || `http://127.0.0.1:${port}`).replace(/\/$/, "");
+if (!/^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/.test(BASE)) {
+  throw new Error("Capture requires an isolated loopback URL");
+}
 const SESSION = "Alderwake Health Network - recovery readiness review";
 const PRECALL_SESSION = "Alderwake Health Network - pilot scope review";
 // The sentence the PII Shield preview is run on. Kept inside the fictional
@@ -377,7 +381,7 @@ async function runLive(colorScheme, suffix) {
       },
     );
     await openSession(page, SESSION, "Live");
-    const resume = page.getByRole("button", { name: "Resume Audio" });
+    const resume = page.getByRole("button", { name: /^Resume (recording|audio)$/i });
     // The mic meter's caption: since ALP-305 the top bar suppresses its own
     // "Listening" status word on a healthy call, so the meter is the signal.
     const listening = page.getByText("Listening...", { exact: true }).first();
@@ -457,11 +461,13 @@ async function withShieldRestored(run) {
 const only = process.argv.includes("--light-only");
 
 try {
-  log.push("light:");
-  await withShieldRestored(() => runCompleted("light", ""));
-  if (!only) {
-    log.push("dark:");
-    await withShieldRestored(() => runCompleted("dark", "-dark"));
+  if (!process.argv.includes("--live-only")) {
+    log.push("light:");
+    await withShieldRestored(() => runCompleted("light", ""));
+    if (!only) {
+      log.push("dark:");
+      await withShieldRestored(() => runCompleted("dark", "-dark"));
+    }
   }
   log.push("live:");
   await runLive("light", "");

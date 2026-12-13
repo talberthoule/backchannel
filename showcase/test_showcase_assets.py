@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from collections import Counter
 from pathlib import Path
 import sys
@@ -54,6 +55,21 @@ PUBLIC_TEXT = (
     REPO / "showcase" / "screenshots" / "README.md",
     REPO / "site" / "index.html",
 )
+
+
+class CaptureIsolationTests(unittest.TestCase):
+    @patch("showcase.seed_demo.subprocess.check_output", return_value="127.0.0.1:33137\n")
+    def test_seed_requires_matching_capture_project_and_port(self, port):
+        with patch.dict("os.environ", {"COMPOSE_PROJECT_NAME": "backchannel"}):
+            with self.assertRaises(SystemExit):
+                seed_demo.check_capture_stack()
+        port.assert_not_called()
+        with patch.dict("os.environ", {"COMPOSE_PROJECT_NAME": "backchannel-capture-test"}):
+            with patch.object(seed_demo, "BASE", "http://localhost:3000/api"):
+                with self.assertRaises(SystemExit):
+                    seed_demo.check_capture_stack()
+            with patch.object(seed_demo, "BASE", "http://127.0.0.1:33137/api"):
+                seed_demo.check_capture_stack()
 
 
 class ShowcaseFixtureTests(unittest.TestCase):

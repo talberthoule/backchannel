@@ -13,21 +13,28 @@ session left in `pre_call` state for the setup screen.
 
 ## Regenerating the whole set
 
-Capture against an isolated compose project, never the long-lived dev stack:
-`seed_demo.py --reset` deletes every session in whatever database it reaches
-(it nearly cost the ALP-295/ALP-301 validation sessions once).
+Use a fresh, disposable Compose project. Only its frontend is published on
+loopback. The seed checks the project and port before writing. Its optional
+`--reset` clears demo session tables and refuses a workspace with other session
+or group names. Keep this stack separate from your development database.
 
 ```bash
-docker compose -f docker-compose.yml -f showcase/docker-compose.capture.yml \
-  -p backchannel-capture up --build -d    # app at localhost:3100
-COMPOSE_PROJECT_NAME=backchannel-capture BACKCHANNEL_SHOWCASE_BASE=http://localhost:3100 \
-  python showcase/seed_demo.py --reset
-BACKCHANNEL_SHOWCASE_BASE=http://localhost:3100 node showcase/capture.mjs
+export COMPOSE_PROJECT_NAME=backchannel-capture
+export BACKCHANNEL_CAPTURE_PORT=3100     # choose another free port if needed
+export COMPOSE_FILE=docker-compose.yml:showcase/docker-compose.capture.yml
+docker compose up --build -d --wait
+python showcase/seed_demo.py
+node showcase/capture.mjs
 python showcase/encode.py                   # PNG -> site/assets/shots/*.webp
 python showcase/crops.py                    # focused crops from those captures
 node showcase/og_card.mjs                   # site/assets/og-image.png
-docker compose -p backchannel-capture down -v
+docker compose down -v
 ```
+
+On Windows, use a semicolon between paths in `COMPOSE_FILE`. An explicit
+`BACKCHANNEL_SHOWCASE_BASE` takes precedence and must match the loopback
+frontend. To check only the four live views in both themes, run
+`node showcase/capture.mjs --live-only --out PATH` in place of the full capture.
 
 Reseed immediately before capturing, and capture once. Reaching the live view
 resumes the session, so every extra capture run adds another call segment to

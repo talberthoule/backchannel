@@ -1,6 +1,6 @@
 # Seeds the fictional demo workspace used for marketing and docs screenshots.
 #
-# Usage:  python showcase/seed_demo.py            (app running at localhost:3000)
+# Usage:  python showcase/seed_demo.py            (isolated capture stack on port 3100)
 #         python showcase/seed_demo.py --reset    (delete existing demo data first)
 #
 # Every company, person, figure, and quote below is invented. No real customer,
@@ -14,6 +14,7 @@
 import argparse
 import json
 import os
+import re
 import subprocess
 import urllib.error
 import urllib.request
@@ -21,11 +22,9 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-# Point BACKCHANNEL_SHOWCASE_BASE (and COMPOSE_PROJECT_NAME, for psql) at the
-# isolated capture stack; see showcase/docker-compose.capture.yml. --reset
-# deletes every session in the database it reaches, so never aim this at the
-# long-lived dev stack.
-BASE = os.environ.get("BACKCHANNEL_SHOWCASE_BASE", "http://localhost:3000") + "/api"
+PORT = os.environ.get("BACKCHANNEL_CAPTURE_PORT") or "3100"
+BASE = (os.environ.get("BACKCHANNEL_SHOWCASE_BASE") or f"http://127.0.0.1:{PORT}").rstrip("/") + "/api"
+COMPOSE = ["docker", "compose", "-f", "docker-compose.yml", "-f", "showcase/docker-compose.capture.yml"]
 REPO = Path(__file__).resolve().parent.parent
 GROUP = "Alderwake Health Network"
 MAIN = "Alderwake Health Network - recovery readiness review"
@@ -44,31 +43,21 @@ def call(method, path, payload=None):
         return json.loads(body) if body.strip() else None
 
 
-def env(key):
-    for line in (REPO / ".env").read_text(encoding="utf8").splitlines():
-        if line.startswith(key + "="):
-            return line.split("=", 1)[1].strip()
-    raise SystemExit(f"{key} not found in .env")
+def check_capture_stack():
+    project = os.environ.get("COMPOSE_PROJECT_NAME", "")
+    if not re.fullmatch(r"backchannel-capture(?:-[a-z0-9_-]+)?", project):
+        raise SystemExit("Set COMPOSE_PROJECT_NAME to a dedicated backchannel-capture project")
+    published = subprocess.check_output(COMPOSE + ["port", "frontend", "80"], cwd=REPO, text=True).strip()
+    if not re.fullmatch(r"127\.0\.0\.1:\d+", published) or BASE not in (
+        f"http://{published}/api", f"http://localhost:{published.split(':')[1]}/api",
+    ):
+        raise SystemExit("Capture URL does not match the isolated frontend port")
 
 
 def psql(sql):
-    cmd = [
-        "docker",
-        "compose",
-        "exec",
-        "-T",
-        "db",
-        "psql",
-        "-U",
-        env("POSTGRES_USER"),
-        "-d",
-        env("POSTGRES_DB"),
-        # Without this psql exits 0 even when a statement raised, so a failed
-        # DELETE reported "reset: demo tables cleared" and the seed then built
-        # a second workspace on top of the first. Every capture after that
-        # points at whichever duplicate the UI happened to list first.
-        "-v",
-        "ON_ERROR_STOP=1",
+    cmd = COMPOSE + [
+        "exec", "-T", "db", "psql", "-X", "-U", "capture", "-d", "capture",
+        "-v", "ON_ERROR_STOP=1",
     ]
     result = subprocess.run(cmd, input=sql, capture_output=True, text=True, cwd=REPO)
     if result.returncode != 0:
@@ -461,7 +450,20 @@ SESSION_SCOPED_TABLES = [
 def reset():
     statements = [f"DELETE FROM {table};" for table in SESSION_SCOPED_TABLES]
     statements += ["DELETE FROM sessions;", "DELETE FROM session_groups;"]
-    psql(" ".join(statements))
+    demo_names = ", ".join(q(row[0]) for row in [(MAIN,), PRECALL, *OTHERS])
+    # Abort the entire transaction if a non-fixture workspace is present.
+    psql(f"""
+        BEGIN;
+        LOCK TABLE sessions, session_groups IN EXCLUSIVE MODE;
+        DO $$ BEGIN
+            IF current_database() <> 'capture'
+               OR EXISTS (SELECT FROM sessions WHERE name IS NULL OR name NOT IN ({demo_names}))
+               OR EXISTS (SELECT FROM session_groups WHERE name IS DISTINCT FROM {q(GROUP)})
+            THEN RAISE EXCEPTION 'Refusing to reset non-demo data'; END IF;
+        END $$;
+        {" ".join(statements)}
+        COMMIT;
+    """)
     print("reset: demo tables cleared")
 
 
@@ -568,6 +570,7 @@ def main():
         help="run the real analysis agents over the transcript instead of inserting canned insights",
     )
     args = parser.parse_args()
+    check_capture_stack()
     if args.reset:
         reset()
 
