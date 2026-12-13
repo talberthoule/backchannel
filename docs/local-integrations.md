@@ -24,27 +24,29 @@ Any client that can read a grant can use it.
 For desktop, run the following as the user who launched Backchannel, replacing
 the example UUID. The command follows `BACKCHANNEL_DATA_DIR` if set, or the
 standard desktop directory. An explicit backend `DATA_DIR` overrides this.
-Keep the token file private, outside the checkout. On macOS and Linux use
-`umask 077` first.
+Choose a new token file outside the checkout in a directory accessible only
+to your user. On Windows verify the directory ACL first. The command creates
+a new file with owner-only permissions on Unix and refuses to overwrite
+existing files. It never prints the secret.
 
 ```sh
-python backend/app/services/integration_grants.py grant notebook --session 11111111-1111-4111-8111-111111111111 > "$HOME/.backchannel-notebook"
+python backend/app/services/integration_grants.py grant notebook --session 11111111-1111-4111-8111-111111111111 --output "$HOME/.backchannel-notebook"
 python backend/app/services/integration_grants.py list
 ```
 
-For Docker use the running backend and the same commands inside it.
+For Docker, run the grant command **on the host** from the same Compose
+project directory. Use the same Compose environment as your running
+backend. The host writes the token directly to your private file. The
+container receives only a digest and the grant metadata over standard input.
 
 ```sh
-docker compose exec -T backend python -m app.services.integration_grants grant notebook --all-sessions > "$HOME/.backchannel-notebook"
+python backend/app/services/integration_grants.py grant notebook --docker --session 11111111-1111-4111-8111-111111111111 --output "$HOME/.backchannel-notebook"
 docker compose exec -T backend python -m app.services.integration_grants list
 ```
 
-Use a private user directory with a user-only ACL on Windows. When using
-Windows PowerShell 5.1 replace the output redirection with
-`| Set-Content -Encoding ascii "$HOME/.backchannel-notebook"` for a readable
-token file. The secret is shown once. The server stores a digest, client
-label, grant ID, time, scope and reveal permission. A null session in the list
-means all sessions.
+The server stores a digest, client label, grant ID, time, scope and reveal
+permission. A null session in the list means all sessions. If you lose the
+client file, revoke the grant and issue a new one.
 
 ## Configure an MCP client
 

@@ -24,7 +24,7 @@ Every plaintext secret that passes through here is registered with
 """
 
 import base64
-import hashlib
+import hmac
 import logging
 import os
 import sys
@@ -312,9 +312,17 @@ def mask_key(value: str) -> str:
     return f"...{value[-4:]}"
 
 
+# Environment keys still work if the local key file becomes unreadable.
+# In that case a test result can only be recognized within this process.
+_PROCESS_FINGERPRINT_KEY = os.urandom(32)
+
+
 def key_fingerprint(value: str) -> str:
-    """Non-reversible identity for a key, used to tie a passed connection
-    test to the exact key that passed it."""
+    """Bind a connection test to this key and this installation."""
     if not value:
         return ""
-    return hashlib.sha256(value.encode()).hexdigest()
+    try:
+        key = derive_subkey(b"backchannel/provider-test/v1")
+    except (MasterKeyUnavailable, OSError):
+        key = _PROCESS_FINGERPRINT_KEY
+    return "v1:" + hmac.digest(key, value.encode(), "sha256").hex()

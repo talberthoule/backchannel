@@ -1,5 +1,8 @@
 """Public contract tests against real SQL queries over fictional rows."""
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import os
+from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -36,6 +39,76 @@ class TestDatabase:
         self.rollback = AsyncMock(side_effect=store.rollback)
         self.execute = AsyncMock(side_effect=store.execute)
         self.scalar = AsyncMock(side_effect=store.scalar)
+
+
+class GrantDelivery(unittest.TestCase):
+    def setUp(self):
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, DATA_DIR=temp))
+        self.output = Path(temp) / "client.key"
+        self.stdout, self.stderr = StringIO(), StringIO()
+        self.enterContext(redirect_stdout(self.stdout))
+        self.enterContext(redirect_stderr(self.stderr))
+        self.enterContext(patch.object(grants.sys, "argv", [
+            "grant-tool", "grant", "notebook", "--session", str(uuid4()), "--output", str(self.output),
+        ]))
+
+    def test_exclusive_token_delivery_never_prints_a_secret(self):
+        grants.main()
+        token = self.output.read_text().strip()
+        self.assertEqual(grants.authenticate(token).label, "notebook")
+        if os.name != "nt":
+            self.assertEqual(self.output.stat().st_mode & 0o777, 0o600)
+        with self.assertRaises(SystemExit):
+            grants.main()
+        self.assertEqual(self.output.read_text().strip(), token)
+        self.assertEqual(len(list(grants.directory().glob("*.json"))), 1)
+        self.assertEqual(self.stdout.getvalue(), "")
+        self.assertNotIn(token, self.stderr.getvalue())
+
+    def test_standalone_command_works_without_importing_backend_dependencies(self):
+        import subprocess
+        import sys
+
+        result = subprocess.run(
+            [sys.executable, "-S", grants.__file__, *sys.argv[1:]],
+            check=True, capture_output=True,
+        )
+        self.assertEqual(result.stdout, b"")
+        self.assertNotIn(b"bc1.", result.stderr)
+        self.assertEqual(grants.authenticate(self.output.read_text().strip()).label, "notebook")
+
+    def test_docker_transfers_only_the_verifier(self):
+        import json
+
+        grants.sys.argv.append("--docker")
+        with patch.object(grants.subprocess, "run") as send:
+            grants.main()
+        token = self.output.read_text().strip()
+        self.assertNotIn(token.split(".")[-1], repr(send.call_args))
+        self.assertIn("register", send.call_args.args[0])
+        record = json.loads(send.call_args.kwargs["input"])
+        self.assertFalse(grants.authenticate(token))
+        grants._register(record)
+        self.assertEqual(grants.authenticate(token).session, UUID(record["session"]))
+        with self.assertRaises(FileExistsError):
+            grants._register(record)
+        with self.assertRaises(ValueError):
+            grants._register(dict(record, id="../outside"))
+
+    def test_registration_failure_removes_undelivered_token(self):
+        original = grants._write_new
+
+        def disk_full(path, payload):
+            if path != self.output:
+                raise OSError("storage unavailable")
+            original(path, payload)
+
+        with patch.object(grants, "_write_new", disk_full), self.assertRaises(SystemExit):
+            grants.main()
+        self.assertFalse(self.output.exists())
+        self.assertFalse(list(grants.directory().glob("*.json")))
+        self.assertNotIn("bc1.", self.stdout.getvalue() + self.stderr.getvalue())
 
 
 class LocalReads(unittest.TestCase):

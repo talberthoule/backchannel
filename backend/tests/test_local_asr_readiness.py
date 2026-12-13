@@ -41,6 +41,8 @@ class ProbeTests(unittest.TestCase):
         self.assertFalse(usable)
         self.assertIn("failed to load", why)
         self.assertIn("onnx-asr", why)
+        self.assertNotIn("ImportError", why)
+        self.assertNotIn("No package metadata", why)
 
     def test_missing_data_files_are_reported(self):
         """v0.6.2's shape: imports fine, but the data it reads is not bundled."""

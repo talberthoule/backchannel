@@ -81,8 +81,8 @@ def _probe_local_asr() -> tuple[bool, str]:
 
             _get_vad_model()
             _get_embed_model()
-    except Exception as exc:  # noqa: BLE001 - any failure here means it cannot transcribe
-        return False, f"the onnx-asr runtime failed to load ({type(exc).__name__}: {exc})"
+    except Exception:  # noqa: BLE001 - keep local paths and exception details out of HTTP and logs
+        return False, "the onnx-asr runtime failed to load. Check the runtime and bundled speaker models"
     return True, ""
 
 

@@ -41,6 +41,25 @@ class TorchIndexUrlTests(unittest.TestCase):
             self.assertEqual(CPU_TORCH_INDEX_URL, resolve_torch_index_url(""))
 
 
+class FingerprintTests(unittest.TestCase):
+    def test_installation_bound_and_separate_from_legacy_digests(self):
+        from app.services import secrets
+        with mock.patch.object(secrets, "derive_subkey", return_value=b"a" * 32) as derive:
+            first = secrets.key_fingerprint("test-key")
+            derive.assert_called_once_with(b"backchannel/provider-test/v1")
+            self.assertTrue(first.startswith("v1:"))
+            self.assertEqual(first, secrets.key_fingerprint("test-key"))
+            self.assertNotEqual(first, secrets.key_fingerprint("new-key"))
+        with mock.patch.object(secrets, "derive_subkey", return_value=b"b" * 32):
+            self.assertNotEqual(first, secrets.key_fingerprint("test-key"))
+
+    def test_missing_master_key_keeps_environment_status_process_local(self):
+        from app.services import secrets
+        with mock.patch.object(secrets, "derive_subkey", side_effect=secrets.MasterKeyUnavailable("missing")):
+            self.assertEqual("", secrets.key_fingerprint(""))
+            self.assertEqual(secrets.key_fingerprint("test-key"), secrets.key_fingerprint("test-key"))
+
+
 class ProviderHealthTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         from app.services import provider_health
