@@ -23,6 +23,17 @@ from app.services.meeting_context import build_meeting_context_text, format_prom
 logger = logging.getLogger(__name__)
 
 
+def configured_source_ids(config) -> list[uuid.UUID]:
+    ids = []
+    for part in (getattr(config, "knowledge_source_ids", "") or "").split(","):
+        if part.strip():
+            try:
+                ids.append(uuid.UUID(part.strip()))
+            except ValueError:
+                logger.warning("[opportunity_specialist] invalid knowledge source id")
+    return ids
+
+
 def _build_opportunities_json(questions: list[Question]) -> str:
     """Format unmapped opportunities for the prompt."""
     items = []
@@ -109,6 +120,8 @@ async def run_opportunity_specialist_cycle(
     session_id: uuid.UUID,
     model_override: str | None = None,
     knowledge_source_ids: list[uuid.UUID] | None = None,
+    *,
+    opportunity_ids: list[uuid.UUID] | None = None,
 ) -> list[dict]:
     """Execute one Opportunity Specialist cycle.
 
@@ -124,14 +137,16 @@ async def run_opportunity_specialist_cycle(
         session = await db.get(Session, session_id)
         meeting_context_text = build_meeting_context_text(session)
         # Load unmapped opportunities for this session
-        result = await db.execute(
-            select(Question).where(
-                Question.session_id == session_id,
-                Question.item_type == "opportunity",
-                Question.dismissed.is_(False),
-                Question.offering_match == "",
-            )
+        query = select(Question).where(
+            Question.session_id == session_id,
+            Question.item_type == "opportunity",
+            Question.dismissed.is_(False),
+            Question.offering_match == "",
         )
+        # Analyze must not send older opportunities through a new analysis.
+        if opportunity_ids is not None:
+            query = query.where(Question.id.in_(opportunity_ids))
+        result = await db.execute(query)
         unmapped = list(result.scalars().all())
 
         if not unmapped:
@@ -163,17 +178,20 @@ async def run_opportunity_specialist_cycle(
             source="opportunity_specialist",
         )
     except Exception as e:
-        logger.error(f"[opportunity_specialist] API call failed: {e}")
+        logger.error("[opportunity_specialist] API call failed (%s)", type(e).__name__)
         return []
 
     mappings = _parse_mappings(raw)
     if mappings is None:
-        logger.warning(f"[opportunity_specialist] parse failed: {raw[:200]}")
+        logger.warning("[opportunity_specialist] could not parse mappings")
         return []
     if not mappings:
         return []
 
-    # Apply mappings to DB
+    return await _apply_mappings(unmapped, mappings)
+
+
+async def _apply_mappings(unmapped: list[Question], mappings: list) -> list[dict]:
     applied = []
     q_map = {str(q.id): q for q in unmapped}
     now = datetime.now(timezone.utc)
@@ -186,12 +204,14 @@ async def run_opportunity_specialist_cycle(
             target_id = mapping.get("id")
             offering_match = mapping.get("offering_match", "")
 
-            if not target_id or not offering_match or target_id not in q_map:
+            if not isinstance(target_id, str) or target_id not in q_map:
+                continue
+            if not isinstance(offering_match, str) or not offering_match.strip():
                 continue
 
             q = await db.get(Question, uuid.UUID(target_id))
-            if q and not q.offering_match:
-                q.offering_match = offering_match
+            if q and not q.dismissed and not q.offering_match:
+                q.offering_match = offering_match.strip()
                 q.updated_at = now
                 q.revision_count += 1
 

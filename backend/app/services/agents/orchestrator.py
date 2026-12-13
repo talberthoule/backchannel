@@ -39,7 +39,7 @@ from app.services.agents.speaker_context import build_speaker_aliases, speaker_d
 from app.services.agents.consolidated_analyst import ConsolidatedAnalystAgent, analyst_suppressed_types
 from app.services.agents.event_bus import CooldownSubscriber, EventBus
 from app.services.agents.objection_handler import ObjectionHandlerAgent
-from app.services.agents.opportunity_specialist import run_opportunity_specialist_cycle
+from app.services.agents.opportunity_specialist import configured_source_ids, run_opportunity_specialist_cycle
 from app.services.agents.strategic_signals import (
     STRATEGIC_SIGNALS_SLUG,
     run_strategic_signals_cycle,
@@ -318,18 +318,7 @@ class AgentOrchestrator:
             return cfg.interval_seconds if cfg.interval_seconds else fallback
 
         def _get_knowledge_source_ids(slug: str) -> list[uuid.UUID]:
-            cfg = self._agent_configs.get(slug)
-            raw = getattr(cfg, "knowledge_source_ids", "") if cfg else ""
-            ids = []
-            for part in (raw or "").split(","):
-                part = part.strip()
-                if not part:
-                    continue
-                try:
-                    ids.append(uuid.UUID(part))
-                except ValueError:
-                    logger.warning(f"[orchestrator] invalid knowledge source id '{part}' on agent '{slug}'")
-            return ids
+            return configured_source_ids(self._agent_configs.get(slug))
 
         self._is_enabled = _is_enabled
         self._privacy_admits = _privacy_admits

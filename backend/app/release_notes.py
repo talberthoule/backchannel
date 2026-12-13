@@ -10,10 +10,22 @@ Bodies are GitHub-flavored markdown rendered in the Admin -> About tab. Keep
 them user-facing summaries (no download links or repo internals) and ASCII.
 """
 
-APP_VERSION = "0.7.1"
+APP_VERSION = "0.7.2"
 
 # Newest first; the first entry's version must equal APP_VERSION.
 RELEASE_NOTES: list[dict] = [
+    {
+        "version": "0.7.2",
+        "date": "2026-12-12",
+        "title": "Match opportunities in imported meetings",
+        "body": """Analyze can now match new opportunities from sales and customer
+delivery meetings to your catalog or selected knowledge sources. Enable
+Opportunity Specialist and choose its model in Admin > Agents to use this.
+
+Matching can make one additional model request. It follows the session's
+agent settings and Privacy First. Your analysis stays saved if matching is
+unavailable, and older insights are left alone.""",
+    },
     {
         "version": "0.7.1",
         "date": "2026-12-12",

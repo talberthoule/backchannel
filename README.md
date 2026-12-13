@@ -90,6 +90,9 @@ action items you would otherwise reconstruct from memory afterwards.
 - **Import and re-transcription** -- bring in existing transcripts (`.txt`,
   `.md`, `.docx`) or audio files (`.mp3`, `.m4a`, `.wav`, `.ogg`, `.flac`),
   and replay any recorded call through a different transcription model later
+- **Analyze an import** with the same lenses you use during calls. For sales
+  and customer delivery meetings, the [Opportunity Specialist](docs/agents.md)
+  can match new opportunities to your catalog or selected knowledge sources.
 - **Search meetings** finds titles, transcript passages and insights from
   completed meetings. Select a result to open its source. Use **Open questions**
   for unanswered questions and follow-ups, or **Recurring** for action items

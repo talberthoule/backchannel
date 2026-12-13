@@ -268,6 +268,14 @@ source. With a question lens enabled, an answered question can include an
 answer summary and generate a separate follow-up. If no lens applies, enable
 one in **Admin > Agents** before running Analyze.
 
+For **Client or prospect conversation** and **Customer delivery or project working session** meetings, Analyze saves the
+results first. If the session has an enabled Opportunity Specialist with a
+model selected, it can then make an additional request with just the new
+opportunities and context from its configured knowledge sources. The default
+source is the offerings catalog. Privacy First applies to the specialist's
+model independently. When matching fails, is blocked, or finds no fit, the
+original insights stay available. Earlier insights are left alone.
+
 **Enhance Insights** uses the Principal Agent's model after a speaker
 correction. Both actions remain available when the corresponding live agent
 is disabled. Privacy First checks the model destination. If the model is

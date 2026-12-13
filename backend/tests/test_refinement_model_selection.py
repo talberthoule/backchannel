@@ -137,17 +137,24 @@ class SpeakerContextEnhancerModelTests(unittest.IsolatedAsyncioTestCase):
 class AnalyzeModelTests(unittest.IsolatedAsyncioTestCase):
     """Post-import Analyze runs whatever the consolidated analyst is set to."""
 
-    async def _analyze_with(self, resolved_model, *, lenses=None, items=(), error=None):
+    async def _analyze_with(
+        self, resolved_model, *, lenses=None, items=(), error=None,
+        meeting_type="internal_checkin", specialist=None, match_error=None,
+    ):
         from app.routers.analyze import analyze_transcript
 
         self.session = SimpleNamespace(
-            state="imported", started_at=None, ended_at=None, meeting_type="internal_checkin"
+            state="imported", started_at=None, ended_at=None, meeting_type=meeting_type
         )
         self.speaker = SimpleNamespace(
             id=uuid4(), name="Alex", role="", speaker_type="team",
             display_name="", display_name_enabled=False,
         )
         self.rows = []
+        def commit():
+            for row in self.rows:
+                row.id = uuid4()
+
         db = SimpleNamespace(
             get=AsyncMock(return_value=self.session),
             execute=AsyncMock(side_effect=[
@@ -156,7 +163,7 @@ class AnalyzeModelTests(unittest.IsolatedAsyncioTestCase):
                 _ListResult([self.speaker]),
             ]),
             add_all=self.rows.extend,
-            commit=AsyncMock(),
+            commit=AsyncMock(side_effect=commit),
         )
         config = _row(resolved_model, enabled=False)
         config.lenses = json.dumps(lenses) if lenses is not None else ""
@@ -166,12 +173,55 @@ class AnalyzeModelTests(unittest.IsolatedAsyncioTestCase):
                 raise error
             return schema(items=list(items))
 
+        configs = {"consolidated_analyst": config, "opportunity_specialist": specialist}
+        self.session_id = uuid4()
         with (
-            patch("app.routers.analyze.load_agent_configs", return_value={"consolidated_analyst": config}),
+            patch("app.routers.analyze.load_agent_configs", return_value=configs) as load,
             patch("app.services.agents.consolidated_analyst.generate_json", side_effect=reply) as generate,
+            patch("app.routers.analyze.run_opportunity_specialist_cycle", side_effect=match_error) as match,
         ):
-            self.result = await analyze_transcript(uuid4(), db)
+            self.result = await analyze_transcript(self.session_id, db)
+        load.assert_awaited_once_with(self.session_id)
+        self.match = match
         return generate.await_args
+
+    async def test_sales_analysis_matches_only_new_opportunities_using_specialist_settings(self):
+        first, second = uuid4(), uuid4()
+        specialist = _row("endpoint:office:matcher")
+        specialist.knowledge_source_ids = f"{first}, {second}"
+        await self._analyze_with(ON_PREM_MODEL, meeting_type="client_sales", specialist=specialist, items=[
+            dict(item_type="opportunity", question="Help with the migration"),
+            dict(item_type="question", question="When does the contract expire?"),
+        ])
+        self.assertEqual(2, self.result["analyzed"])
+        [opportunity] = [q for q in self.rows if q.item_type == "opportunity"]
+        self.assertIsNotNone(opportunity.id)
+        self.match.assert_awaited_once_with(
+            self.session_id, model_override=specialist.model_id,
+            knowledge_source_ids=[first, second], opportunity_ids=[opportunity.id],
+        )
+
+    async def test_specialist_respects_overrides_meeting_rules_and_empty_results(self):
+        for kind, specialist, item_type in (
+            ("client_sales", _row("off", enabled=False), "opportunity"),
+            ("client_sales", _row(""), "opportunity"),
+            ("internal_checkin", _row(ON_PREM_MODEL), "opportunity"),
+            ("client_sales", _row(ON_PREM_MODEL), "question"),
+        ):
+            with self.subTest(kind=kind, item_type=item_type, specialist=specialist):
+                await self._analyze_with(ON_PREM_MODEL, meeting_type=kind, specialist=specialist,
+                                         items=[dict(item_type=item_type, question="Migration help")])
+                self.match.assert_not_awaited()
+
+    async def test_failing_match_does_not_invalidate_completed_import(self):
+        await self._analyze_with(
+            ON_PREM_MODEL, meeting_type="customer_delivery", specialist=_row(ON_PREM_MODEL),
+            items=[dict(item_type="opportunity", question="Plan a migration")],
+            match_error=RuntimeError("no catalog"),
+        )
+        self.match.assert_awaited_once()
+        self.assertEqual("completed", self.session.state)
+        self.assertEqual(1, self.result["analyzed"])
 
     async def test_uses_the_consolidated_analyst_rows_model(self):
         call = await self._analyze_with(ON_PREM_MODEL)

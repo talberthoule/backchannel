@@ -173,6 +173,7 @@ def _agent_config_snapshot(agent: AgentConfig):
         enabled=agent.enabled,
         sub_types=agent.sub_types,
         lenses=getattr(agent, "lenses", ""),
+        knowledge_source_ids=getattr(agent, "knowledge_source_ids", ""),
         interval_seconds=agent.interval_seconds,
         display_order=agent.display_order,
     )
