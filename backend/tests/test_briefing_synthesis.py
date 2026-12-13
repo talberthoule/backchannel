@@ -456,7 +456,50 @@ class BriefingSynthesisAsyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(2, db.execute.await_count)
 
 
+class PromptOwnerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_drafts_and_arbiter_use_the_prompt_roster_without_sending_ids(self):
+        first, second = str(uuid.uuid4()), str(uuid.uuid4())
+        roster = [{"id": first, "name": "Kim"}, {"id": second, "name": "Ivo"}]
+        db = _ContextSession([{"title": "Earlier signal", "owner": second}])
+        configs = {
+            slug: SimpleNamespace(enabled=True, model_id="local", prompt="")
+            for slug in briefing_synthesis.BRIEF_AGENT_SLUGS
+        }
+        prompts = []
+
+        async def generate(model, prompt, schema, **kwargs):
+            prompts.append(prompt)
+            # The list held by the caller can change while inference is running.
+            if len(prompts) == 1:
+                roster.reverse()
+            return schema(action_plan=[{"owner": " [s2] "}, {"owner": "S1"}, {"owner": "S99"}])
+
+        with (
+            patch.object(briefing_synthesis, "async_session", return_value=_ContextManager(db)),
+            patch("app.services.privacy.is_local_only", AsyncMock(return_value=False)),
+            patch.object(briefing_synthesis, "generate_json", side_effect=generate),
+            patch.object(briefing_synthesis, "_persist_synthesis", new_callable=AsyncMock) as persist,
+        ):
+            await briefing_synthesis.run_session_synthesis(
+                uuid.uuid4(), agent_configs=configs, transcript_window="[S2]: I will book the test.",
+                speakers=roster, directives=[], doc_summaries="", active_questions=[],
+            )
+        self.assertEqual(len(prompts), 3)
+        for name in ("meeting_output", "discovery_output", "arbiter_output"):
+            items = persist.await_args.kwargs[name].action_plan
+            self.assertEqual([second, first, ""], [item.owner for item in items])
+        for prompt in prompts:
+            self.assertNotIn(first, prompt)
+            self.assertNotIn(second, prompt)
+
+
 class BriefingOwnerNormalizationTests(unittest.TestCase):
+    def test_unbound_historical_tags_are_not_guessed_from_a_later_roster(self):
+        for tag in ("S1", "s2", " [S3] "):
+            self.assertEqual("", briefing_synthesis._normalize_owner(tag, {str(uuid.uuid4()): "Kim"}))
+        for team in ("Operations", "S1 Support", "Research Team 2"):
+            self.assertEqual(team, briefing_synthesis._normalize_owner(team, {}))
+
     def test_normalizer_covers_nested_outputs_without_exposing_unknown_ids(self):
         mapped_id = uuid.uuid4()
         unknown_id = uuid.uuid4()

@@ -331,10 +331,12 @@ class SignalHistoryPersistenceTests(unittest.IsolatedAsyncioTestCase):
 
 class StrategicSignalsTests(unittest.IsolatedAsyncioTestCase):
     async def test_cycle_uses_one_model_call_and_preserves_evidence_refs(self):
+        owner = str(uuid4())
         output = BriefArbiterOutput(
             strategic_signals=[
                 BriefItem(
                     title="Budget is the gating signal",
+                    owner="S1",
                     evidence_refs=[
                         EvidenceRef(insight_id="insight-1", type="insight")
                     ],
@@ -355,6 +357,7 @@ class StrategicSignalsTests(unittest.IsolatedAsyncioTestCase):
             document_summaries="none",
             speakers_text="Speaker 1",
             insights_text="- insight_id=insight-1",
+            owner_ids_by_tag={"s1": owner},
         )
         persisted = SimpleNamespace(
             strategic_signals=[output.strategic_signals[0].model_dump()]
@@ -385,6 +388,8 @@ class StrategicSignalsTests(unittest.IsolatedAsyncioTestCase):
         generate.assert_awaited_once()
         self.assertEqual("test-model", generate.await_args.args[0])
         persist.assert_awaited_once()
+        self.assertEqual(owner, persist.await_args.kwargs["arbiter_output"].strategic_signals[0].owner)
+        self.assertNotIn(owner, generate.await_args.args[1])
         # The cycle returns the panel update alongside the signal insight rows
         # it filed this round (ALP-308).
         synthesis, signal_rows = result

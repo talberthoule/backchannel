@@ -20,6 +20,7 @@ from app.database import async_session
 from app.models import AgentConfig, Directive, InsightCluster, Question, Session, SessionAgentOverride, SessionSynthesis, Speaker, TranscriptEntry
 from app.services.agents.prompts import BRIEF_ARBITER_PROMPT, BRIEF_DISCOVERY_LENS_PROMPT, BRIEF_MEETING_LENS_PROMPT
 from app.services.agents.speaker_context import (
+    alias_to_id,
     build_speaker_aliases,
     format_speakers_list,
     format_transcript_segment,
@@ -38,7 +39,7 @@ BRIEF_ARBITER_SLUG = "brief_arbiter"
 BRIEF_AGENT_SLUGS = {BRIEF_MEETING_LENS_SLUG, BRIEF_DISCOVERY_LENS_SLUG, BRIEF_ARBITER_SLUG}
 SYNTHESIS_MODES = {"live", "post_call"}
 SynthesisMode = Literal["live", "post_call"]
-SYNTHESIS_OWNER_FIELDS = (
+BRIEF_ITEM_FIELDS = (
     "top_outcomes",
     "client_objectives",
     "top_opportunities",
@@ -46,6 +47,9 @@ SYNTHESIS_OWNER_FIELDS = (
     "action_plan",
     "unresolved_discovery_questions",
     "strategic_signals",
+)
+SYNTHESIS_OWNER_FIELDS = (
+    *BRIEF_ITEM_FIELDS,
     "signal_history",
     "lens_meeting",
     "lens_discovery",
@@ -119,6 +123,7 @@ class SynthesisContext(BaseModel):
     document_summaries: str
     speakers_text: str
     insights_text: str
+    owner_ids_by_tag: dict[str, str] = Field(default_factory=dict, exclude=True, repr=False)
 
 
 def agent_config_enabled(agent_configs: dict[str, Any], slug: str) -> bool:
@@ -323,6 +328,11 @@ async def run_session_synthesis(
         meeting_lens_json=_model_json(meeting_output),
         discovery_lens_json=_model_json(discovery_output),
     )
+    # Keep the short tags in the model-to-model prompt, even on the error
+    # path that saves drafts after a failed arbiter call.
+    for draft in (meeting_output, discovery_output):
+        if draft is not None:
+            bind_owner_tags(draft, context)
     try:
         arbiter_output = await generate_json(
             arbiter_cfg.model_id,
@@ -352,6 +362,7 @@ async def run_session_synthesis(
             discovery_output=discovery_output,
         )
 
+    bind_owner_tags(arbiter_output, context)
     status = "partial" if errors or meeting_output is None or discovery_output is None else "completed"
     return await _persist_synthesis(
         session_id=session_id,
@@ -406,6 +417,7 @@ async def _build_context(
             )
             speakers = [speaker_dict(s) for s in result.scalars().all()]
 
+        aliases = build_speaker_aliases(speakers)
         if active_questions is None:
             result = await db.execute(
                 select(Question)
@@ -424,7 +436,7 @@ async def _build_context(
             )
             transcript_entries = list(result.scalars().all())
             transcript_text = _format_transcript_entries(
-                transcript_entries, build_speaker_aliases(speakers or [])
+                transcript_entries, aliases
             )
         else:
             transcript_text = transcript_window
@@ -432,6 +444,12 @@ async def _build_context(
     # Shared intentionally: the live strategic-signals prompt also gets bounded rich JSON.
     insights_text = _format_insights(active_questions or [])
     if mode == "post_call":
+        # Owner UUIDs in stored live history do not belong in model prompts.
+        owner_names = {str(s["id"]): speaker_display_name(s) for s in speakers if s.get("id")}
+        signal_history = [
+            {**item, "owner": _normalize_owner(item["owner"], owner_names)} if "owner" in item else item
+            for item in signal_history
+        ]
         insights_text = (
             f"Saved insights:\n{insights_text}\n\n"
             "Live strategic signal history "
@@ -444,7 +462,8 @@ async def _build_context(
         transcript_text=transcript_text,
         directives_text="\n".join(f"- {d}" for d in directives) if directives else "(No directives set)",
         document_summaries=doc_summaries or "(No documents uploaded)",
-        speakers_text=format_speakers_list(speakers or [], build_speaker_aliases(speakers or [])),
+        speakers_text=format_speakers_list(speakers, aliases),
+        owner_ids_by_tag=alias_to_id(aliases),
         insights_text=insights_text,
     )
 
@@ -467,8 +486,24 @@ def _speaker_owner_names(speakers: list[Speaker]) -> dict[str, str]:
     }
 
 
+_OWNER_TAG = re.compile(r"(?:S[0-9]+|\[S[0-9]+\])", re.ASCII | re.IGNORECASE)
+
+
+def bind_owner_tags(output: BriefLensOutput, context: SynthesisContext) -> None:
+    """Bind only whole participant tags to stable IDs using the original prompt roster."""
+    for section in BRIEF_ITEM_FIELDS:
+        for item in getattr(output, section):
+            owner = item.owner.strip()
+            if _OWNER_TAG.fullmatch(owner):
+                item.owner = context.owner_ids_by_tag.get(owner.strip("[]").casefold(), "")
+
+
 def _normalize_owner(value: object, speaker_names: dict[str, str]) -> str:
     owner = str(value or "").strip()
+    # Historical aliases have no roster snapshot. Merges can change their
+    # meaning, so never infer ownership from the current row order.
+    if _OWNER_TAG.fullmatch(owner):
+        return ""
     try:
         owner_id = str(uuid.UUID(owner))
     except ValueError:
