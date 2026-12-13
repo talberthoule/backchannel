@@ -6,7 +6,17 @@ python prepare.py
 curl --fail --location --retry 3 -o "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.13-bin.zip
 echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
 unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-"$RUNNER_TEMP/gradle-8.13/bin/gradle" --no-daemon --no-build-cache -Pkotlin.compiler.execution.strategy=in-process assembleDebug
+build_apks() {
+    "$RUNNER_TEMP/gradle-8.13/bin/gradle" --no-daemon --no-build-cache --max-workers=2 \
+        -Pkotlin.compiler.execution.strategy=in-process assembleDebug
+}
+# Hosted runners sometimes share a throttled Maven Central address. Retry
+# resolution once, only on a 429, keeping the same repositories and versions.
+if ! build_apks 2>&1 | tee "$RUNNER_TEMP/android-build.log"; then
+    grep -Fq 'Received status code 429' "$RUNNER_TEMP/android-build.log" || exit 1
+    sleep 60
+    build_apks
+fi
 check_apk() {
     local apk="$1" variable="$2"
     test -s "$apk"

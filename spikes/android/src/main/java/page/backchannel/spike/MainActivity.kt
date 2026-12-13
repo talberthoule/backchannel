@@ -60,7 +60,7 @@ class MainActivity : Activity() {
         }
         button("Erase local probe data") {
             if (Playback.busy || nanoJob?.isActive == true) return@button
-            for (name in listOf("probe.wav", "nano.jsonl", "1.txt", "2.txt", "3.txt")) {
+            for (name in listOf("probe.wav", "nano.jsonl", "features.json", "1.txt", "2.txt", "3.txt")) {
                 File(filesDir, name).delete()
             }
             results.edit().clear().apply()

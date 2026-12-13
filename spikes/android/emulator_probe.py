@@ -95,14 +95,27 @@ def summarize_synthetic(raw, status):
           flush=True)
 
 
+def feature_statuses(raw):
+    expected = ("speech_basic", "speech_advanced", "conversation_summary")
+    states = ("unavailable", "downloadable", "downloading", "available", "timeout", "unknown", "error")
+    result = json.loads(raw)
+    if not isinstance(result, dict) or result.keys() != set(expected):
+        raise RuntimeError("Unexpected capability report")
+    if not all(result[key] in states for key in expected):
+        raise RuntimeError("Invalid capability status")
+    return ", ".join(f"{key}={result[key]}" for key in expected)
+
+
 async def check_nano(driver, nano_only):
     await tap(driver, "Test Nano")
     result = await find(driver, r"Nano (unavailable|requires download|downloading|finished.*|error.*|status unknown)",
-                        timeout=1550 if nano_only else 70)
+                        timeout=1600 if nano_only else 100)
     status = result["text"]
     print(status, flush=True)
     if status.startswith(("Nano error", "Nano status unknown")):
         raise RuntimeError("Inconclusive Nano availability")
+    features = await driver.execute_shell(f"run-as {APP} cat files/features.json")
+    print("ML Kit preferences, English:", feature_statuses(features), flush=True)
     if status.startswith("Nano finished"):
         raw = await driver.execute_shell(f"run-as {APP} cat files/nano.jsonl")
         summarize_synthetic(raw, status)

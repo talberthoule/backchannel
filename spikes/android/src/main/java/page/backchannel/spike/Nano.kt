@@ -40,6 +40,7 @@ suspend fun nanoProbe(context: Context, real: Boolean): String {
     val report = File(context.filesDir, "nano.jsonl")
     report.delete()
     try {
+        if (!real) recordFeatures(context)
         val model = Generation.getClient()
         try {
             when (withTimeoutOrNull(30000L) { model.checkStatus() }) {

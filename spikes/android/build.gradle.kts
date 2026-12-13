@@ -23,6 +23,8 @@ kotlin { jvmToolchain(17) }
 
 dependencies {
     implementation("com.google.mlkit:genai-prompt:1.0.0")
+    implementation("com.google.mlkit:genai-speech-recognition:1.0.0-beta1")
+    implementation("com.google.mlkit:genai-summarization:1.0.0-beta1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }
 

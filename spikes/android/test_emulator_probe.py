@@ -34,9 +34,24 @@ class NanoDiagnostics(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, "non-synthetic"):
             probe.summarize_synthetic("\n".join(map(json.dumps, rows)), status)
 
+    def test_capabilities_are_independent_and_unknown_data_is_rejected(self):
+        report = dict(speech_basic="available", speech_advanced="unavailable",
+                      conversation_summary="downloadable")
+        result = probe.feature_statuses(json.dumps(report))
+        for name, state in report.items():
+            self.assertIn(f"{name}={state}", result)
+        for changed in ({"other": "unknown"}, {"speech_basic": "unexpected value"}):
+            with self.assertRaises(RuntimeError):
+                probe.feature_statuses(json.dumps({**report, **changed}))
+
     async def test_relaunch_on_unavailable_requires_no_audio_grant(self):
         device = AsyncMock()
-        device.execute_shell.side_effect = lambda cmd: "1" if cmd == "getprop ro.kernel.qemu" else ""
+        responses = {
+            "getprop ro.kernel.qemu": "1",
+            f"run-as {probe.APP} cat files/features.json": json.dumps(dict(
+                speech_basic="available", speech_advanced="unavailable", conversation_summary="unavailable")),
+        }
+        device.execute_shell.side_effect = lambda cmd: responses.get(cmd, "")
         with (
             patch.object(probe, "AndroidAdbDriver", return_value=device),
             patch.object(probe, "AdbClient"),

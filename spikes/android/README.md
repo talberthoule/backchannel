@@ -66,6 +66,13 @@ relaunches the probe for one more check. This interval is a diagnostic
 choice. A freshly provisioned device may need longer to fetch configuration.
 No account, AICore download or cloud inference is requested.
 
+Before the synthetic Prompt check, the app checks three ML Kit capabilities
+separately. It asks for Basic and Advanced speech recognition with en-US
+and an English conversation summary with one bullet. Only feature status is
+requested. The two speech modes have [different hardware requirements](https://developers.google.com/ml-kit/genai/speech-recognition/android#supported_devices).
+The report in files/features.json contains the three statuses only. The
+driver rejects unexpected fields and values. The erase action removes it.
+
 A successful run means the availability check worked. Only **Nano finished**
 indicates an attempted synthetic sweep. Read the valid schema, detection
 and buyer attribution counts separately. An unavailable result is useful for

@@ -117,6 +117,20 @@ alone cannot rule out that delay. The package check is independent evidence
 of the missing service in this image. Choosing a Pixel profile does not
 provision the services or accelerator of that phone.
 
+A second cold boot of the same local image also checked two other ML Kit
+libraries, both at 1.0.0-beta1. No recognition or summary was requested.
+
+| Feature | Options | Local Android 17 result |
+| --- | --- | --- |
+| [Speech recognition](https://developers.google.com/ml-kit/genai/speech-recognition/android#supported_devices) | Basic, en-US | Unavailable |
+| Speech recognition | Advanced, en-US | Unavailable |
+| [Summarization](https://developers.google.com/ml-kit/genai/summarization/android) | English conversation, one bullet | Unavailable |
+
+Basic recognition uses a different model from Advanced. Its reported
+status on this clean image cannot predict availability on another device.
+The test did not query translation, speech synthesis or unrelated vision
+features.
+
 The [supported device list](https://developers.google.com/ml-kit/genai#device_support)
 and [AICore Developer Preview](https://developers.google.com/ml-kit/genai/aicore-dev-preview)
 both point to supported hardware for direct access. Check availability
