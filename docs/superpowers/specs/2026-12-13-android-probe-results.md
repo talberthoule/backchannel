@@ -59,6 +59,33 @@ Record client version, device and OS. Verify the words in the WAV before
 deciding whether the phone can replace desktop capture. If Teams is silent,
 reconsider the product before starting an implementation.
 
+## Cross-app playback isolation
+
+[Run 49135772549](https://github.com/talberthoule/backchannel/actions/runs/49135772549)
+used [the two-APK probe](https://github.com/talberthoule/backchannel/commit/fc8ce1d2d467258509552ab87aa4c7df851bc1f2)
+on the same Android 13 profile. A permission-free player (version 0.1)
+generated a 660 Hz media tone in a separate app. Artemis verified distinct
+Android user IDs and checked that the player's playback counter advanced
+by at least four seconds during every test. The probe (version 0.1) used
+the same package selection path as the conference buttons.
+
+| Selected audio | Linux frames | Windows frames | Peak on both hosts |
+| --- | ---: | ---: | ---: |
+| Independent player, capture allowed | 382,976 | 382,976 | 4,000 |
+| Probe's 440 Hz tone, other player still active | 384,000 | 384,000 | 5,000 |
+| Probe opted out, other player still allowed | 382,976 | 384,000 | 0 |
+| Independent player opted out | 384,000 | 382,976 | 0 |
+
+On both hosts the middle second had an amplitude of 3,999.4 at 660 Hz
+in the first recording and 4,999.4 at 440 Hz in the second. The other
+frequency measured 0.0 to one decimal place in each sample. The blocked
+recordings were silent across the entire file. After erasure the app's
+files directory was empty. The driver uninstalled both APKs.
+
+This demonstrates isolation and capture policy enforcement for generated
+media. Meeting clients can use different audio routes and policies. The
+per-client results above remain open.
+
 ## Gemini Nano result
 
 ML Kit GenAI Prompt 1.0.0 returned UNAVAILABLE on both emulators via the
