@@ -44,16 +44,22 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           image='system-images;android-33;default;x86_64'
           device=pixel_6
+          manager=avdmanager
           if [[ "$NANO_ONLY" == true ]]; then
             image='system-images;android-37.0;google_apis_playstore;x86_64'
             device=pixel_10_pro
+            # The hosted SDK's "latest" alias can predate the Pixel 10 profiles.
+            sdkmanager "cmdline-tools;24.0" </dev/null
+            manager="$ANDROID_HOME/cmdline-tools/24.0/bin/avdmanager"
+            test -x "$manager"
           fi
           sdkmanager "emulator" "$image" </dev/null
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
-          echo no | avdmanager create avd -n probe -k "$image" -d "$device"
+          echo no | "$manager" create avd -n probe -k "$image" -d "$device"
           if [[ "$NANO_ONLY" == true ]]; then
+            grep -Fx "hw.device.name=$device" "$ANDROID_AVD_HOME/probe.avd/config.ini"
             sed -i 's/^PlayStore.enabled=.*/PlayStore.enabled=yes/' "$ANDROID_AVD_HOME/probe.avd/config.ini"
           fi
           test -f "$ANDROID_AVD_HOME/probe.ini"
