@@ -43,6 +43,8 @@ jobs:
           set -euo pipefail
           test -c /dev/kvm
           sudo chown "$USER" /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sdkmanager "emulator" "system-images;android-33;default;x86_64" </dev/null
           echo no | avdmanager create avd -n probe -k "system-images;android-33;default;x86_64" -d pixel_6
           python -m pip install uv==0.12.5
@@ -54,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           export ANDROID_EMULATOR_USE_SYSTEM_LIBS=1
-          "$ANDROID_HOME/emulator/emulator" -avd probe -port 5554 -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-audio -no-metrics > "$RUNNER_TEMP/avd.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd probe -port 5554 -no-window -no-boot-anim -no-snapshot -gpu swiftshader -no-audio -no-metrics > "$RUNNER_TEMP/avd.log" 2>&1 &
           trap 'adb -s emulator-5554 emu kill || true' EXIT
           timeout 180 adb -s emulator-5554 wait-for-device || { tail -30 "$RUNNER_TEMP/avd.log"; exit 1; }
           timeout 240 bash -c 'until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
