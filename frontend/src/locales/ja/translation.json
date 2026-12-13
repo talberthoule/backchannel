@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "最初",
+    "previous": "前へ",
+    "next": "次へ",
+    "last": "最後",
+    "older": "過去へ",
+    "newer": "最新へ",
+    "live": "ライブ",
+    "insightPages": "インサイトのページ",
+    "transcriptPages": "文字起こしのページ",
+    "insightRange": "全{{total}}件のインサイトのうち{{start}}-{{end}}件目",
+    "transcriptRange": "全{{total}}件のうち{{start}}-{{end}}件目",
+    "insightAction": "インサイト、{{label}}",
+    "transcriptAction": "文字起こし、{{label}}"
+  },
   "common": {
     "delete": "削除",
     "rename": "名前を変更",

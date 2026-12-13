@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "Первая",
+    "previous": "Назад",
+    "next": "Далее",
+    "last": "Последняя",
+    "older": "Ранее",
+    "newer": "Позже",
+    "live": "Сейчас",
+    "insightPages": "Страницы инсайтов",
+    "transcriptPages": "Страницы транскрибации",
+    "insightRange": "Инсайты {{start}}-{{end}} из {{total}}",
+    "transcriptRange": "Записи {{start}}-{{end}} из {{total}}",
+    "insightAction": "Инсайты, {{label}}",
+    "transcriptAction": "Транскрибация, {{label}}"
+  },
   "common": {
     "delete": "Удалить",
     "rename": "Переименовать",

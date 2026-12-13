@@ -107,6 +107,19 @@ enabled lens of `consolidated_analyst`. The `question_hunter` label only
 survives as a backward-compatible `agent_source` value on exported/saved
 question items.
 
+## Reading a long call
+
+Live Insights and the live transcript each display up to 40 entries at a
+time. Insight filters and sorting apply to the full meeting before paging.
+Changing a filter takes you to the first page. Starring or dismissing an item
+still updates the whole list.
+
+Scroll up in the transcript to hold your place as people keep talking.
+**First**, **Older** and **Newer** let you read earlier parts of the call.
+Select **Live** to follow the latest speech. Search scans the full transcript,
+including lines outside the current page. Press Enter or Shift+Enter to move
+between matches and Escape to return to live speech.
+
 ## Asking during a call
 
 The call's command bar opens in Chat mode. A question goes to

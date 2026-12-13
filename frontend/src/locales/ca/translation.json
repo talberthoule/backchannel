@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "Primera",
+    "previous": "Anterior",
+    "next": "Següent",
+    "last": "Última",
+    "older": "Anteriors",
+    "newer": "Més recents",
+    "live": "En directe",
+    "insightPages": "Pàgines d’idees clau",
+    "transcriptPages": "Pàgines de la transcripció",
+    "insightRange": "{{start}}-{{end}} de {{total}} idees clau",
+    "transcriptRange": "{{start}}-{{end}} de {{total}} entrades",
+    "insightAction": "Idees clau, {{label}}",
+    "transcriptAction": "Transcripció, {{label}}"
+  },
   "common": {
     "delete": "Suprimeix",
     "rename": "Canvia el nom",

@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "Eerste",
+    "previous": "Vorige",
+    "next": "Volgende",
+    "last": "Laatste",
+    "older": "Ouder",
+    "newer": "Nieuwer",
+    "live": "Live",
+    "insightPages": "Pagina’s met inzichten",
+    "transcriptPages": "Transcriptiepagina’s",
+    "insightRange": "{{start}}-{{end}} van {{total}} inzichten",
+    "transcriptRange": "{{start}}-{{end}} van {{total}} regels",
+    "insightAction": "Inzichten, {{label}}",
+    "transcriptAction": "Transcriptie, {{label}}"
+  },
   "common": {
     "delete": "Verwijderen",
     "rename": "Naam wijzigen",

@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "Pierwsza",
+    "previous": "Wstecz",
+    "next": "Dalej",
+    "last": "Ostatnia",
+    "older": "Starsze",
+    "newer": "Nowsze",
+    "live": "Na żywo",
+    "insightPages": "Strony wniosków",
+    "transcriptPages": "Strony transkrypcji",
+    "insightRange": "Wnioski {{start}}-{{end}} z {{total}}",
+    "transcriptRange": "Wpisy {{start}}-{{end}} z {{total}}",
+    "insightAction": "Wnioski, {{label}}",
+    "transcriptAction": "Transkrypcja, {{label}}"
+  },
   "common": {
     "delete": "Usuń",
     "rename": "Zmień nazwę",

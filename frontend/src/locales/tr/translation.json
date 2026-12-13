@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "İlk",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "last": "Son",
+    "older": "Daha eski",
+    "newer": "Daha yeni",
+    "live": "Canlı",
+    "insightPages": "İçgörü sayfaları",
+    "transcriptPages": "Transkripsiyon sayfaları",
+    "insightRange": "{{total}} içgörüden {{start}}-{{end}}",
+    "transcriptRange": "{{total}} kayıttan {{start}}-{{end}}",
+    "insightAction": "İçgörüler, {{label}}",
+    "transcriptAction": "Transkripsiyon, {{label}}"
+  },
   "common": {
     "delete": "Sil",
     "rename": "Yeniden adlandır",

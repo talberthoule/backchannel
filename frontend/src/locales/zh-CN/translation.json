@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "首页",
+    "previous": "上一页",
+    "next": "下一页",
+    "last": "末页",
+    "older": "更早",
+    "newer": "更新",
+    "live": "实时",
+    "insightPages": "洞察分页",
+    "transcriptPages": "转录分页",
+    "insightRange": "第 {{start}}-{{end}} 条，共 {{total}} 条洞察",
+    "transcriptRange": "第 {{start}}-{{end}} 条，共 {{total}} 条记录",
+    "insightAction": "洞察，{{label}}",
+    "transcriptAction": "转录，{{label}}"
+  },
   "common": {
     "delete": "删除",
     "rename": "重命名",

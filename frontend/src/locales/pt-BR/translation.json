@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "Primeira",
+    "previous": "Anterior",
+    "next": "Próxima",
+    "last": "Última",
+    "older": "Anteriores",
+    "newer": "Recentes",
+    "live": "Ao vivo",
+    "insightPages": "Páginas de insights",
+    "transcriptPages": "Páginas da transcrição",
+    "insightRange": "{{start}}-{{end}} de {{total}} insights",
+    "transcriptRange": "{{start}}-{{end}} de {{total}} entradas",
+    "insightAction": "Insights, {{label}}",
+    "transcriptAction": "Transcrição, {{label}}"
+  },
   "common": {
     "delete": "Excluir",
     "rename": "Renomear",

@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "처음",
+    "previous": "이전",
+    "next": "다음",
+    "last": "마지막",
+    "older": "이전",
+    "newer": "다음",
+    "live": "실시간",
+    "insightPages": "인사이트 페이지",
+    "transcriptPages": "전사 페이지",
+    "insightRange": "인사이트 {{total}}개 중 {{start}}-{{end}}",
+    "transcriptRange": "항목 {{total}}개 중 {{start}}-{{end}}",
+    "insightAction": "인사이트, {{label}}",
+    "transcriptAction": "전사, {{label}}"
+  },
   "common": {
     "delete": "삭제",
     "rename": "이름 바꾸기",

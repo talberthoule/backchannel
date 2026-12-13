@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "First",
+    "previous": "Previous",
+    "next": "Next",
+    "last": "Last",
+    "older": "Older",
+    "newer": "Newer",
+    "live": "Live",
+    "insightPages": "Insight pages",
+    "transcriptPages": "Transcript pages",
+    "insightRange": "{{start}}-{{end}} of {{total}} insights",
+    "transcriptRange": "{{start}}-{{end}} of {{total}} entries",
+    "insightAction": "{{label}} insight page",
+    "transcriptAction": "{{label}} transcript entries"
+  },
   "common": {
     "delete": "Delete",
     "rename": "Rename",

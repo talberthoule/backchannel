@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "Erste",
+    "previous": "Zurück",
+    "next": "Weiter",
+    "last": "Letzte",
+    "older": "Ältere",
+    "newer": "Neuere",
+    "live": "Live",
+    "insightPages": "Erkenntnisse durchblättern",
+    "transcriptPages": "Transkript durchblättern",
+    "insightRange": "{{start}}-{{end}} von {{total}} Erkenntnissen",
+    "transcriptRange": "{{start}}-{{end}} von {{total}} Einträgen",
+    "insightAction": "Erkenntnisse, {{label}}",
+    "transcriptAction": "Transkript, {{label}}"
+  },
   "common": {
     "delete": "Löschen",
     "rename": "Umbenennen",

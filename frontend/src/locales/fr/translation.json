@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "Début",
+    "previous": "Précédente",
+    "next": "Suivante",
+    "last": "Fin",
+    "older": "Avant",
+    "newer": "Après",
+    "live": "En direct",
+    "insightPages": "Pages des aperçus",
+    "transcriptPages": "Pages de la transcription",
+    "insightRange": "{{start}}-{{end}} sur {{total}} aperçus",
+    "transcriptRange": "{{start}}-{{end}} sur {{total}} entrées",
+    "insightAction": "Aperçus, {{label}}",
+    "transcriptAction": "Transcription, {{label}}"
+  },
   "common": {
     "delete": "Supprimer",
     "rename": "Renommer",

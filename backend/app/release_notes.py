@@ -17,8 +17,12 @@ RELEASE_NOTES: list[dict] = [
     {
         "version": "0.7.2",
         "date": "2026-12-12",
-        "title": "Match opportunities in imported meetings",
-        "body": """Analyze can now match new opportunities from sales and customer
+        "title": "Keep long calls responsive and match imported opportunities",
+        "body": """Live Insights and the transcript now show up to 40 items at
+a time. Filters and transcript search still cover the whole meeting. Page
+back through earlier speech and use Live to return to the latest words.
+
+Analyze can now match new opportunities from sales and customer
 delivery meetings to your catalog or selected knowledge sources. Enable
 Opportunity Specialist and choose its model in Admin > Agents to use this.
 

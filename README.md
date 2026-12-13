@@ -90,6 +90,9 @@ action items you would otherwise reconstruct from memory afterwards.
 - **Import and re-transcription** -- bring in existing transcripts (`.txt`,
   `.md`, `.docx`) or audio files (`.mp3`, `.m4a`, `.wav`, `.ogg`, `.flac`),
   and replay any recorded call through a different transcription model later
+- **Navigate long calls** with 40 items per page in Live Insights and the
+  transcript. [Filters and search](docs/agents.md#reading-a-long-call) cover
+  the full meeting. Select **Live** to follow the latest speech.
 - **Analyze an import** with the same lenses you use during calls. For sales
   and customer delivery meetings, the [Opportunity Specialist](docs/agents.md)
   can match new opportunities to your catalog or selected knowledge sources.

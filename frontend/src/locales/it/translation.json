@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "Prima",
+    "previous": "Precedente",
+    "next": "Successiva",
+    "last": "Ultima",
+    "older": "Precedenti",
+    "newer": "Recenti",
+    "live": "In diretta",
+    "insightPages": "Pagine degli spunti",
+    "transcriptPages": "Pagine della trascrizione",
+    "insightRange": "{{start}}-{{end}} di {{total}} spunti",
+    "transcriptRange": "{{start}}-{{end}} di {{total}} voci",
+    "insightAction": "Spunti, {{label}}",
+    "transcriptAction": "Trascrizione, {{label}}"
+  },
   "common": {
     "delete": "Elimina",
     "rename": "Rinomina",

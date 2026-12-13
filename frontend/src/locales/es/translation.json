@@ -1,4 +1,19 @@
 {
+  "paging": {
+    "first": "Primera",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "last": "Última",
+    "older": "Anteriores",
+    "newer": "Recientes",
+    "live": "En directo",
+    "insightPages": "Páginas de hallazgos",
+    "transcriptPages": "Páginas de la transcripción",
+    "insightRange": "{{start}}-{{end}} de {{total}} hallazgos",
+    "transcriptRange": "{{start}}-{{end}} de {{total}} entradas",
+    "insightAction": "Hallazgos, {{label}}",
+    "transcriptAction": "Transcripción, {{label}}"
+  },
   "common": {
     "delete": "Eliminar",
     "rename": "Cambiar nombre",
