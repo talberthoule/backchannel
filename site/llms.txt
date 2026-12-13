@@ -125,6 +125,7 @@ Key facts:
 - [Agent System](https://backchannel.page/docs/agents/): each agent's trigger, purpose, and configuration
 - [Audio Pipeline](https://backchannel.page/docs/audio-pipeline/): capture format, VAD/diarization, transcription routing
 - [WebSocket Protocol](https://backchannel.page/docs/websocket-protocol/): binary audio framing and message types
+- [Local integration API and MCP](https://backchannel.page/docs/local-integrations/): source build, scoped read access and audited on-device reveals
 - [REST API](https://backchannel.page/docs/rest-api/): endpoint reference
 - [Configuration](https://backchannel.page/docs/configuration/): settings, environment variables, model registry
 - [Deployment](https://backchannel.page/docs/deployment/): compose services, GPU support, startup behavior
@@ -143,7 +144,7 @@ Key facts:
 - [Fireflies.ai alternative without the bot](https://backchannel.page/fireflies-alternative/): live assistance on your own hardware
 - [Backchannel vs Meetily](https://backchannel.page/vs-meetily/): two open-source meeting assistants compared
 - [Open-source meeting assistants](https://backchannel.page/open-source-meeting-assistants/): the self-hosted landscape (Meetily, Anarlog, Amurex, Vibe, Buzz, Backchannel) compared honestly, including when to pick something else
-- [Backchannel vs Anarlog, formerly Hyprnote](https://backchannel.page/vs-anarlog/): a local-first Mac notetaker vs a live agent server; both keep audio local, only one acts during the call
+- [Backchannel vs Anarlog, formerly Hyprnote](https://backchannel.page/vs-anarlog/): local meeting notes and live coaching on macOS, Windows and Linux, with platform-specific transcription options
 - [Fathom alternative](https://backchannel.page/fathom-alternative/): what a generous free tier does and does not cover
 - [Read AI alternative](https://backchannel.page/read-ai-alternative/): meeting intelligence without the auto-join governance problem
 - [Gong and Backchannel](https://backchannel.page/gong-and-backchannel/): not a Gong replacement -- where a live seller-side layer fits under revenue intelligence

@@ -28,7 +28,7 @@
         "url": "https://backchannel.page/vs-clari-copilot/",
         "name": "Backchannel vs Clari Copilot | Backchannel",
         "description": "Both help during the live call. Clari Copilot shows prepared battlecards from the cloud; Backchannel generates a response to the objection actually raised, on your own machine. Compared honestly.",
-        "dateModified": "2026-07-29",
+        "dateModified": "2026-12-13",
         "isPartOf": {
           "@id": "https://backchannel.page/#website"
         },
@@ -181,9 +181,8 @@
           in the browser, so Zoom, Google Meet, and Teams need no bot and no
           integration. Voice activity detection and
           <a href="/docs/audio-pipeline/">speaker diarization run locally</a> on
-          your own hardware. Then nine seeded agents go to work, five of them
-          live, and the one that matters here is the objection handler: every 10
-          seconds it takes the last 90 seconds of transcript and returns both a
+          your own hardware. Five agents analyze the live call. Every 10
+          seconds the objection handler takes the last 90 seconds of transcript and returns both a
           reply you could say in the next ten seconds and the underlying concern
           behind the objection, with the strategic angle to work toward later in
           the call.
@@ -331,9 +330,9 @@
           of the call. There is nothing in the participant list, nothing to
           admit from a waiting room, and nothing to remove.
         </p>
-        <h3>Nine agents, and you own all of them</h3>
+        <h3>How the ten agents work</h3>
         <p>
-          Backchannel seeds nine agents: an audio gateway for interim
+          Backchannel includes an optional transcript refiner, an audio gateway for interim
           transcription, five live insight agents (a consolidated analyst on a
           40-second cycle, the objection handler every 10 seconds, a synthesizer
           on a 75-second cooldown, an opportunity specialist on a 55-second

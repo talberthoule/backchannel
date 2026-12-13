@@ -28,7 +28,7 @@
         "url": "https://backchannel.page/plaud-alternative/",
         "name": "Open-Source Plaud Alternative (Self-Hosted, Real-Time) | Backchannel",
         "description": "An open-source Plaud alternative: bot-free capture, always-local diarization, optional offline transcription, and live in-call insights. Self-hosted and MIT licensed.",
-        "dateModified": "2026-07-29",
+        "dateModified": "2026-12-13",
         "isPartOf": {
           "@id": "https://backchannel.page/#website"
         },
@@ -68,7 +68,7 @@
             "name": "Where does Plaud actually process my recordings?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "In the cloud. Plaud's own transparency policy says data is stored locally on your device by default, but the AI work happens on Plaud's servers, and PCWorld's independent review states directly that you cannot run the AI locally. Plaud's mitigation is real but narrow: with Private Cloud Sync off, processed data is not kept on Plaud's servers. Your audio still leaves your building to be transcribed."
+              "text": "Plaud uses its servers for transcription. With Private Cloud Sync off, Plaud says it deletes recordings, transcripts and summaries after processing. With sync on, it retains encrypted copies until you ask for deletion."
             }
           },
           {
@@ -100,7 +100,7 @@
             "name": "Do any AI recorders give advice during the meeting?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "We found no evidence that any of them do. Plaud Desktop's in-meeting controls are inputs you provide, such as tapping to highlight a moment, and its summaries arrive after the call. Bee and Limitless are retrospective by design. Backchannel runs five live insight agents during the call, including an objection handler that scans the last 90 seconds roughly every 10 seconds and returns a suggested response."
+              "text": "Check whether the specific recorder offers live coaching, transcription or just a way to mark highlights. Backchannel's objection handler reviews the latest 90 seconds roughly every 10 seconds and can suggest a response during the meeting."
             }
           }
         ]
@@ -161,11 +161,11 @@
         </div>
         <div class="card">
           <h3>Amazon acquired Bee</h3>
-          <p>The $49.99 always-listening wristband is now an Amazon product, being aligned with the Alexa and Echo strategy. Whatever you thought you were agreeing to when you bought it, the counterparty changed.</p>
+          <p>Amazon now sells Bee devices with a free Basic tier and a paid Pro subscription. Check which features and retention limits apply to your device before recording a meeting.</p>
         </div>
         <div class="card">
           <h3>"No bot" is not the same as private</h3>
-          <p>Plaud, Bee, and Limitless all avoid putting a bot in your meeting. All three still send your conversation to a vendor cloud to be transcribed and summarized. The bot was never the part that saw your audio.</p>
+          <p>Capturing audio without a meeting bot tells you how recording starts. Check where the provider processes the recording, how long it keeps the transcript and who can access it.</p>
         </div>
         <div class="card">
           <h3>The value arrives after the meeting</h3>
@@ -201,9 +201,8 @@
           you cannot run its AI locally.
         </p>
         <p>
-          Then it goes somewhere recorders do not go. While the call is live,
-          Backchannel runs nine seeded
-          <a href="/docs/agents/">agents</a>: an audio gateway for interim
+          Backchannel includes <a href="/docs/agents/">ten agents</a>.
+          Alongside an optional transcript refiner, you get an audio gateway for interim
           transcription, five live insight agents, and a three-agent
           post-call briefing pass. The objection handler scans the last 90
           seconds roughly every 10 seconds and returns an immediate suggested
@@ -242,7 +241,7 @@
     <div class="wrap">
       <span class="kicker">Side by side</span>
       <h2>Plaud vs Backchannel</h2>
-      <p class="sub">Plaud hardware and plan details are taken from Plaud's own pages as of July 2026 and may change; check Plaud's pricing page for current numbers.</p>
+      <p class="sub">Plan allowances and data handling checked December 13, 2026. See <a href="https://www.plaud.ai/pages/plaud-ai-plan-pricing">Plaud's current plans</a> for regional pricing.</p>
       <div class="table-scroll">
         <table>
           <thead>
@@ -251,12 +250,12 @@
           <tbody>
             <tr>
               <td>Hardware cost</td>
-              <td>Note Pro $189, NotePin S $179, Note $159, NotePin $159 (July 2026)</td>
+              <td>Note and Note Pro recorders, NotePin wearables and a desktop app</td>
               <td>None; runs on the computer you already own</td>
             </tr>
             <tr>
               <td>Subscription</td>
-              <td>Starter free (300 min/mo); Pro $17.99/mo or $8.33/mo annual (1,200 min/mo); Unlimited $29.99/mo or $19.99/mo annual</td>
+              <td>Starter includes 300 transcription minutes per month, Pro includes 1,200 and Unlimited offers unlimited minutes</td>
               <td>$0; bring your own API key, or run offline with no key</td>
             </tr>
             <tr>
@@ -286,7 +285,7 @@
             </tr>
             <tr>
               <td>Real-time in-call insights</td>
-              <td>None found; in-meeting controls are your own inputs, summaries land after the call</td>
+              <td>Highlight and take notes during recording. Check the current version for live assistance.</td>
               <td>Five live agents: objections with responses, questions, opportunities, action items, strategic signals -- plus a bar that answers a question you type against the call so far</td>
             </tr>
             <tr>
@@ -327,29 +326,27 @@
           about cloud processing, Plaud Desktop is a reasonable answer and we
           would rather say so than hide it.
         </p>
-        <h3>Then look at the mechanism</h3>
+        <h3>Where recordings go</h3>
         <p>
-          The argument for Backchannel is not that Plaud is careless. Plaud's
-          transparency policy commits that it does not use your audio,
-          transcripts, or summaries to train models without explicit consent,
-          and with Private Cloud Sync off your data does not persist on its
-          servers. That is a better posture than most. It is still a promise
-          about what a company does with data it holds, rather than an
-          architecture in which the company never holds it. Backchannel's
-          diarization is always local, transcription can run entirely offline,
-          and the only network calls are the text-analysis ones you configure
-          with your own key. Different category of guarantee.
+          <a href="https://support.plaud.ai/hc/en-us/articles/49922008621337-How-is-my-data-handled-after-transcription">Plaud explains its retention settings</a>
+          separately from transcription. With Private Cloud Sync off, Plaud
+          says it deletes recordings, transcripts and summaries from its
+          servers after processing. With sync on, it keeps encrypted copies
+          until you request deletion. Turning sync off still allows server processing.
+        </p>
+        <p>
+          To keep processing on your own machine in Backchannel, choose
+          local transcription and captions, run the text agents on a
+          loopback endpoint, and enable Privacy First. Check your configured
+          endpoints because private network destinations can also be allowed.
         </p>
         <h3>During the call vs after it</h3>
         <p>
-          We checked every device in this category for live assistance and
-          found none. Plaud Desktop's Press to Highlight and Live Notes are
-          inputs you provide to improve the eventual summary. Bee and
-          Limitless are retrospective by construction. Backchannel is a second
-          set of ears: it surfaces the objection response while the person is
-          still talking. For lecture capture or a personal memory archive,
-          that matters less. For sales, discovery, and client calls, timing is
-          the product.
+          A useful test for a sales meeting is to raise a budget concern
+          and see whether the assistant suggests a response before the
+          discussion moves on. Backchannel's objection handler looks at the
+          latest exchanges and suggests a reply during the call. For a lecture,
+          easy recording and a reliable summary may matter more.
         </p>
         <h3>Nobody can end-of-life your deployment</h3>
         <p>
@@ -381,55 +378,26 @@
           sunset. If you are here because your Pendant stopped working, the
           honest recommendation is software you host yourself.
         </p>
-        <h3>Bee: what the marketing says, and what the policy says</h3>
+        <h3>Bee Basic and Bee Pro</h3>
         <p>
-          Bee is a $49.99 always-listening wearable, now owned by Amazon, and
-          as of July 2026 its product page states that no subscription is
-          currently required, with a Premium tier planned but unpriced. That
-          page also says conversations are "processed in real-time,
-          immediately deleted after processing, never saved or stored," with
-          "no sharing with third parties" and no model training on your data.
+          As of December 13, 2026, <a href="https://bee.computer/bee-pro">Bee offers a free Basic plan and a paid Pro plan</a>.
+          New customers get a 30-day Pro trial. In the US, continuing Pro
+          costs $11.99 a month or $99.99 a year. Pioneer owners who bought
+          before October 15, 2026 keep their existing features at no charge.
         </p>
         <p>
-          Bee's own privacy notice reads differently. It states that "Your
-          input, output, and personal information will be shared with and
-          processed by these AI Service Providers," naming Google Cloud AI,
-          and that Bee "may share your personal information with third-party
-          advertising partners" for interest-based, personalized, or targeted
-          advertising. Both documents are published by Bee. We are not
-          accusing anyone of lying -- we are pointing out that the marketing
-          page and the legal document describe different data flows, and that
-          the legal document is the one that governs. This is the clearest
-          illustration on this page of why "no bot in your meeting" tells you
-          nothing about where your conversation ends up.
+          <a href="https://www.aboutamazon.com/news/devices/amazon-personal-ai-bee-frontier-bee-eclipse">Amazon says it deletes the audio after processing</a>.
+          If you need to replay a disputed passage, check whether your setup
+          preserves the original sound. Backchannel can keep recordings on
+          your own disk for replay and transcription with another model.
         </p>
+        <h3>Omi and recording limits</h3>
         <p>
-          On capability: TechCrunch's hands-on found Bee transcripts required
-          manual speaker identification and sometimes omitted sections of
-          conversation, and that Bee discards the audio after transcription,
-          which makes it impractical for work where you need to replay a
-          conversation to check accuracy. Backchannel keeps per-segment WAV
-          files on your own disk and lets you re-transcribe a whole session
-          with a different model later.
-        </p>
-        <h3>Omi: open source, but cloud by default</h3>
-        <p>
-          Omi deserves credit as the only ambient device in this category that
-          is MIT licensed end to end, self-hostable, and offering a free tier
-          with unlimited on-device transcription plus 1,200 cloud minutes a
-          month. It is the closest thing to a philosophical ally here, and we
-          would rather people use Omi than a closed cloud recorder.
-        </p>
-        <p>
-          It is also a useful lesson about our own claims. Omi's architecture
-          puts transcription, VAD, diarization, Deepgram speech-to-text, and
-          the LLM calls in its cloud backend, and the quick start connects to
-          that cloud backend with no local backend at all. Running the whole
-          stack yourself is documented and possible, but it is the harder
-          path, not the shipped default. Open source is necessary for data
-          sovereignty and not sufficient for it -- what matters is which path
-          the software takes when you do nothing. Backchannel's default is
-          your machine, because there is no Backchannel cloud to fall back to.
+          <a href="https://www.omi.me/pages/learn-omi-faq">Omi's November 2026 FAQ</a>
+          lists 300 monthly minutes on its free plan and optional Plus and
+          Pro plans. Confirm the allowance for the processing mode you plan
+          to use. Backchannel has no software minute cap. Local transcription
+          uses your own hardware, and hosted providers may charge by usage.
         </p>
       </div>
     </div>
@@ -500,7 +468,7 @@
         </div>
         <div class="card">
           <h3>Where does Plaud actually process my recordings?</h3>
-          <p>In the cloud. Plaud's own transparency policy says data is stored locally on your device by default, but the AI work happens on Plaud's servers, and PCWorld's independent review states directly that you cannot run the AI locally. Plaud's mitigation is real but narrow: with Private Cloud Sync off, processed data is not kept on Plaud's servers. Your audio still leaves your building to be transcribed.</p>
+          <p>Plaud uses its servers for transcription. With Private Cloud Sync off, Plaud says it deletes recordings, transcripts and summaries after processing. With sync on, it retains encrypted copies until you ask for deletion.</p>
         </div>
         <div class="card">
           <h3>What happened to the Limitless Pendant?</h3>
@@ -516,7 +484,7 @@
         </div>
         <div class="card">
           <h3>Do any AI recorders give advice during the meeting?</h3>
-          <p>We found no evidence that any of them do. Plaud Desktop's in-meeting controls are inputs you provide, such as tapping to highlight a moment, and its summaries arrive after the call. Bee and Limitless are retrospective by design. Backchannel runs five live insight agents during the call, including an objection handler that scans the last 90 seconds roughly every 10 seconds and returns a suggested response.</p>
+          <p>Check whether the specific recorder offers live coaching, transcription or just a way to mark highlights. Backchannel's objection handler reviews the latest 90 seconds roughly every 10 seconds and can suggest a response during the meeting.</p>
         </div>
       </div>
     </div>
