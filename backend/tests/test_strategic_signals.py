@@ -337,6 +337,7 @@ class StrategicSignalsTests(unittest.IsolatedAsyncioTestCase):
                 BriefItem(
                     title="Budget is the gating signal",
                     owner="S1",
+                    rationale="S1 refuses to proceed.",
                     evidence_refs=[
                         EvidenceRef(insight_id="insight-1", type="insight")
                     ],
@@ -358,6 +359,7 @@ class StrategicSignalsTests(unittest.IsolatedAsyncioTestCase):
             speakers_text="Speaker 1",
             insights_text="- insight_id=insight-1",
             owner_ids_by_tag={"s1": owner},
+            speaker_names_by_id={owner: "Lee"},
         )
         persisted = SimpleNamespace(
             strategic_signals=[output.strategic_signals[0].model_dump()]
@@ -380,6 +382,10 @@ class StrategicSignalsTests(unittest.IsolatedAsyncioTestCase):
                 "app.services.agents.strategic_signals._persist_synthesis",
                 new=AsyncMock(return_value=persisted),
             ) as persist,
+            patch(
+                "app.services.agents.strategic_signals.sync_signal_insights",
+                new=AsyncMock(return_value={"created": [], "updated": []}),
+            ) as sync,
         ):
             result = await run_strategic_signals_cycle(
                 uuid4(), agent_configs=configs
@@ -388,7 +394,11 @@ class StrategicSignalsTests(unittest.IsolatedAsyncioTestCase):
         generate.assert_awaited_once()
         self.assertEqual("test-model", generate.await_args.args[0])
         persist.assert_awaited_once()
-        self.assertEqual(owner, persist.await_args.kwargs["arbiter_output"].strategic_signals[0].owner)
+        card = persist.await_args.kwargs["arbiter_output"].strategic_signals[0]
+        self.assertEqual(owner, card.owner)
+        self.assertEqual("Lee refuses to proceed.", card.rationale)
+        sync.assert_awaited_once()
+        self.assertIs(sync.await_args.args[1].strategic_signals[0], card)
         self.assertNotIn(owner, generate.await_args.args[1])
         # The cycle returns the panel update alongside the signal insight rows
         # it filed this round (ALP-308).

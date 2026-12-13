@@ -124,6 +124,7 @@ class SynthesisContext(BaseModel):
     speakers_text: str
     insights_text: str
     owner_ids_by_tag: dict[str, str] = Field(default_factory=dict, exclude=True, repr=False)
+    speaker_names_by_id: dict[str, str] = Field(default_factory=dict, exclude=True, repr=False)
 
 
 def agent_config_enabled(agent_configs: dict[str, Any], slug: str) -> bool:
@@ -332,7 +333,7 @@ async def run_session_synthesis(
     # path that saves drafts after a failed arbiter call.
     for draft in (meeting_output, discovery_output):
         if draft is not None:
-            bind_owner_tags(draft, context)
+            bind_speaker_tags(draft, context)
     try:
         arbiter_output = await generate_json(
             arbiter_cfg.model_id,
@@ -362,7 +363,7 @@ async def run_session_synthesis(
             discovery_output=discovery_output,
         )
 
-    bind_owner_tags(arbiter_output, context)
+    bind_speaker_tags(arbiter_output, context)
     status = "partial" if errors or meeting_output is None or discovery_output is None else "completed"
     return await _persist_synthesis(
         session_id=session_id,
@@ -418,6 +419,7 @@ async def _build_context(
             speakers = [speaker_dict(s) for s in result.scalars().all()]
 
         aliases = build_speaker_aliases(speakers)
+        owner_names = {str(s["id"]): speaker_display_name(s) for s in speakers if s.get("id")}
         if active_questions is None:
             result = await db.execute(
                 select(Question)
@@ -445,7 +447,6 @@ async def _build_context(
     insights_text = _format_insights(active_questions or [])
     if mode == "post_call":
         # Owner UUIDs in stored live history do not belong in model prompts.
-        owner_names = {str(s["id"]): speaker_display_name(s) for s in speakers if s.get("id")}
         signal_history = [
             {**item, "owner": _normalize_owner(item["owner"], owner_names)} if "owner" in item else item
             for item in signal_history
@@ -464,6 +465,7 @@ async def _build_context(
         document_summaries=doc_summaries or "(No documents uploaded)",
         speakers_text=format_speakers_list(speakers, aliases),
         owner_ids_by_tag=alias_to_id(aliases),
+        speaker_names_by_id=owner_names,
         insights_text=insights_text,
     )
 
@@ -489,13 +491,33 @@ def _speaker_owner_names(speakers: list[Speaker]) -> dict[str, str]:
 _OWNER_TAG = re.compile(r"(?:S[0-9]+|\[S[0-9]+\])", re.ASCII | re.IGNORECASE)
 
 
-def bind_owner_tags(output: BriefLensOutput, context: SynthesisContext) -> None:
-    """Bind only whole participant tags to stable IDs using the original prompt roster."""
+# Bare S-numbers can also be product names or severity codes. Require a
+# speaker attribution for bare tags. Bracketed tags use our transcript syntax.
+_SPEAKER_MENTION = re.compile(
+    r"(?<![\w./-])(?<!AWS )(?:\[(S[0-9]+)\]|(S[0-9]+)(?=\s+(?:"
+    r"agreed|approved|asked|committed|confirmed|declined|explained|flagged|"
+    r"mentioned|noted|objected|offered|proposed|raised|refused|refuses|"
+    r"rejected|reported|requested|said|selected|stated|suggested|will\s+not\s+allow"
+    r")\b))(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def bind_speaker_tags(output: BriefLensOutput, context: SynthesisContext) -> None:
+    """Bind new cards using the original prompt roster. Preserve verbatim evidence."""
+    def display_name(match: re.Match) -> str:
+        tag = (match[1] or match[2]).casefold()
+        speaker_id = context.owner_ids_by_tag.get(tag)
+        return context.speaker_names_by_id.get(speaker_id, match[0]) if speaker_id else match[0]
+
     for section in BRIEF_ITEM_FIELDS:
         for item in getattr(output, section):
             owner = item.owner.strip()
             if _OWNER_TAG.fullmatch(owner):
                 item.owner = context.owner_ids_by_tag.get(owner.strip("[]").casefold(), "")
+            # A single pass also keeps display names containing tags or backslashes literal.
+            for field in ("title", "summary", "rationale"):
+                setattr(item, field, _SPEAKER_MENTION.sub(display_name, getattr(item, field)))
 
 
 def _normalize_owner(value: object, speaker_names: dict[str, str]) -> str:

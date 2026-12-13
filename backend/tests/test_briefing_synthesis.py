@@ -459,7 +459,8 @@ class BriefingSynthesisAsyncTests(unittest.IsolatedAsyncioTestCase):
 class PromptOwnerTests(unittest.IsolatedAsyncioTestCase):
     async def test_drafts_and_arbiter_use_the_prompt_roster_without_sending_ids(self):
         first, second = str(uuid.uuid4()), str(uuid.uuid4())
-        roster = [{"id": first, "name": "Kim"}, {"id": second, "name": "Ivo"}]
+        roster = [{"id": first, "name": "Kim"},
+                  {"id": second, "name": "Ivo", "display_name_enabled": True, "display_name": "Ivy"}]
         db = _ContextSession([{"title": "Earlier signal", "owner": second}])
         configs = {
             slug: SimpleNamespace(enabled=True, model_id="local", prompt="")
@@ -472,7 +473,11 @@ class PromptOwnerTests(unittest.IsolatedAsyncioTestCase):
             # The list held by the caller can change while inference is running.
             if len(prompts) == 1:
                 roster.reverse()
-            return schema(action_plan=[{"owner": " [s2] "}, {"owner": "S1"}, {"owner": "S99"}])
+                roster[0]["display_name"] = "Changed"
+            return schema(action_plan=[
+                {"owner": " [s2] ", "rationale": "S2 agreed to book the test."},
+                {"owner": "S1"}, {"owner": "S99"},
+            ])
 
         with (
             patch.object(briefing_synthesis, "async_session", return_value=_ContextManager(db)),
@@ -488,12 +493,40 @@ class PromptOwnerTests(unittest.IsolatedAsyncioTestCase):
         for name in ("meeting_output", "discovery_output", "arbiter_output"):
             items = persist.await_args.kwargs[name].action_plan
             self.assertEqual([second, first, ""], [item.owner for item in items])
+            self.assertEqual(items[0].rationale, "Ivy agreed to book the test.")
+        self.assertIn("S2 agreed to book the test.", prompts[-1])
         for prompt in prompts:
             self.assertNotIn(first, prompt)
             self.assertNotIn(second, prompt)
 
 
 class BriefingOwnerNormalizationTests(unittest.TestCase):
+    def test_card_attributions_are_literal_and_do_not_rewrite_evidence_or_product_codes(self):
+        ctx = briefing_synthesis.SynthesisContext(
+            meeting_context_text="", transcript_text="", directives_text="",
+            document_summaries="", speakers_text="", insights_text="",
+            owner_ids_by_tag={"s1": "a", "s2": "b", "s3": "c"},
+            speaker_names_by_id={"a": r"Jo\1 [S2]", "b": "Lee", "c": "Pat"},
+        )
+        output = briefing_synthesis.BriefArbiterOutput(
+            strategic_signals=[{
+                "title": "[S1] raised a concern",
+                "summary": "S2 confirmed AWS S3 reported a change. S3 will store files. S3 bucket, region-S3 and XS2 confirmed.",
+                "rationale": "s3 approved and S2 selected. S99 refused. [S4] approved.",
+                "owner": "S2",
+                "evidence_refs": [{"quote": "S2 confirmed [S1]", "transcript_id": "S2"}],
+            }])
+        briefing_synthesis.bind_speaker_tags(output, ctx)
+        item = output.strategic_signals[0]
+        self.assertEqual(item.title, r"Jo\1 [S2] raised a concern")
+        self.assertEqual(item.summary, "Lee confirmed AWS S3 reported a change. S3 will store files. S3 bucket, region-S3 and XS2 confirmed.")
+        self.assertEqual(item.rationale, "Pat approved and Lee selected. S99 refused. [S4] approved.")
+        self.assertEqual(item.owner, "b")
+        self.assertEqual(item.evidence_refs[0].quote, "S2 confirmed [S1]")
+        self.assertEqual(item.evidence_refs[0].transcript_id, "S2")
+        self.assertNotIn("speaker_names_by_id", ctx.model_dump())
+        self.assertNotIn("Jo", repr(ctx))
+
     def test_unbound_historical_tags_are_not_guessed_from_a_later_roster(self):
         for tag in ("S1", "s2", " [S3] "):
             self.assertEqual("", briefing_synthesis._normalize_owner(tag, {str(uuid.uuid4()): "Kim"}))

@@ -10,7 +10,7 @@ from app.services.agents.prompts import STRATEGIC_SIGNALS_PROMPT
 from app.services.agents.signal_insights import sync_signal_insights
 from app.services.briefing_synthesis import (
     BriefArbiterOutput,
-    bind_owner_tags,
+    bind_speaker_tags,
     _build_context,
     _persist_synthesis,
     _response_contract,
@@ -89,7 +89,7 @@ async def run_strategic_signals_cycle(
             provider_error_message(provider_for(cfg.model_id), exc),
         )
         raise
-    bind_owner_tags(output, context)
+    bind_speaker_tags(output, context)
     synthesis = await _persist_synthesis(
         session_id=session_id,
         mode="live",
