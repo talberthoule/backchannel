@@ -157,7 +157,7 @@ class ObjectionHandlerAgent:
             return []
 
         raw_items = [item.model_dump(exclude_unset=True) for item in output.items]
-        items = self._parse_response(raw_items, valid_speaker_ids)
+        items = self._parse_response(raw_items, valid_speaker_ids, aliases)
         for item in items:
             self._recent_objections.append(item["question"])
         if items:
@@ -188,6 +188,7 @@ class ObjectionHandlerAgent:
         self,
         items: list[object],
         valid_speaker_ids: set[str],
+        aliases: dict[str, str] | None = None,
     ) -> list[dict]:
         """Normalize schema-validated objections for the insight pipeline."""
         valid = []
@@ -212,7 +213,7 @@ class ObjectionHandlerAgent:
                 "question": text.strip(),
                 "rationale": _compose_rationale(item),
                 "source_context": item.get("source_context", "") or "",
-                "speaker_id": _normalize_speaker_id(item.get("speaker_id"), valid_speaker_ids),
+                "speaker_id": _normalize_speaker_id(item.get("speaker_id"), valid_speaker_ids, aliases),
                 "agent_source": "objection_handler",
             })
 

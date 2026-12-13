@@ -63,6 +63,26 @@ class ObjectionHandlerCycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Bigger picture:", item["rationale"])
         self.assertEqual("insights", agent.last_outcome["kind"])
 
+    async def test_resolves_response_aliases_against_the_prompt_roster(self):
+        other_id = str(uuid.uuid4())
+        speakers = [*SPEAKERS, {"id": other_id, "name": "Buyer"}]
+        agent = ObjectionHandlerAgent()
+        output = ObjectionHandlerOutput(items=[
+            _model_item(speaker_id="S2"),
+            _model_item(speaker_id=" s1 "),
+            _model_item(speaker_id="S9"),
+            _model_item(speaker_id=str(uuid.uuid4())),
+            _model_item(speaker_id=None),
+        ])
+        with patch(
+            "app.services.agents.objection_handler.generate_json",
+            new=AsyncMock(return_value=output),
+        ) as generate:
+            items = await agent.run_cycle("[S2]: too expensive", [], speakers)
+
+        self.assertIn("S2 = Buyer", generate.await_args.kwargs["system"])
+        self.assertEqual([item["speaker_id"] for item in items], [other_id, SPEAKER_ID, None, None, None])
+
     async def test_unchanged_window_skips_llm_call(self):
         agent = ObjectionHandlerAgent()
         mock_generate = AsyncMock(return_value=ObjectionHandlerOutput(items=[]))
