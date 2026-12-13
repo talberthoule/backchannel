@@ -85,6 +85,109 @@ class LibraryPilotTests(unittest.IsolatedAsyncioTestCase):
               patch.object(pilot, "HTTPConnection") as make_connection):
             reply = make_connection.return_value.getresponse.return_value
             reply.status = 200
-            reply.read.return_value = b'{"choices":[{"finish_reason":"length"}]}'
-            with self.assertRaisesRegex(RuntimeError, "^Incomplete test response$"):
-                pilot.local_generation("test", None, "fictional", pilot.briefing.BriefLensOutput)
+            reply.read.return_value = json.dumps(dict(
+                choices=[dict(finish_reason="length")],
+                usage=dict(prompt_tokens=2000, completion_tokens=8192),
+            ))
+            output = StringIO()
+            with redirect_stdout(output), self.assertRaisesRegex(RuntimeError, "^Incomplete test response$"):
+                pilot.local_generation("test", None, "fictional", pilot.briefing.BriefLensOutput, repeat=True)
+            make_connection.assert_called_once()
+            self.assertEqual(json.loads(output.getvalue()), dict(
+                source="test", attempt="first", error="length", input_tokens=2000, output_tokens=8192,
+            ))
+
+    async def test_all_sources_receive_fixed_inputs_without_labels(self):
+        calls = []
+
+        def answer(source, system, prompt, schema, hint=None):
+            calls.append((source, (system or "") + prompt))
+            return schema(items=[]) if "items" in schema.model_fields else schema()
+
+        with patch.object(pilot, "local_generation", side_effect=answer), redirect_stdout(StringIO()):
+            await pilot.run(scope="all")
+            first, calls = calls, []
+            await pilot.run(scope="all")
+        self.assertEqual(first, calls)
+        self.assertEqual([name for name, _ in calls], ["objection_handler"] * 10 + [
+            "consolidated_analyst", "synthesizer", "strategic_signals",
+            "brief_meeting_lens", "brief_discovery_lens", "brief_arbiter",
+        ])
+        for _, prompt in calls:
+            self.assertNotIn("objection_turns", prompt)
+            self.assertNotIn(self.expected["action_plan"][0]["fact"], prompt)
+        for _, prompt in calls[10:13]:
+            self.assertIn(self.windows[-1][-1].text, prompt)
+            self.assertNotIn(self.windows[0][0].text, prompt)
+        self.assertIn(self.windows[0][1].text, calls[11][1])
+
+    def test_assignment_and_per_item_correctness_are_independent_of_detection(self):
+        positive = self.windows[1]
+        items = [{"speaker_id": row.speaker_id} for row in positive]
+        score = pilot.score_window(positive, items, self.expected)
+        self.assertEqual((score["assigned"], score["correct_ids"]), (4, 2))
+        self.assertFalse(score["single_correct_speaker"])
+        self.assertIsNone(pilot.score_window(self.windows[0], items, self.expected)["correct_ids"])
+
+    def test_scrub_precedes_dedup_and_only_counts_surviving_tags(self):
+        aliases = pilot.speakers.build_speaker_aliases(self.roster)
+        person = self.roster[0]
+        tag = aliases[person["id"]]
+        items = [{"question": f"Ask {tag} about the inspection", "rationale": "Ask S99."},
+                 {"question": f"Ask {person['name']} about the inspection"},
+                 {"question": "What will the expansion cost?"}]
+        self.assertEqual(pilot.insight_counts(items, self.roster, aliases),
+                         dict(duplicates=1, retained=2, raw_tags=2, retained_tags=1))
+        self.assertIn(tag, items[0]["question"])
+
+    def test_check_only_the_supplied_identifier_format_and_its_own_quote(self):
+        row, other = self.windows[0][:2]
+        for key, wrong in [(row.id, "1"), ("1", row.id)]:
+            refs = [
+                dict(transcript_id=f"[{key}]", quote="WE   ARE HERE"),
+                dict(transcript_id=key, quote=other.text),
+                dict(transcript_id=key),
+                dict(transcript_id=wrong, quote=row.text),
+                dict(id=key, type="transcript", quote=row.text),
+                dict(id=key, type="insight", insight_id="1"),
+            ]
+            checks = pilot.check_references(pilot.briefing.BriefItem(evidence_refs=refs), {key: row})
+            self.assertEqual([c["turn"] for c in checks], [1, 1, 1, None, 1, None])
+            self.assertEqual([c["literal_quote"] for c in checks], [True, False, None, None, True, None])
+            self.assertEqual([c["reference"] for c in checks][-3:], ["unknown", "found", "missing"])
+        self.assertEqual(pilot.check_references(pilot.briefing.BriefItem(), {}), [])
+
+    def test_repeated_body_is_frozen_and_first_result_is_retained(self):
+        def result(note):
+            return json.dumps(dict(
+                choices=[dict(finish_reason="stop", message=dict(content=json.dumps(dict(notes=note))))],
+                usage=dict(prompt_tokens=100, completion_tokens=7),
+            )).encode()
+
+        output = StringIO()
+        with (patch.dict(pilot.os.environ, {"LIBRARY_PILOT_PORT": "51505", "LIBRARY_PILOT_KEY": "secret"}),
+              patch.object(pilot, "HTTPConnection") as make, redirect_stdout(output)):
+            conn = make.return_value
+            reply = conn.getresponse.return_value
+            reply.status = 200
+            reply.read.side_effect = [result("first draft"), result("changed draft")]
+            value = pilot.local_generation("test", None, "fictional", pilot.briefing.BriefLensOutput,
+                                           repeat=True)
+            first, second = conn.request.call_args_list
+            self.assertEqual(first, second)
+            self.assertEqual(conn.close.call_count, 2)
+        self.assertEqual(value.notes, "first draft")
+        records = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertEqual([r["attempt"] for r in records[:2]], ["first", "repeat"])
+        self.assertFalse(records[2]["same_output"])
+        self.assertNotIn("secret", output.getvalue())
+        self.assertNotIn("draft", output.getvalue())
+
+    def test_missing_usage_cannot_silently_become_zero_tokens(self):
+        for usage in (None, {}, {"prompt_tokens": 4}, {"prompt_tokens": True, "completion_tokens": -1}):
+            with (patch.object(pilot, "HTTPConnection") as make,
+                  self.assertRaisesRegex(RuntimeError, "invalid test usage on repeat")):
+                reply = make.return_value.getresponse.return_value
+                reply.status = 200
+                reply.read.return_value = json.dumps(dict(choices=[dict(finish_reason="stop")], usage=usage))
+                pilot._ask("test", 51505, "key", "{}", pilot.briefing.BriefLensOutput, "repeat")

@@ -1,4 +1,4 @@
-# Local objection and briefing comparison
+# Local meeting agent comparison
 
 The [library pilot](fixtures/library_pilot.json) is an invented meeting.
 Four people discuss one book return machine. The 40 turns form ten independent
@@ -40,21 +40,48 @@ Keep the endpoint isolated from cloud routing and private recordings.
 
 ## Reading the JSON lines
 
-Expect ten objection calls, two lens calls, one arbitration call and four
-settled sections. Each window starts with an empty recent-objection list.
-The briefing uses the same transcript and roster without saved insights,
-directives or documents. Compare like-for-like runs with the same model.
-Record a failure rather than counting a failed call as a correct rejection.
+The default run has ten objection decisions, two lens calls, one arbitration
+call and four settled sections. Each window starts with an empty recent
+objection list. The briefing uses the same transcript and roster without
+saved insights, directives or documents. Keep the model and settings fixed.
 
-* `correct_detection` means the presence or absence of any item matches the
-  window label. Reporting two items for one objection passes that test.
-* `assigned` counts items with roster IDs. `single_correct_speaker` is stricter.
-  It requires exactly one item and the expected speaker in a positive window.
-  It is null on neutral windows. Check the content separately.
-* Compare the settled sections with `expected`. Check each fact, owner and
-  deadline against the referenced turns. Watch for a resolved concern
-  reappearing as a blocker or an open question becoming a commitment.
+* `--scope live` runs the ten objection decisions plus one call each to the
+  analyst, strategic signals and synthesizer. These three calls see turns
+  11 through 40. The synthesizer also sees the question from turn 2 with
+  a fixed timestamp. No model output from another live call feeds these
+  requests. The operation count measures suggestions before persistence.
+* `--scope brief` runs only the two lenses and arbiter. `--scope all` runs all
+  16 calls across the seven sources.
+* `--repeat` sends each request body twice in sequence. Only the first parsed
+  result feeds the scoring and downstream calls. In particular, both arbiter
+  calls see identical drafts. `same_output` compares parsed responses.
+  Each attempt logs its own local token counts. A first attempt can already
+  have a warm model. Neither attempt establishes a cache hit or a saving.
+* A failed or truncated response or invalid usage stops the run. Record
+  incomplete runs separately. Never count an error as a neutral decision.
 
-These are isolated local calls. The test omits live orchestration, cross-window
-deduplication, signals and the synthesizer. It measures local token counts.
-Provider cache hits, costs and savings require separate evidence.
+## Reviewing quality
+
+* `correct_detection` checks whether any item was returned in a labeled
+  objection window or no items in a neutral one. Two items for one objection
+  pass this check. Inspect the substance of the reply separately.
+* `assigned` counts parsed items with roster IDs. In a positive window,
+  `correct_ids` counts items attributed to the labeled speaker and
+  `single_correct_speaker` requires exactly one such item and no extras.
+  Both are null for a neutral window. Detection and assignment scores use
+  the items before deduplication.
+* For objections and the analyst, `raw_tags` counts bare participant tags in
+  question, rationale and source context. The script applies the checkout's
+  speaker name replacement and similarity check within each cycle. Compare
+  `duplicates`, `retained` and `retained_tags` with the raw outputs. There is
+  no cross-window deduplication, database write or scheduler.
+* Compare each settled section with the facts, owners and deadlines in
+  `expected`. The reference check resolves transcript UUIDs in v0.6.3 and
+  line numbers in v0.6.4. An empty list means the item has no references.
+  A missing identifier differs from an unknown one. A null `literal_quote`
+  means there was no quote or resolvable row. True means a substring matched
+  after case and whitespace normalization. Read the turn to judge support
+  for the claim, even when the quote matches.
+
+All counts come from the loopback model. Provider cache usage, thinking
+tokens, billing and savings require separate evidence.
