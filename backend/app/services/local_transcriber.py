@@ -235,9 +235,9 @@ class LocalTranscriber:
             waveform = pcm16_to_float32(pcm_bytes)
             raw = await asyncio.to_thread(model.recognize, waveform, **self._recognize_kwargs)
         except Exception as e:
-            logger.error(f"Local transcription failed ({self._model_id}): {e}")
+            logger.error(f"Local transcription failed ({self._model_id}, {type(e).__name__})")
             raise TranscriptionError(
-                f"Local transcription failed ({self._model_id}): {e}"
+                f"Local transcription failed ({self._model_id}, {type(e).__name__})"
             ) from e
 
         text = filter_transcript_text(

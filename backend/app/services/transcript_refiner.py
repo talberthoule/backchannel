@@ -191,8 +191,8 @@ async def refine_session(
         context = rows[max(0, first - CONTEXT_ENTRIES):first]
         try:
             changed.extend(await refine_batch(db, session_id, model_id, batch, context, source=source))
-        except Exception:  # noqa: BLE001 - a failed batch leaves the originals standing
-            logger.warning("Transcript refinement batch failed; originals kept", exc_info=True)
+        except Exception as exc:  # noqa: BLE001 - a failed batch leaves the originals standing
+            logger.warning("Transcript refinement batch failed (%s). Originals kept", type(exc).__name__)
             continue
         await db.flush()
     return changed

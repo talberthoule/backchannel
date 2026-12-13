@@ -75,8 +75,8 @@ class OrderedTranscriptionQueue:
             return
         try:
             await self._on_failure(self._failed_count, kind)
-        except Exception:
-            logger.warning("Transcription failure callback raised", exc_info=True)
+        except Exception as exc:
+            logger.warning("Transcription failure callback raised (%s)", type(exc).__name__)
 
     async def drain(self):
         self._closed = True
@@ -100,7 +100,7 @@ class OrderedTranscriptionQueue:
             logger.error("Transcription job %s timed out", index)
             failed = True
         except Exception as exc:
-            logger.error("Transcription job %s failed: %s", index, exc)
+            logger.error("Transcription job %s failed: %s", index, type(exc).__name__)
             failed = True
 
         if failed:
@@ -130,7 +130,7 @@ class OrderedTranscriptionQueue:
                     logger.error("Ordered transcript emit timed out")
                     emit_failures += 1
                 except Exception as exc:
-                    logger.error("Ordered transcript emit failed: %s", exc)
+                    logger.error("Ordered transcript emit failed: %s", type(exc).__name__)
                     emit_failures += 1
         for _ in range(emit_failures):
             await self._record_failure("emit")

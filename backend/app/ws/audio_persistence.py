@@ -34,7 +34,7 @@ def _close_audio_writers(
         try:
             paths[track] = writer.close() if writer else None
         except Exception as exc:
-            logger.warning("Failed to finalize %s segment audio: %s", track, exc)
+            logger.warning("Failed to finalize %s segment audio: %s", track, type(exc).__name__)
             paths[track] = None
     if not split_track_established:
         for path in (paths["mic"], paths["system"]):
@@ -60,7 +60,7 @@ def _append_audio_frames(
         try:
             writer.append(pcm)
         except Exception as exc:
-            logger.warning("Disabling %s segment audio persistence: %s", track, exc)
+            logger.warning("Disabling %s segment audio persistence: %s", track, type(exc).__name__)
             try:
                 failed_path = writer.close()
                 if isinstance(failed_path, str):

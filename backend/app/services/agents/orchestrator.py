@@ -32,6 +32,7 @@ from app.services.agents.insight_selection import texts_similar as _texts_simila
 from app.services.agents.activity import (
     ActivityRegistry,
     classify_error,
+    safe_error_detail,
     saved_outcome,
 )
 from app.services.agents.base import TranscriptBuffer
@@ -516,13 +517,13 @@ class AgentOrchestrator:
                     gateway={"state": "ok", "detail": ""}
                 )
             except Exception as e:
-                logger.error(f"Audio gateway unavailable, continuing without interim transcription: {e}")
+                logger.error("Audio gateway unavailable, continuing without interim transcription (%s)", type(e).__name__)
                 await self.activity.cycle_error(
                     "audio_gateway",
                     classify_error(e, self._get_model("audio_gateway")),
                 )
                 await self.activity.update_call(
-                    gateway={"state": "reconnecting", "detail": str(e)}
+                    gateway={"state": "reconnecting", "detail": safe_error_detail(e)}
                 )
         else:
             await self.activity.update_call(
@@ -684,7 +685,7 @@ class AgentOrchestrator:
                 else None
             )
             if exc:
-                logger.warning("Audio Gateway died: %s", exc)
+                logger.warning("Audio Gateway died: %s", type(exc).__name__)
             else:
                 logger.warning("Audio Gateway ended")
             return False
@@ -933,9 +934,9 @@ class AgentOrchestrator:
                     ),
                 )
         except Exception as e:
-            logger.error(f"Final consolidated analyst drain error: {e}")
+            logger.error("Final consolidated analyst drain error (%s)", type(e).__name__)
             result["stage_errors"].append(
-                {"stage": "final_insights", "detail": str(e)}
+                {"stage": "final_insights", "detail": safe_error_detail(e)}
             )
             await self.activity.cycle_error(
                 "consolidated_analyst",
@@ -985,9 +986,9 @@ class AgentOrchestrator:
                 },
             )
         except Exception as e:
-            logger.error(f"Final synthesizer drain error: {e}")
+            logger.error("Final synthesizer drain error (%s)", type(e).__name__)
             result["stage_errors"].append(
-                {"stage": "insight_reconciliation", "detail": str(e)}
+                {"stage": "insight_reconciliation", "detail": safe_error_detail(e)}
             )
             await self.activity.cycle_error(
                 "synthesizer",
@@ -1040,9 +1041,9 @@ class AgentOrchestrator:
                 },
             )
         except Exception as e:
-            logger.error(f"Final opportunity specialist drain error: {e}")
+            logger.error("Final opportunity specialist drain error (%s)", type(e).__name__)
             result["stage_errors"].append(
-                {"stage": "opportunity_matching", "detail": str(e)}
+                {"stage": "opportunity_matching", "detail": safe_error_detail(e)}
             )
             await self.activity.cycle_error(
                 "opportunity_specialist",
@@ -1098,9 +1099,9 @@ class AgentOrchestrator:
                     },
                 )
         except Exception as e:
-            logger.error(f"Final briefing synthesis error: {e}")
+            logger.error("Final briefing synthesis error (%s)", type(e).__name__)
             result["stage_errors"].append(
-                {"stage": "call_briefing", "detail": str(e)}
+                {"stage": "call_briefing", "detail": safe_error_detail(e)}
             )
             for slug in briefing_slugs:
                 await self.activity.cycle_error(
@@ -1209,7 +1210,7 @@ class AgentOrchestrator:
                     },
                 })
             except Exception as e:
-                logger.info(f"[{effective_source}] Insight saved but websocket broadcast failed: {e}")
+                logger.info("Insight saved but broadcast failed (%s)", type(e).__name__)
 
             return True
 
@@ -1229,7 +1230,7 @@ class AgentOrchestrator:
                 try:
                     await self.websocket.send_json({"type": message_type, "data": row})
                 except Exception as e:
-                    logger.info(f"[strategic_signals] signal insight broadcast failed: {e}")
+                    logger.info("[strategic_signals] signal insight broadcast failed (%s)", type(e).__name__)
                     return len(created)
         return len(created)
 
@@ -1358,7 +1359,7 @@ class AgentOrchestrator:
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                logger.error(f"Consolidated analyst loop error: {e}")
+                logger.error("Consolidated analyst loop error (%s)", type(e).__name__)
                 await self.activity.cycle_error(
                     "consolidated_analyst",
                     classify_error(e, self._get_model("consolidated_analyst")),
@@ -1422,7 +1423,7 @@ class AgentOrchestrator:
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                logger.error(f"Objection handler loop error: {e}")
+                logger.error("Objection handler loop error (%s)", type(e).__name__)
                 await self.activity.cycle_error(
                     "objection_handler",
                     classify_error(e, self._get_model("objection_handler")),
@@ -1466,7 +1467,7 @@ class AgentOrchestrator:
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                logger.error(f"Transcript refiner loop error: {e}")
+                logger.error("Transcript refiner loop error (%s)", type(e).__name__)
                 await self.activity.cycle_error(
                     TRANSCRIPT_REFINER_SLUG,
                     classify_error(e, self._get_model(TRANSCRIPT_REFINER_SLUG)),
@@ -1500,8 +1501,8 @@ class AgentOrchestrator:
                 {"kind": "insights" if count else "no_findings", "detail": f"{count} lines refined at call end.", "items": count},
             )
         except Exception as e:  # noqa: BLE001 - the drain degrades past a failed stage
-            logger.error(f"Transcript refinement stage failed: {e}")
-            result["stage_errors"].append({"stage": "transcript_refinement", "error": str(e)})
+            logger.error("Transcript refinement stage failed (%s)", type(e).__name__)
+            result["stage_errors"].append({"stage": "transcript_refinement", "error": safe_error_detail(e)})
             await self.activity.cycle_error(
                 TRANSCRIPT_REFINER_SLUG,
                 classify_error(e, self._get_model(TRANSCRIPT_REFINER_SLUG)),
@@ -1560,7 +1561,7 @@ class AgentOrchestrator:
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                logger.error(f"Strategic signals loop error: {e}")
+                logger.error("Strategic signals loop error (%s)", type(e).__name__)
                 await self.activity.cycle_error(
                     STRATEGIC_SIGNALS_SLUG,
                     classify_error(e, self._get_model(STRATEGIC_SIGNALS_SLUG)),
@@ -1608,7 +1609,7 @@ class AgentOrchestrator:
             )
 
         except Exception as e:
-            logger.error(f"Synthesizer cycle error: {e}")
+            logger.error("Synthesizer cycle error (%s)", type(e).__name__)
             await self.activity.cycle_error(
                 "synthesizer",
                 classify_error(e, self._get_model("synthesizer")),
@@ -1643,7 +1644,7 @@ class AgentOrchestrator:
             )
 
         except Exception as e:
-            logger.error(f"Opportunity specialist cycle error: {e}")
+            logger.error("Opportunity specialist cycle error (%s)", type(e).__name__)
             await self.activity.cycle_error(
                 "opportunity_specialist",
                 classify_error(e, self._get_model("opportunity_specialist")),
@@ -1696,7 +1697,7 @@ class AgentOrchestrator:
             self._gateway_task = asyncio.create_task(self._handle_gateway_responses())
             return True
         except Exception as e:
-            logger.error(f"Audio Gateway reconnect failed: {e}")
+            logger.error("Audio Gateway reconnect failed (%s)", type(e).__name__)
             return False
 
 

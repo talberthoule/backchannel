@@ -221,10 +221,15 @@ class LLMGenerateJsonDispatchTests(ProviderRoutingTestCase):
         self.assertIs(BriefLensOutput, config.response_schema)
 
     async def test_openai_reply_failing_validation_gets_one_strict_reprompt(self):
-        fake = FakeHTTPX([_chat_response("not json"), _chat_response('{"notes": "ok"}')])
+        fake = FakeHTTPX([
+            _chat_response('{"notes": ["private mock reply"]}'),
+            _chat_response('{"notes": "ok"}'),
+        ])
         self._patch_openai(fake)
 
-        parsed = await llm.generate_json(OPENAI_MODEL, "Prompt", BriefLensOutput)
+        with self.assertLogs(llm.logger, level="WARNING") as logs:
+            parsed = await llm.generate_json(OPENAI_MODEL, "Prompt", BriefLensOutput)
+        self.assertNotIn("private mock reply", "\n".join(logs.output))
 
         self.assertEqual("ok", parsed.notes)
         self.assertEqual(2, len(fake.posts))

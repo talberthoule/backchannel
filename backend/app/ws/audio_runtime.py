@@ -149,7 +149,7 @@ async def _send_gateway_audio(
         )
         return True
     except Exception as exc:
-        logger.warning("Audio gateway send failed: %s", exc)
+        logger.warning("Audio gateway send failed: %s", type(exc).__name__)
         return False
 
 
@@ -163,7 +163,7 @@ async def _reconnect_audio_gateway(
             await _send_status(websocket, "active", "Reconnected to AI")
         return success
     except Exception as exc:
-        logger.error("Audio Gateway reconnect failed: %s", exc)
+        logger.error("Audio Gateway reconnect failed: %s", type(exc).__name__)
         return False
 
 
@@ -313,20 +313,19 @@ async def _run_diarization_worker(
             logger.warning(
                 "Diarization failed for queued track %s: %s",
                 item.track,
-                exc,
+                type(exc).__name__,
             )
             try:
                 await on_error(item, exc)
-            except Exception:
-                logger.warning("Diarization error callback failed", exc_info=True)
+            except Exception as err:
+                logger.warning("Diarization error callback failed (%s)", type(err).__name__)
         finally:
             if on_item_done is not None:
                 try:
                     on_item_done(item)
-                except Exception:
+                except Exception as err:
                     logger.warning(
-                        "Diarization item completion callback failed",
-                        exc_info=True,
+                        "Diarization item completion callback failed (%s)", type(err).__name__,
                     )
 
 

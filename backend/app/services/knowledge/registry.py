@@ -30,6 +30,6 @@ def get_adapter(source: KnowledgeSource | None) -> KnowledgeAdapter | None:
         return OfferingsAdapter(None)
     cls = _ADAPTERS.get(source.source_type)
     if cls is None:
-        logger.warning(f"[knowledge] unknown source_type '{source.source_type}' on source '{source.name}'")
+        logger.warning("[knowledge] unsupported source type")
         return None
     return cls(source)

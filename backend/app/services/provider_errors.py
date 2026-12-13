@@ -17,8 +17,6 @@ import httpx
 from fastapi import HTTPException
 from google.genai import errors as genai_errors
 
-from app.services.redaction import redact_text
-
 logger = logging.getLogger(__name__)
 
 # google-genai wraps API failures in APIError (ClientError/ServerError);
@@ -53,19 +51,10 @@ _QUOTA_REMEDIES = {
 
 
 def _short_message(exc: Exception) -> str:
-    if isinstance(exc, genai_errors.APIError):
-        text = exc.message or str(exc)
-    elif isinstance(exc, httpx.HTTPStatusError):
-        try:
-            text = exc.response.json()["error"]["message"]
-        except (ValueError, KeyError, TypeError):
-            text = f"HTTP {exc.response.status_code}"
-    else:
-        text = str(exc) or type(exc).__name__
-    # Provider and transport errors quote the request they failed on; a key
-    # that ended up in a URL or header must not ride into an HTTP response.
-    text = redact_text(" ".join(str(text).split()))
-    return text if len(text) <= 300 else text[:297] + "..."
+    # Neither a failed request nor a provider reply is safe to echo. In
+    # addition to credentials they can include meeting or document text.
+    status = _status_of(exc)
+    return f"HTTP {status}" if status is not None else type(exc).__name__
 
 
 def _status_of(exc: Exception) -> int | None:
@@ -135,7 +124,7 @@ def provider_error_to_http(
     """
     label = _LABELS.get(provider, provider or "provider")
     status = _status_of(exc)
-    logger.warning("%s: %s provider error (HTTP %s): %s", context, label, status, exc)
+    logger.warning("%s: %s provider error (HTTP %s): %s", context, label, status, type(exc).__name__)
 
     detail = provider_error_message(provider, exc)
     if _is_quota_error(exc, status):

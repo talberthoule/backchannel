@@ -142,11 +142,11 @@ class ObjectionHandlerAgent:
                 system=system,
             )
         except Exception as e:
-            logger.error(f"[objection_handler] API call failed: {e}")
+            logger.error("[objection_handler] API call failed (%s)", type(e).__name__)
             if isinstance(e, (json.JSONDecodeError, ValidationError)):
                 self.last_outcome = {
                     "kind": "parse_failed",
-                    "detail": f"The structured reply was not usable: {e}",
+                    "detail": "The structured reply could not be parsed.",
                     "items": 0,
                 }
             else:
@@ -203,9 +203,9 @@ class ObjectionHandlerAgent:
             text = item.get("question")
             if not isinstance(text, str) or not text.strip():
                 logger.warning(
-                    "[objection_handler] dropped item: question=%r must be "
-                    "a non-empty string",
-                    text,
+                    "[objection_handler] dropped item: expected non-empty "
+                    "question (received %s)",
+                    type(text).__name__,
                 )
                 continue
             valid.append({

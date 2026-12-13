@@ -415,10 +415,9 @@ async def _google_json(
         return _parse_google_response(response, response_schema)
     except Exception as exc:
         logger.warning(
-            "Structured schema call failed for %s/%s; retrying JSON contract prompt: %s",
-            model_id,
+            "Structured schema call failed for %s (%s). Retrying with JSON contract",
             response_schema.__name__,
-            exc,
+            type(exc).__name__,
         )
     contract = _contract_prompt(prompt, schema_hint)
     try:
@@ -622,8 +621,7 @@ async def _openai_json(
                 ) and _rejects_generation_limits(exc):
                     _json_generation_limits_by_base_url[endpoint.base_url] = False
                     logger.info(
-                        "%s refused the optional generation limits; retrying without them",
-                        endpoint.base_url,
+                        "Endpoint refused optional generation limits. Retrying without them"
                     )
                     continue
                 current = _json_budget_by_base_url.get(
@@ -638,8 +636,7 @@ async def _openai_json(
                 reduced = max(_MIN_OUTPUT_BUDGET, current // 2)
                 _json_budget_by_base_url[endpoint.base_url] = reduced
                 logger.info(
-                    "%s refused a %s-token completion budget; retrying at %s",
-                    endpoint.base_url,
+                    "Endpoint refused a %s-token completion budget. Retrying at %s",
                     current,
                     reduced,
                 )
@@ -654,12 +651,12 @@ async def _openai_json(
                 if not _rejects_response_format(exc) or mode == candidates[-1]:
                     raise
                 logger.info(
-                    "%s rejected response_format '%s'; falling back", endpoint.base_url, mode
+                    "Endpoint rejected response_format '%s'. Trying fallback", mode
                 )
                 continue
             if _json_mode_by_base_url.get(endpoint.base_url) != mode:
                 _json_mode_by_base_url[endpoint.base_url] = mode
-                logger.info("Using response_format '%s' for %s", mode, endpoint.base_url)
+                logger.info("Using response_format '%s'", mode)
             return text
         raise RuntimeError("unreachable: response_format negotiation exhausted")
 
@@ -669,10 +666,9 @@ async def _openai_json(
     except ValueError as exc:
         # json.JSONDecodeError and pydantic.ValidationError are ValueErrors.
         logger.warning(
-            "OpenAI JSON reply failed validation for %s/%s; re-prompting once: %s",
-            model_id,
+            "OpenAI JSON reply failed validation for %s (%s). Retrying once",
             response_schema.__name__,
-            exc,
+            type(exc).__name__,
         )
     text = await call(preface + [
         {"role": "user", "content": contract},

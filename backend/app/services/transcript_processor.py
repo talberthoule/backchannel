@@ -107,7 +107,7 @@ class TranscriptBuffer:
 
         cleaned = clean_transcript_text(raw)
         if cleaned and len(cleaned) > 1:  # Skip single-character artifacts
-            logger.debug(f"Transcript flush: '{raw}' -> '{cleaned}'")
+            logger.debug("Transcript flush (%d input, %d output chars)", len(raw), len(cleaned))
             await self._on_flush(cleaned)
 
     async def flush_remaining(self):

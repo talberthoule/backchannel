@@ -285,7 +285,7 @@ async def run_synthesizer_cycle(session_id: uuid.UUID, model_override: str | Non
             system=system,
         )
     except Exception as e:
-        logger.error(f"[synthesizer] API call failed: {e}")
+        logger.error("[synthesizer] API call failed (%s)", type(e).__name__)
         return []
 
     # Only remember the input once the call actually succeeded, so a transient

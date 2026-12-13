@@ -256,5 +256,5 @@ class BatchTranscriber:
             return text
 
         except Exception as e:
-            logger.error(f"Transcription failed: {e}")
-            raise TranscriptionError(f"Batch transcription failed: {e}") from e
+            logger.error(f"Transcription failed ({type(e).__name__})")
+            raise TranscriptionError(f"Batch transcription failed ({type(e).__name__})") from e

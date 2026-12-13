@@ -103,8 +103,8 @@ async def run_strategic_signals_cycle(
     # persisted above.
     try:
         signal_rows = await sync_signal_insights(session_id, output)
-    except Exception:
-        logger.exception("[strategic_signals] could not sync signal insights")
+    except Exception as exc:
+        logger.error("[strategic_signals] could not sync signal insights (%s)", type(exc).__name__)
         signal_rows = {"created": [], "updated": []}
 
     return synthesis, signal_rows

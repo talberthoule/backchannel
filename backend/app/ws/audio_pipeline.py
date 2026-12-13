@@ -61,7 +61,7 @@ async def _maintain_audio_gateway(
         try:
             state.gateway_available = bool(task.result())
         except Exception as exc:
-            logger.warning("Audio gateway reconnect task failed: %s", exc)
+            logger.warning("Audio gateway reconnect task failed: %s", type(exc).__name__)
             state.gateway_available = False
         state.gateway_reconnect_task = None
         state.gateway_retry_at = monotonic() + _GATEWAY_RETRY_SECONDS
@@ -234,7 +234,7 @@ async def _run_audio_pipeline(
         await _send_status(
             websocket,
             "transcription_error",
-            f"Local speaker processing failed for one audio frame: {exc}",
+            f"Local speaker processing failed for one audio frame ({type(exc).__name__})",
             details={"track": item.track},
         )
 
@@ -370,12 +370,12 @@ async def _run_audio_pipeline(
             await _maintain_audio_gateway(websocket, orchestrator, state)
 
     except Exception as exc:
-        logger.error("WebSocket error: %s", exc)
+        logger.error("WebSocket error: %s", type(exc).__name__)
         try:
             await websocket.send_json(
                 {
                     "type": "status",
-                    "data": {"state": "error", "message": str(exc)},
+                    "data": {"state": "error", "message": "Audio processing failed. Check the connection and try again."},
                 }
             )
         except Exception:
@@ -391,8 +391,8 @@ async def _run_audio_pipeline(
                 diarization_worker,
                 pending_enqueued_at,
             )
-        except Exception:
-            logger.exception("Diarization worker failed during shutdown")
+        except Exception as exc:
+            logger.error("Diarization worker shutdown failed (%s)", type(exc).__name__)
 
         await finalize_call(
             session_id,

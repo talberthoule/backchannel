@@ -106,9 +106,9 @@ class OpenAITranscriber:
             response.raise_for_status()
             payload = response.json()
         except Exception as e:
-            logger.error(f"OpenAI transcription failed ({self._model_id}): {e}")
+            logger.error(f"OpenAI transcription failed ({self._model_id}, {type(e).__name__})")
             raise TranscriptionError(
-                f"OpenAI batch transcription failed ({self._model_id}): {e}"
+                f"OpenAI batch transcription failed ({self._model_id}, {type(e).__name__})"
             ) from e
 
         usage = payload.get("usage") if isinstance(payload, dict) else None
@@ -208,9 +208,9 @@ class OpenAIChatTranscriber:
             response.raise_for_status()
             payload = response.json()
         except Exception as e:
-            logger.error(f"OpenAI chat-audio transcription failed ({self._model_id}): {e}")
+            logger.error(f"OpenAI chat-audio transcription failed ({self._model_id}, {type(e).__name__})")
             raise TranscriptionError(
-                f"OpenAI batch transcription failed ({self._model_id}): {e}"
+                f"OpenAI batch transcription failed ({self._model_id}, {type(e).__name__})"
             ) from e
 
         usage = payload.get("usage") if isinstance(payload, dict) else None

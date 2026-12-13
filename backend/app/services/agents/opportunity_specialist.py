@@ -101,7 +101,7 @@ async def _fetch_knowledge_context(
             continue
         context = await adapter.fetch_context(db)
         if not context:
-            logger.warning(f"[opportunity_specialist] knowledge source '{source.name}' empty, skipping")
+            logger.warning("[opportunity_specialist] skipping empty knowledge source")
             continue
         contexts.append(f"## Source: {adapter.source_name}\n{context}" if len(sources) > 1 else context)
 

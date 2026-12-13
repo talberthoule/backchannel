@@ -57,7 +57,7 @@ def convert_to_markdown(content: bytes, filename: str) -> str:
         )
         markdown = (result.markdown or "").strip()
     except Exception as e:
-        logger.warning(f"[markdown_conversion] in-memory conversion failed for '{filename}': {e}")
+        logger.warning("[markdown_conversion] in-memory conversion failed (%s)", type(e).__name__)
         markdown = _convert_via_tempfile(content, ext)
 
     if not markdown:

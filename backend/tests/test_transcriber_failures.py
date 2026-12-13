@@ -45,8 +45,14 @@ class BatchTranscriberFailureTests(unittest.IsolatedAsyncioTestCase):
             model_id="gemini-3.5-flash-lite", client=_client(_FailingModels())
         )
 
-        with self.assertRaises(TranscriptionError):
+        with (
+            self.assertLogs("app.services.batch_transcriber", level="ERROR") as logs,
+            self.assertRaises(TranscriptionError) as caught,
+        ):
             await transcriber.transcribe_segment(_speech_pcm())
+        self.assertNotIn("API key not valid", str(caught.exception))
+        self.assertNotIn("API key not valid", "\n".join(logs.output))
+        self.assertIn("RuntimeError", str(caught.exception))
 
     async def test_short_segment_returns_none_without_provider_call(self):
         transcriber = BatchTranscriber(

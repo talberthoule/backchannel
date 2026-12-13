@@ -37,7 +37,7 @@ def char_budget(source: KnowledgeSource | None) -> int:
             if isinstance(override, int) and override > 0:
                 return override
         except (json.JSONDecodeError, AttributeError):
-            logger.warning(f"[knowledge] invalid config JSON on source '{source.name}', using default budget")
+            logger.warning("[knowledge] invalid source configuration, using default budget")
     return settings.KNOWLEDGE_CONTEXT_CHAR_BUDGET
 
 

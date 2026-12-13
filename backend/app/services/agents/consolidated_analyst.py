@@ -404,11 +404,11 @@ class ConsolidatedAnalystAgent:
             if imported:
                 # Never mark an import complete on a provider or validation failure.
                 raise
-            logger.error(f"[consolidated_analyst] API call failed: {e}")
+            logger.error("[consolidated_analyst] API call failed (%s)", type(e).__name__)
             if isinstance(e, (json.JSONDecodeError, ValidationError)):
                 self.last_outcome = {
                     "kind": "parse_failed",
-                    "detail": f"The structured reply was not usable: {e}",
+                    "detail": "The structured reply could not be parsed.",
                     "items": 0,
                 }
             else:
@@ -434,8 +434,7 @@ class ConsolidatedAnalystAgent:
             itype = item.get("item_type")
             if itype not in self.enabled_types:
                 logger.warning(
-                    "[consolidated_analyst] dropped item: item_type=%r is not enabled",
-                    itype,
+                    "[consolidated_analyst] dropped item: disabled item_type"
                 )
                 continue
             item["agent_source"] = AGENT_SOURCE_BY_TYPE.get(itype, "consolidated_analyst")
@@ -517,17 +516,15 @@ class ConsolidatedAnalystAgent:
             question = item.get("question")
             if not isinstance(question, str) or not question.strip():
                 logger.warning(
-                    "[consolidated_analyst] dropped item: question=%r must be "
-                    "a non-empty string",
-                    question,
+                    "[consolidated_analyst] dropped item: expected non-empty "
+                    "question (received %s)",
+                    type(question).__name__,
                 )
                 continue
             itype = normalize_type_slug(item.get("item_type", ""))
             if not itype:
                 logger.warning(
-                    "[consolidated_analyst] dropped item: item_type=%r cannot "
-                    "be normalized to a slug",
-                    item.get("item_type"),
+                    "[consolidated_analyst] dropped item: cannot normalize item_type"
                 )
                 continue
             item["item_type"] = itype

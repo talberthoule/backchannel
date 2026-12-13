@@ -103,8 +103,8 @@ class ConsolidatedAnalystStructuredOutputTests(unittest.IsolatedAsyncioTestCase)
         self.assertEqual([], items)
         messages = "\n".join(logs.output)
         self.assertIn("entry_type=str", messages)
-        self.assertIn("question=None", messages)
-        self.assertIn("item_type='???'", messages)
+        self.assertIn("question (received NoneType)", messages)
+        self.assertIn("cannot normalize item_type", messages)
 
 
 class _Result:

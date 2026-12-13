@@ -306,6 +306,7 @@ class BriefingSynthesisAsyncTests(unittest.IsolatedAsyncioTestCase):
     async def test_generate_json_google_retries_with_json_contract(self):
         client = FakeGoogleClient()
         with (
+            self.assertLogs(llm.logger, level="WARNING") as logs,
             patch.object(llm.genai, "Client", return_value=client),
             patch.object(llm, "record_token_usage", new=AsyncMock()),
         ):
@@ -318,6 +319,7 @@ class BriefingSynthesisAsyncTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual("Outcome", parsed.top_outcomes[0].title)
         self.assertEqual(2, len(client.calls))
+        self.assertNotIn("schema rejected", "\n".join(logs.output))
         retry_prompt = client.calls[1]["contents"]
         self.assertIn("Required JSON Contract", retry_prompt)
         self.assertIn("top_outcomes", retry_prompt)

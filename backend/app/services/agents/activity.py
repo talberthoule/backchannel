@@ -50,9 +50,28 @@ def saved_outcome(last_outcome: dict | None, *, produced: int, saved: int) -> di
     }
 
 
+def _output_limit(exc: Exception) -> bool:
+    # Older endpoints used RuntimeError before LLMReplyTruncated existed.
+    return isinstance(exc, LLMReplyTruncated) or (
+        isinstance(exc, RuntimeError) and bool(exc.args)
+        and isinstance(exc.args[0], str) and "hit its output limit" in exc.args[0]
+    )
+
+
+def safe_error_detail(exc: Exception) -> str:
+    """Never copy request URLs, prompts or SQL parameters into activity or drain results."""
+    if _output_limit(exc):
+        return "The model hit its output limit before finishing the reply."
+    if isinstance(exc, (asyncio.TimeoutError, httpx.TimeoutException)):
+        return "The model did not answer in time."
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"Provider returned HTTP {exc.response.status_code}."
+    return type(exc).__name__
+
+
 def classify_error(exc: Exception, model_id: str = "") -> dict:
-    detail = str(exc) or type(exc).__name__
-    if isinstance(exc, LLMReplyTruncated):
+    detail = safe_error_detail(exc)
+    if _output_limit(exc):
         return {
             "kind": "truncated",
             "detail": detail,
@@ -180,7 +199,7 @@ class ActivityRegistry:
                 {"type": "agent_activity", "data": self.snapshot()}
             )
         except Exception as exc:
-            logger.debug("Agent activity snapshot send failed: %s", exc)
+            logger.debug("Agent activity snapshot send failed: %s", type(exc).__name__)
 
     async def cycle_started(self, slug: str):
         record = self._agents[slug]

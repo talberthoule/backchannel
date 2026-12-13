@@ -31,7 +31,7 @@ class EventBus:
         try:
             await handler(data)
         except Exception as e:
-            logger.error(f"Event handler error: {e}")
+            logger.error("Event handler error (%s)", type(e).__name__)
 
 
 class CooldownSubscriber:
@@ -78,7 +78,7 @@ class CooldownSubscriber:
         try:
             await self._handler(batch)
         except Exception as e:
-            logger.error(f"CooldownSubscriber handler error: {e}")
+            logger.error("CooldownSubscriber handler error (%s)", type(e).__name__)
 
     def stop(self):
         """Cancel pending timers."""

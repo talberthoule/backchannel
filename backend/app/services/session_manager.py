@@ -43,7 +43,7 @@ async def get_document_summaries(session_id: uuid.UUID, db: AsyncSession) -> str
         try:
             summary = await summarize_document(doc.gemini_file_uri, session_id=session_id)
         except Exception as e:
-            logger.error(f"Failed to summarize {doc.filename}: {e}")
+            logger.error("Document summarization failed (%s)", type(e).__name__)
             summaries.append(f"### {doc.filename}\n(Summary unavailable)")
             continue
         doc.summary = summary

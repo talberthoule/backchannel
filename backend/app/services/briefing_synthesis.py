@@ -293,7 +293,7 @@ async def run_session_synthesis(
                 system=system,
             )
         except Exception as exc:
-            logger.error("[%s] briefing lens failed: %s", slug, exc)
+            logger.error("[%s] briefing lens failed: %s", slug, type(exc).__name__)
             errors.append(f"{slug}: {_failure_text(cfg.model_id, exc)}")
             return None
 
@@ -337,12 +337,12 @@ async def run_session_synthesis(
             system=arbiter_system,
         )
     except Exception as exc:
-        logger.error("[brief_arbiter] failed: %s", exc)
+        logger.error("[brief_arbiter] failed: %s", type(exc).__name__)
         errors.append(f"{BRIEF_ARBITER_SLUG}: {_failure_text(arbiter_cfg.model_id, exc)}")
         return await _persist_error_synthesis(
             session_id,
             mode,
-            "; ".join(errors) or str(exc),
+            "; ".join(errors),
             {
                 BRIEF_MEETING_LENS_SLUG: getattr(meeting_cfg, "model_id", ""),
                 BRIEF_DISCOVERY_LENS_SLUG: getattr(discovery_cfg, "model_id", ""),
@@ -722,7 +722,7 @@ def _failure_text(model_id: str, exc: Exception) -> str:
     """Actionable one-line failure text for briefing status strings."""
     if isinstance(exc, PROVIDER_ERROR_TYPES):
         return provider_error_message(provider_for(model_id), exc)
-    return str(exc)
+    return f"Briefing failed ({type(exc).__name__}). Check the model connection and retry."
 
 
 def _response_contract(response_schema: type[BaseModel]) -> str:

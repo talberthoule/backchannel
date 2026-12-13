@@ -136,7 +136,7 @@ class ObjectionHandlerCycleTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertEqual(len(items), 1)
-        self.assertIn("question=None", "\n".join(logs.output))
+        self.assertIn("question (received NoneType)", "\n".join(logs.output))
         self.assertIn("entry_type=str", "\n".join(logs.output))
 
 

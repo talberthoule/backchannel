@@ -151,11 +151,11 @@ async def _handle_audio_frame(
             )
         return True
     except Exception as exc:
-        logger.exception("Audio frame handling failed")
+        logger.error("Audio frame handling failed (%s)", type(exc).__name__)
         await _send_status(
             websocket,
             "audio_error",
-            f"One audio frame could not be processed: {exc}",
+            f"One audio frame could not be processed ({type(exc).__name__})",
             details={"track": track},
         )
         return False
