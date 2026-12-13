@@ -10,10 +10,10 @@ delivered through `https://downloads.backchannel.page/`.
 | --- | --- | --- |
 | Docker Compose | Source commit or tag; users rebuild locally | Public source-built `backend` and `frontend` images; no container registry image is published |
 | Documentation site | Push to `master` changing site/docs inputs | Cloudflare deploy of `backchannel.page`, `admin.backchannel.page`, and `downloads.backchannel.page` |
-| Desktop | `scripts/release_desktop.ps1 -Version vX.Y.Z` after an annotated tag exists | Windows and Linux build locally while macOS builds in GitHub; each smoke-tested platform publishes to private R2 as soon as it finishes. The `desktop-release.yml` workflow's `platforms` input can instead build and publish any platform entirely inside GitHub when local egress to the R2 storage domain is blocked |
+| Desktop | `scripts/release_desktop.ps1 -Version vX.Y.Z` after an annotated tag exists | GitHub Actions builds, smoke-tests and publishes each pending platform independently to private R2. |
 
-The coordinator dispatches the macOS workflow and builds Windows before Linux.
-The protected macOS publication job is the only GitHub job with R2 credentials.
+The coordinator dispatches one manual workflow for the pending platforms.
+Only the protected platform publication jobs receive R2 credentials.
 A normal `master` push does not rebuild desktop bundles. GitHub releases keep
 source tags and notes only; they never contain executable files.
 
@@ -165,7 +165,7 @@ R2 API token with Object Read & Write permission; Cloudflare exposes its
 S3-compatible writer credentials as access-key and secret fields. Do not reuse
 or expand the site deployment token.
 
-The publisher environment, whether local or the protected macOS publish job,
+Each protected platform publication job
 must provide `BACKCHANNEL_RELEASE_SIGNING_URL`,
 `CLOUDFLARE_ACCESS_CLIENT_ID`, and `CLOUDFLARE_ACCESS_CLIENT_SECRET`. The
 protected job uses `-SigningMode Remote`; never expose those credentials to the
@@ -176,16 +176,14 @@ token. The signing Worker verifies the Access issuer and audience, then
 requires the JWT `common_name` to exactly match that token's client ID before
 it reads the request body or signing secret.
 
-The local coordinator also requires `CLOUDFLARE_ACCOUNT_ID`,
-`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_RELEASES_BUCKET` as
-user-scoped environment variables. Set the signer URL to the exact endpoint
-above and provide the Access client ID and secret in the same shell. The
-coordinator clears the four R2 values and both Access values before setup,
-build, and smoke subprocesses; it restores only the R2 values for publication
-preflight and all six values around each explicit platform publisher call.
-Never print their values. It also requires Python 3.12, Node 24.x,
-authenticated `gh`, a reachable Docker engine reporting `linux/x86_64`, and
-clean `master` synchronized with `origin/master`.
+The coordinator needs a clean synchronized `master`, Git, authenticated
+`gh`, PowerShell, Node 24.x and read access to R2. Supply
+`CLOUDFLARE_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
+and `R2_RELEASES_BUCKET` in the operator environment. Prefer a read-only
+key. The coordinator clears these variables and any Access service
+credentials from child processes, restoring only the R2 values for the
+initial and final metadata reads. Keep signing credentials in the protected
+production environment. Never print secrets.
 
 ### Genesis key and stage-three cutover
 
@@ -394,7 +392,7 @@ using the provider's current wording and links.
 Never move or replace a published tag. Correct a bad release with a new patch
 tag.
 
-### 2. Run the hybrid desktop release
+### 2. Run the hosted desktop release
 
 Run the coordinator from clean synchronized `master`:
 
@@ -422,42 +420,35 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command '& ./scripts/release_desk
 under `-Command` reports `ConfirmPreference=None`, under `-File`
 `ConfirmPreference=High`.
 
-### Publishing platforms from GitHub instead
+The coordinator verifies the local and remote annotated tag, checks the
+release identity and platform manifests through the checked-in R2 client,
+then dispatches all pending platforms in a single workflow. It matches the
+controller commit and a unique correlation ID before watching. Windows and
+macOS build on native runners. Linux builds in the pinned release container.
+All three smoke-test the real archive before the handoff.
 
-When the local network cannot reach `*.r2.cloudflarestorage.com` (some
-corporate networks block the storage domain by SNI; this stranded the v0.5.3
-Windows and Linux publication), any platform can be built and published
-entirely inside GitHub by dispatching the desktop workflow directly with the
-`platforms` input:
+The coordinator checks R2 again even if the watch failed. Read its platform
+summary and inspect the linked run for cleanup failures. A valid sibling
+survives another platform's failure. Retry only pending platforms. Conflicting
+immutable metadata requires investigation. The coordinator updates GitHub
+notes once every platform has valid metadata.
+
+### Direct dispatch when the operator cannot reach R2
+
+If the operator network blocks the R2 storage domain, verify which platforms
+are missing using the public portal and prior workflow results. Dispatch only
+those platforms with the annotated tag's peeled commit and a fresh correlation
+ID. The manual workflow defaults to macOS alone when platforms are omitted.
 
 ```bash
 gh workflow run desktop-release.yml --ref master \
     -f "release_ref=vX.Y.Z" -f "expected_commit=<peeled tag commit>" \
-    -f "correlation_id=<32 hex>" -f "platforms=windows-x64 linux-x64"
+    -f "correlation_id=<32 hex>" -f "platforms=windows-x64 linux-x64 macos-arm64"
 ```
 
-Each platform follows the macOS pattern exactly: a credential-free build job
-verifies the annotated tag, builds from the tag source, runs the platform's
-native and archive smokes, and hands the archive to the protected publisher
-through a SHA-256-keyed Actions cache that a cleanup job deletes afterwards.
-The publisher derives `commit` and `published_at` from the same annotated tag
-as every other publication path, so platforms published locally and from
-GitHub for one version stay byte-consistent. The input defaults to
-`macos-arm64`, which keeps the coordinator's own dispatch building only macOS
-while Windows and Linux build locally; never list a platform in a dispatch
-while the coordinator is also building it locally, or the two publications
-race to create conflicting immutable metadata.
-
-The run ends with a per-platform outcome summary. Read that rather than the
-exit code alone; cleanup failures after a successful publish are warnings and
-deliberately do not change the exit status, because this checkout is
-OneDrive-synced and its worktree is routinely locked.
-
-It verifies the immutable local and remote annotated tag, checks existing R2
-metadata, dispatches macOS, builds and immediately publishes Windows, then
-builds and immediately publishes Linux. One platform failure does not roll
-back or block valid siblings. Rerunning the coordinator skips platforms whose
-immutable metadata already matches.
+Avoid overlapping dispatches for the same platform. Inspect the protected
+publisher results and publish the matching GitHub notes once all platforms
+are verified. A later coordinator run with read access skips published builds.
 
 Every platform publisher performs this fail-closed sequence:
 
@@ -478,14 +469,11 @@ Every platform publisher performs this fail-closed sequence:
 8. Conditionally advance monotonic `releases/latest.json` last, using its ETag
    or `If-None-Match: *`; an older version never replaces a newer Latest.
 
-The macOS handoff is a non-secret Actions cache entry keyed as
-`backchannel-macos-{run_id}-{run_attempt}-{commit}-{sha256}`. A fresh protected
-macOS runner restores only that full key with no fallback, verifies its SHA-256,
-and publishes it. A separate secret-free cleanup job deletes the cache by exact
-ID after publication, including publisher failure paths. GitHub's cache eviction
-is the fallback for whole-workflow cancellation or runner loss.
-The coordinator may still delete legacy one-day handoff artifacts from older
-completed runs. Neither cleanup path deletes R2 objects.
+Each handoff uses a non-secret Actions cache entry keyed by platform, run,
+attempt, commit and SHA-256. A fresh protected runner restores only that
+key, verifies its SHA-256 and publishes it. A separate secret-free cleanup
+job deletes the exact cache ID, including after a publisher failure. Cache
+eviction covers whole-workflow cancellation or runner loss.
 
 To retry an already-built Windows or Linux asset directly, first resolve the
 same immutable tag commit and timestamp, then invoke its publisher:
@@ -523,7 +511,7 @@ split under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Do not call the release complete until every platform build and publication
 passes, each platform appears in the entitled portal as soon as it completes,
-downloads match manifest sizes and SHA-256 values, the macOS cache is deleted,
+downloads match manifest sizes and SHA-256 values, the platform caches are deleted,
 the public release page and source-only GitHub notes are live, and a Compose
 build from the source tag succeeds.
 
@@ -594,4 +582,4 @@ and never deletes old assets.
   metadata unchanged and repair the notes without attaching files.
 - Keep every GitHub source tag and release-note page permanently. GitHub
   Releases have no executable attachments and this workflow creates no Actions
-  artifacts; the temporary macOS cache follows the bounded cleanup policy above.
+  artifacts; each temporary platform cache follows the bounded cleanup policy above.

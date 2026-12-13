@@ -19,9 +19,8 @@ on:
       platforms:
         description: >-
           Space-separated platform ids to build and publish (macos-arm64,
-          windows-x64, linux-x64). The default keeps coordinator dispatches
-          macOS-only; pass the others to publish from GitHub when local
-          egress to the R2 storage domain is blocked.
+          windows-x64, linux-x64). The coordinator passes only pending
+          platforms. Manual runs without a selection retain the macOS default.
         required: false
         type: string
         default: macos-arm64

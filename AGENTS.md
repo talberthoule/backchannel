@@ -42,14 +42,14 @@ docker-compose down -v
 Releases span source-built Docker images, the Cloudflare documentation site,
 and tag-built Linux x64, macOS arm64, and Windows x64 desktop bundles. Follow
 `docs/releasing.md` and run `scripts/release_desktop.ps1 -Version vX.Y.Z` from
-clean synchronized `master`. The coordinator builds Windows and Linux locally
-and dispatches the credential-free macOS build. A fresh protected macOS runner
-restores its exact checksum-verified cache handoff and publishes it; a separate
-secret-free cleanup job deletes the exact cache ID. Each smoke-tested platform
-is published independently through immutable progressive R2 metadata. Historical
-aggregate manifests remain supported, but aggregate and progressive metadata
-must not coexist for one version. A `master` push does not update existing
-desktop downloads. GitHub releases keep source tags and notes only.
+clean synchronized `master`. The coordinator verifies immutable metadata,
+dispatches all pending platforms to GitHub Actions, watches the correlated
+run and checks R2 again before publishing notes. Each credential-free build
+hands its smoke-tested archive to a fresh protected publisher through a
+SHA-256-verified cache. A separate cleanup job deletes that exact cache ID.
+Never mix aggregate and progressive metadata for one version. A `master`
+push leaves existing desktop downloads unchanged. GitHub releases keep
+source tags and notes only.
 
 The checked-in `scripts/r2-object.mjs` client is the sole release object
 transport. Do not publish release objects with Amazon Web Services command-line
@@ -58,9 +58,8 @@ tools or SDKs.
 New desktop platform manifests include a canonical Ed25519-signed public update
 descriptor. Keep private signing material outside the repository, deploy D1
 migration `0004_release_update_grants.sql` before enabling update grants, and
-run the native archive smoke before publication. Windows and Linux run locally;
-macOS runs against the real `.app` archive in the credential-free build before
-protected publication.
+run the native archive smoke on each platform before protected publication.
+Linux uses the release container on a hosted runner.
 
 ### Docs site and private admin
 

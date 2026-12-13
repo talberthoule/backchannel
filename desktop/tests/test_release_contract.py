@@ -122,22 +122,19 @@ def _triggers_and_inputs():
 
 
 class ReleaseContractTests(unittest.TestCase):
-    def test_local_coordinator_is_tag_pinned_progressive_and_failure_isolated(self):
+    def test_coordinator_dispatches_only_missing_platforms_and_checks_readback(self):
         for value in (
-            "SupportsShouldProcess", "worktree add --detach", "^{commit}",
-            "taggerdate", "Get-ReleasePublicationState", "Remove-StaleMacArtifacts",
+            "SupportsShouldProcess", "^{commit}", "taggerdate", "Get-ReleasePublicationState",
             "workflow run desktop-release.yml", "correlation_id", "displayTitle",
-            "Build-WindowsRelease",
-            "Build-LinuxRelease", "publish_release_platform.ps1",
-            "Backchannel-windows-x64.zip", "Backchannel-linux-x64.tar.gz",
+            "Get-PendingPlatforms -State $state", "platforms=$selection",
             "run watch", "release view", "$failures", "finally",
         ):
             self.assertIn(value, COORDINATOR)
-        main = COORDINATOR[COORDINATOR.index("$localPending") :]
-        self.assertLess(
-            main.index("Build-WindowsRelease"), main.index("Build-LinuxRelease")
-        )
-        self.assertLess(main.index("Build-LinuxRelease"), main.index("run watch"))
+        for value in ("worktree add", "Build-WindowsRelease", "Build-LinuxRelease",
+                      "publish_release_platform.ps1", "Compress-Archive", "docker.exe"):
+            self.assertNotIn(value, COORDINATOR)
+        self.assertLess(COORDINATOR.index("run watch"), COORDINATOR.index("$after = Invoke-WithR2Credentials"))
+        self.assertLess(COORDINATOR.index("Desktop release is incomplete"), COORDINATOR.index("release create"))
 
     def test_linux_release_container_builds_smokes_and_exports_one_tarball(self):
         for value in (
@@ -159,11 +156,7 @@ class ReleaseContractTests(unittest.TestCase):
             LINUX_DOCKERFILE.index("pyinstaller desktop/backchannel.spec"),
             LINUX_DOCKERFILE.index("COPY --from=controller"),
         )
-        self.assertIn('--build-context "controller=$ControllerScripts"', COORDINATOR)
-        self.assertIn(
-            '-ControllerScripts (Join-Path $repoRoot "desktop\\scripts")',
-            COORDINATOR,
-        )
+        self.assertIn("--build-context controller=controller/desktop/scripts", WORKFLOW)
 
     def test_workflow_is_dispatch_only_with_one_gated_triple_per_platform(self):
         triggers, inputs = _triggers_and_inputs()
@@ -182,12 +175,10 @@ class ReleaseContractTests(unittest.TestCase):
         for name in ("release_ref", "expected_commit", "correlation_id"):
             with self.subTest(input=name):
                 self.assertIn("required: true", inputs[name])
-        # The coordinator dispatches without a platforms value while it builds
-        # Windows and Linux locally, so the default has to stay macOS-only or
-        # one coordinator run would publish those platforms from both paths.
+        # Preserve the old manual default. The coordinator always passes the pending subset.
         self.assertIn("required: false", inputs["platforms"])
         self.assertIn("\n        default: macos-arm64\n", inputs["platforms"])
-        self.assertNotIn("platforms=", COORDINATOR)
+        self.assertIn("platforms=$selection", COORDINATOR)
 
         jobs = _jobs()
         expected = sorted(
@@ -495,10 +486,8 @@ class ReleaseContractTests(unittest.TestCase):
 
     def test_every_native_archive_runs_the_production_update_smoke(self):
         self.assertTrue(UPDATE_SMOKE.is_file())
-        windows_zip = COORDINATOR.index("Compress-Archive")
-        windows_smoke = COORDINATOR.index("smoke_update_archive.py")
-        self.assertLess(windows_zip, windows_smoke)
-        self.assertIn("--platform windows-x64 --archive $AssetPath", COORDINATOR)
+        windows_zip = WORKFLOW.index("Compress-Archive")
+        self.assertLess(windows_zip, WORKFLOW.index("smoke_update_archive.py --platform windows-x64"))
 
         linux_archive = LINUX_DOCKERFILE.index(
             'tar -C dist -czf "/out/Backchannel-linux-x64.tar.gz" Backchannel'

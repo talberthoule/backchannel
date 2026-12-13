@@ -29,9 +29,8 @@ $requiredFunctions = @(
     "Resolve-ReleaseTag",
     "Get-ReleasePublicationState",
     "Invoke-GhJson",
-    "Remove-StaleMacArtifacts",
-    "Build-WindowsRelease",
-    "Build-LinuxRelease"
+    "Get-PendingPlatforms",
+    "Start-HostedRelease"
 )
 $definitions = @{}
 foreach ($name in $requiredFunctions) {
@@ -153,105 +152,58 @@ Assert-True $gitignore.Contains("release-assets/") `
     "Versioned local release assets are not ignored"
 foreach ($value in @(
     "SupportsShouldProcess",
-    "worktree add --detach",
-    "^{commit}",
-    "taggerdate",
-    "workflow run desktop-release.yml",
-    "correlation_id",
-    "displayTitle",
-    "desktop-release.yml",
-    "publish_release_platform.ps1",
-    "CLOUDFLARE_ACCESS_CLIENT_ID",
-    "CLOUDFLARE_ACCESS_CLIENT_SECRET",
-    "Backchannel-windows-x64.zip",
-    "Backchannel-linux-x64.tar.gz",
-    "run watch",
-    "release view",
-    "Windows x64 host is required",
-    "finally"
+    "^{commit}", "taggerdate", "workflow run desktop-release.yml",
+    "correlation_id", "displayTitle", "run watch", "release view", "finally"
 )) {
     Assert-True $source.Contains($value) "Coordinator is missing contract text: $value"
 }
-$main = $source.Substring($source.IndexOf('$localPending'))
-Assert-True $source.Contains(
-    '$state = Invoke-WithR2Credentials -Credentials $r2Credentials'
-) "Access credentials were exposed during R2 preflight"
-$publisherScopes = [regex]::Matches(
-    $source,
-    'Invoke-WithR2Credentials -Credentials \$releaseCredentials -Command \{\s+& \$publisher'
-)
-Assert-True ($publisherScopes.Count -eq 2) `
-    "Access credentials were not scoped to the two local publisher calls"
-Assert-True ($main.IndexOf("Build-WindowsRelease") -lt $main.IndexOf("Build-LinuxRelease")) `
-    "Windows must be attempted before Linux"
-Assert-True ($main.IndexOf("Build-LinuxRelease") -lt $main.IndexOf("run watch")) `
-    "Local publication must not wait for macOS"
-Assert-True $main.Contains('-Dockerfile (Join-Path $repoRoot "desktop\Dockerfile.release-linux")') `
-    "Linux must use controller tooling while building the exact tagged source"
-Assert-True $main.Contains('worktree add --detach $sourceRoot $tag.Commit') `
-    "Release worktree must use the already-verified peeled commit"
-Assert-True $source.Contains('Join-Path $PSScriptRoot "..\desktop\scripts\smoke_test.py"') `
-    "Windows must use the current controller smoke gate against the tagged bundle"
-Assert-True $main.Contains('Verifying release worktree commit') `
-    "Release worktree HEAD is not verified after creation"
-foreach ($platformId in @("windows-x64", "linux-x64")) {
-    Assert-True $main.Contains('elseif ($state["' + $platformId + '"] -eq "Pending")') `
-        "Completed $platformId metadata does not skip its build"
+foreach ($forbidden in @("worktree add", "Build-WindowsRelease", "Build-LinuxRelease",
+        "publish_release_platform.ps1", "docker.exe", "npm.cmd", "python.exe")) {
+    Assert-True (-not $source.Contains($forbidden)) "Coordinator still uses local build path: $forbidden"
 }
-Assert-True $source.Contains('elseif ($state["macos-arm64"] -eq "Pending")') `
-    "Completed macOS metadata does not skip dispatch"
-Assert-True $source.Contains('Invoke-Checked "Waiting for macOS release"') `
-    "macOS watch does not use the native command wrapper"
-Assert-True $source.Contains('$releaseExists = $LASTEXITCODE -eq 0') `
-    "Missing GitHub releases are not handled as an expected status"
-
-. ([scriptblock]::Create($definitions["Remove-StaleMacArtifacts"]))
-
-$now = [DateTimeOffset]::Parse("2026-07-15T18:00:00Z")
-$script:Artifacts = @(
-    [pscustomobject]@{ id = 1; name = "Backchannel-macos-arm64.zip"; created_at = "2026-07-14T17:00:00Z"; workflow_run = [pscustomobject]@{ id = 101 } },
-    [pscustomobject]@{ id = 2; name = "Backchannel-macos-arm64.zip"; created_at = "2026-07-15T17:00:00Z"; workflow_run = [pscustomobject]@{ id = 102 } },
-    [pscustomobject]@{ id = 3; name = "Backchannel-macos-arm64.zip"; created_at = "2026-07-14T17:00:00Z"; workflow_run = [pscustomobject]@{ id = 103 } },
-    [pscustomobject]@{ id = 4; name = "Unrelated.zip"; created_at = "2026-07-14T17:00:00Z"; workflow_run = [pscustomobject]@{ id = 104 } },
-    [pscustomobject]@{ id = 5; name = "Backchannel-macos-arm64.zip"; created_at = "2026-07-14T17:00:00Z"; workflow_run = [pscustomobject]@{ id = 105 } }
-)
-$script:Runs = @{
-    101 = [pscustomobject]@{ path = ".github/workflows/desktop-release.yml"; status = "completed" }
-    102 = [pscustomobject]@{ path = ".github/workflows/desktop-release.yml"; status = "completed" }
-    103 = [pscustomobject]@{ path = ".github/workflows/another.yml"; status = "completed" }
-    105 = [pscustomobject]@{ path = ".github/workflows/desktop-release.yml"; status = "in_progress" }
-}
-$script:Deleted = [Collections.Generic.List[int]]::new()
-$script:FailGh = $false
-
-function Invoke-GhJson {
-    param([Parameter(Mandatory = $true)][string[]]$Arguments)
-    if ($script:FailGh) {
-        throw "simulated gh failure"
+Assert-True ([regex]::Matches($source, 'Invoke-WithR2Credentials -Credentials \$r2Credentials').Count -eq 2) `
+    "R2-only credentials must be scoped to preflight and final readback"
+Assert-True (-not $source.Contains('Invoke-WithR2Credentials -Credentials $releaseCredentials')) `
+    "Signing credentials reached a coordinator subprocess"
+Assert-True ($source.IndexOf('run watch') -lt $source.IndexOf('$after = Invoke-WithR2Credentials')) `
+    "Must recheck immutable storage after the workflow"
+Assert-True ($source.IndexOf('throw "Desktop release is incomplete') -lt $source.IndexOf('release create')) `
+    "Must not announce an incomplete release"
+. ([scriptblock]::Create($definitions["Get-PendingPlatforms"]))
+. ([scriptblock]::Create($definitions["Start-HostedRelease"]))
+$probe = @{ "macos-arm64" = "Pending"; "linux-x64" = "Pending"; "windows-x64" = "Pending" }
+$pending = @(Get-PendingPlatforms -State $probe)
+Assert-True (($pending -join " ") -ceq "windows-x64 linux-x64 macos-arm64") "Wrong fresh release selection"
+$script:dispatchCount = 0
+$script:Gh = {
+    $global:LASTEXITCODE = 0
+    if ($args[0] -eq "workflow") {
+        $script:dispatchCount++
+        $script:selection = @($args | Where-Object { $_ -like "platforms=*" })[0]
+        $script:correlation = @($args | Where-Object { $_ -like "correlation_id=*" })[0].Split("=")[1]
+        return
     }
-    $endpoint = $Arguments[-1]
-    if ($Arguments -contains "DELETE") {
-        $script:Deleted.Add([int]($endpoint -replace '^.*/', ''))
-        return $null
-    }
-    if ($endpoint -match '/runs/(?<id>[0-9]+)$') {
-        return $script:Runs[[int]$Matches.id]
-    }
-    return ,@([pscustomobject]@{ artifacts = $script:Artifacts })
+    $now = [DateTimeOffset]::UtcNow.ToString("o")
+    $title = "Desktop release v1.2.3 ($script:correlation)"
+    $runs = @(
+        @{ databaseId=11; headSha="different"; displayTitle=$title; createdAt=$now }
+        @{ databaseId=12; headSha="expected"; displayTitle="unrelated"; createdAt=$now }
+        @{ databaseId=13; headSha="expected"; displayTitle=$title; createdAt=$now }
+    )
+    ConvertTo-Json -InputObject $runs -Compress
 }
-
-Remove-StaleMacArtifacts -Repository "owner/repo" -Now $now
-Assert-True ($script:Deleted.Count -eq 1) "Cleanup deleted the wrong number of artifacts"
-Assert-True ($script:Deleted[0] -eq 1) "Cleanup did not select only the stale exact artifact"
-
-$script:FailGh = $true
-$failurePropagated = $false
-try {
-    Remove-StaleMacArtifacts -Repository "owner/repo" -Now $now
-} catch {
-    $failurePropagated = $_.Exception.Message.Contains("simulated gh failure")
-}
-Assert-True $failurePropagated "Artifact API failure did not block cleanup"
+$run = Start-HostedRelease -Version v1.2.3 -Commit ("a" * 40) -Head expected -Platforms $pending
+Assert-True ($run -eq 13 -and $script:dispatchCount -eq 1) "Wrong correlation or duplicate dispatch"
+Assert-True ($script:selection -ceq "platforms=windows-x64 linux-x64 macos-arm64") "Wrong dispatch input"
+$probe["linux-x64"] = "Failed"
+$probe["macos-arm64"] = "Completed"
+Assert-True ((@(Get-PendingPlatforms -State $probe) -join " ") -ceq "windows-x64") "Retry included immutable siblings"
+$probe["windows-x64"] = "Completed"
+Assert-True (@(Get-PendingPlatforms -State $probe).Count -eq 0) "Nothing eligible for retry"
+$probe.Remove("windows-x64")
+$invalid = $false
+try { Get-PendingPlatforms -State $probe } catch { $invalid = $true }
+Assert-True $invalid "Incomplete preflight metadata did not fail closed"
 
 . ([scriptblock]::Create($definitions["Test-ExactProperties"]))
 . ([scriptblock]::Create($definitions["Read-ReleaseJson"]))
@@ -336,21 +288,6 @@ $state = Get-ReleasePublicationState `
     -Bucket "test-bucket" -Client "ignored.mjs"
 Assert-True ($state["windows-x64"] -eq "Failed") `
     "Platform metadata without release identity did not fail"
-
-# --- ALP-268: cleanup must never be mistaken for a failed release ------------
-# v0.5.0 published both local platforms and then exited 255 because this
-# OneDrive-synced checkout held a lock on the release worktree. An operator or
-# any automation reading that status would conclude the release failed, and the
-# natural response - re-run - is aimed at immutable R2 objects.
-$cleanup = $source.Substring($source.LastIndexOf('$env:PATH = $oldPath'))
-Assert-True ($cleanup -notmatch 'throw "Refusing to remove release worktree') `
-    "A locked release worktree can still throw out of cleanup"
-Assert-True ($cleanup -notmatch 'throw "Refusing release cleanup') `
-    "A cleanup path check can still throw after a successful publish"
-Assert-True $cleanup.Contains('$global:LASTEXITCODE = $exitCodeBeforeCleanup') `
-    "Cleanup does not restore the pre-cleanup exit code"
-Assert-True ($cleanup.IndexOf("catch") -gt 0) `
-    "Cleanup is not wrapped in a catch, so a locked temp directory still escapes"
 
 # The outcome has to be readable without decoding an exit code at all.
 foreach ($platformId in @("windows-x64", "linux-x64", "macos-arm64")) {

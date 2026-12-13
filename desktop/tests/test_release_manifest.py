@@ -153,9 +153,21 @@ class ReleaseManifestTests(unittest.TestCase):
         (self.asset_dir / "extra.txt").unlink()
         target = self.asset_dir / ASSETS[0][2]
         target.unlink()
-        target.symlink_to(self.asset_dir / ASSETS[1][2])
-        with self.assertRaisesRegex(ValueError, "symlink"):
-            self.manifest()
+        try:
+            target.symlink_to(self.asset_dir / ASSETS[1][2])
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1314:
+                raise
+            # Windows without Developer Mode forbids creating the fixture.
+            # Simulate only the target's file type. CI exercises a real link.
+            target.write_bytes(b"not empty")
+            original = Path.is_symlink
+            with mock.patch.object(Path, "is_symlink", lambda p: p == target or original(p)):
+                with self.assertRaisesRegex(ValueError, "symlink"):
+                    self.manifest()
+        else:
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                self.manifest()
 
         target.unlink()
         target.write_bytes(b"")

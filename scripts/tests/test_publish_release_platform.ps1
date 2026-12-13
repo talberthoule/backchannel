@@ -8,6 +8,18 @@ function Assert-True {
     }
 }
 
+# The hosted coordinator delegates each publication to a protected job.
+$workflow = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "../../.github/workflows/desktop-release.yml"))
+Assert-True ($workflow -match '(?m)^  workflow_dispatch:') "Manual release dispatch missing"
+Assert-True ($workflow -notmatch '(?m)^  (push|pull_request|schedule):') "Unexpected automatic release trigger"
+foreach ($platform in @("macos", "linux", "windows")) {
+    $job = [regex]::Match($workflow, "(?ms)^  publish-${platform}:.*?(?=^  cleanup-${platform}:)").Value
+    Assert-True ($job -match 'environment: production') "Unprotected $platform publication"
+    Assert-True ($job -match 'group: backchannel-r2-publish') "Missing publication lock for $platform"
+    Assert-True ($job -match "publish_release_platform.ps1 .* -PlatformId $platform-.* -SigningMode Remote") `
+        "Wrong hosted publisher for $platform"
+}
+
 function Assert-Sequence {
     param([string[]]$Actual, [string[]]$Expected, [string]$Message)
     $same = $Actual.Count -eq $Expected.Count
