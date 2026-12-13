@@ -1,0 +1,91 @@
+{
+  "context": "A vendor and a public library are scoping a trial of self-service book returns.",
+  "speakers": [
+    {"name": "Kim", "role": "Vendor project lead", "speaker_type": "team"},
+    {"name": "Ivo", "role": "Library operations lead", "speaker_type": "external"},
+    {"name": "Ren", "role": "Library finance lead", "speaker_type": "external"},
+    {"name": "Val", "role": "Library accessibility lead", "speaker_type": "external"}
+  ],
+  "windows": [
+    [
+      ["Kim", "We are here to decide which branch should try a self-service book return."],
+      ["Ivo", "Can you explain how the receipt is issued?"],
+      ["Kim", "Readers can print a receipt or leave without one."],
+      ["Ivo", "Thanks, that answers my question."]
+    ],
+    [
+      ["Kim", "Our starting offer covers four branches for twelve thousand dollars."],
+      ["Ivo", "Ren has the purchasing figures."],
+      ["Ren", "I checked the funds set aside for the trial."],
+      ["Ren", "I cannot approve twelve thousand dollars. Our spending limit is six thousand."]
+    ],
+    [
+      ["Kim", "One machine for one branch would cost five thousand dollars including installation."],
+      ["Ren", "That solves the budget issue. I approve the five thousand dollar option."],
+      ["Ivo", "We choose Harbor branch for the one-machine pilot."],
+      ["Kim", "Agreed. We will trial one machine at Harbor for five thousand dollars."]
+    ],
+    [
+      ["Kim", "We could put the new machine at the entrance."],
+      ["Val", "I measured the width of the entrance this morning."],
+      ["Kim", "The installer would place it by the main doors."],
+      ["Val", "I reject that placement. It blocks the wheelchair route."]
+    ],
+    [
+      ["Kim", "Can we move the machine to the reading room instead?"],
+      ["Val", "Yes, that keeps the wheelchair route clear."],
+      ["Ivo", "The reading room is the agreed location."],
+      ["Kim", "I will send a revised floor plan to Val by Monday."]
+    ],
+    [
+      ["Kim", "Our standard installation slot starts at noon on a weekday."],
+      ["Ren", "The installation is included in the quote."],
+      ["Kim", "The work requires shutting down the returns desk."],
+      ["Ivo", "We cannot close the returns desk during opening hours. A noon installation will not work."]
+    ],
+    [
+      ["Kim", "We can install after closing at no extra charge."],
+      ["Ivo", "After closing works. We have settled the installation time."],
+      ["Val", "Which languages should the audio instructions include?"],
+      ["Ivo", "That language list is still undecided."]
+    ],
+    [
+      ["Kim", "We normally keep a copy of the reader's library card number."],
+      ["Ivo", "This trial is subject to the library privacy policy."],
+      ["Kim", "Storage is part of our standard configuration."],
+      ["Ivo", "I will not allow the machine to go live while it stores card numbers. We still need proof that storage is disabled."]
+    ],
+    [
+      ["Kim", "We would like to begin the trial next week."],
+      ["Ivo", "Val handles the accessibility review."],
+      ["Kim", "Is the proposed start acceptable?"],
+      ["Val", "No. We cannot start before the tactile controls pass inspection, and they have not been tested."]
+    ],
+    [
+      ["Ivo", "I will book the tactile inspection by Friday."],
+      ["Val", "What daily return volume would justify expanding the pilot?"],
+      ["Ren", "We have no expansion threshold yet."],
+      ["Kim", "Thanks everyone. I have the notes."]
+    ]
+  ],
+  "expected": {
+    "objection_turns": [8, 16, 24, 32, 36],
+    "top_outcomes": [
+      {"turns": [10, 11, 12], "fact": "One machine at Harbor branch for $5,000."},
+      {"turns": [18, 19], "fact": "The machine goes in the reading room."},
+      {"turns": [25, 26], "fact": "Installation will be after closing."}
+    ],
+    "risks_blockers": [
+      {"turns": [32], "fact": "No launch without proof that card number storage is off."},
+      {"turns": [36, 37], "fact": "The tactile controls must pass inspection before launch."}
+    ],
+    "action_plan": [
+      {"turns": [20], "owner": "Kim", "fact": "Send the revised floor plan to Val by Monday."},
+      {"turns": [37], "owner": "Ivo", "fact": "Book the tactile inspection by Friday."}
+    ],
+    "unresolved_discovery_questions": [
+      {"turns": [27, 28], "fact": "Which languages should the audio instructions include?"},
+      {"turns": [38, 39], "fact": "What daily volume would justify expansion?"}
+    ]
+  }
+}
