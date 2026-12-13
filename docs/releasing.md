@@ -359,11 +359,22 @@ Once authorized signing is in place, replace `-ExpectUnsigned` in the
 reviewed controller with `-SignerSha256` (the approved leaf certificate's
 SHA-256 fingerprint) and `-SignToolPath` (the absolute path to the trusted
 Windows SDK tool). Keep the pin and executable path independent of the
-release archive and dispatch inputs. The signed path requires a valid
+release archive and dispatch inputs. The verifier checks the tool's original
+filename and embedded Microsoft signature before invoking it. The signed path requires a valid
 embedded signature from that certificate and a clean
 [SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)
 `verify /pa /all /tw` result for each file. Test with a real signed
 archive before switching policy. Rotate the pin through review.
+
+The **Desktop release controls** job in the Tests workflow runs the R2
+transport, migration, publisher, coordinator and Windows ZIP policy suites
+without release credentials. It also runs the signed-file check in PowerShell
+7 against the Windows SDK's MakeAppx executable and rejects a wrong pin.
+Only the test derives the expected pin from the SDK fixture. A passing test
+does not establish that Backchannel has a signing certificate or that a
+release was signed. To run the SDK check locally, use
+`./scripts/tests/test_authenticode.ps1` with the Windows SDK installed, or
+pass `-SdkBin` pointing to its x64 directory.
 
 ## Release checklist
 

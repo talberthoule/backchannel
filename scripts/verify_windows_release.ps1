@@ -18,26 +18,15 @@ function Confirm-ReleaseExecutable {
         $info.ProductVersion -cne $ExpectedVersion -or $info.FileVersion -cne $ExpectedVersion) {
         throw "Incorrect product, filename or version resource for $ExpectedName ($ExpectedVersion)"
     }
-    $signature = Get-AuthenticodeSignature -LiteralPath $Path
     if ($ExpectUnsigned) {
+        $signature = Get-AuthenticodeSignature -LiteralPath $Path
         if ($signature.Status -ne 'NotSigned') {
             throw "Unexpected signature on the unsigned release path for $ExpectedName"
         }
         Write-Host "$ExpectedName $ExpectedVersion is unsigned as declared"
         return
     }
-    if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode') {
-        throw "Missing or invalid embedded Authenticode signature for $ExpectedName"
-    }
-    $hash = [Security.Cryptography.SHA256]::Create()
-    try {
-        $fingerprint = [BitConverter]::ToString($hash.ComputeHash($signature.SignerCertificate.RawData)).Replace('-', '')
-    } finally {
-        $hash.Dispose()
-    }
-    if ($fingerprint -ne $SignerSha256) { throw "Unexpected signer for $ExpectedName" }
-    & $SignToolPath verify /pa /all /tw $Path
-    if ($LASTEXITCODE -ne 0) { throw "SignTool verification failed for $ExpectedName" }
+    & "$PSScriptRoot/verify_authenticode.ps1" -Path $Path -SignerSha256 $SignerSha256 -SignToolPath $SignToolPath
     Write-Host "$ExpectedName $ExpectedVersion passed Windows signature verification"
 }
 

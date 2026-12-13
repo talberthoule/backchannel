@@ -52,6 +52,35 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: python -m unittest discover -s tests
 
+  release-checks:
+    name: Desktop release controls
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      # The PowerShell 5.1 tests use local fixtures and fake publication clients.
+      # No release environment, desktop dispatch, artifact upload or signing key.
+      - name: R2 transport
+        run: node --test scripts/tests/r2-object.test.mjs
+      - name: Release migration
+        run: powershell.exe -NoProfile -NonInteractive -File scripts/tests/test_migrate_releases_to_r2.ps1
+      - name: Immutable platform publisher
+        run: powershell.exe -NoProfile -NonInteractive -File scripts/tests/test_publish_release_platform.ps1
+      - name: Release coordinator
+        run: powershell.exe -NoProfile -NonInteractive -File scripts/tests/test_release_desktop.ps1
+      - name: Windows ZIP and signature policies
+        run: powershell.exe -NoProfile -NonInteractive -File scripts/tests/test_verify_windows_release.ps1
+      - name: Verify a signed Windows SDK sample with SignTool
+        shell: pwsh
+        run: ./scripts/tests/test_authenticode.ps1
+
   integrations:
     name: Local MCP stdio contract
     runs-on: ubuntu-latest
