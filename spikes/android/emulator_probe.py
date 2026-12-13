@@ -6,6 +6,7 @@ from io import BytesIO
 import json
 import re
 from pathlib import Path
+from statistics import median
 import struct
 import subprocess
 import time
@@ -78,29 +79,58 @@ async def report_services(driver):
         print(pkg, "installed" if present else "absent", flush=True)
 
 
+def sample_counters(rows):
+    # Only accept numeric telemetry. A model name or response is not a metric.
+    for row in rows:
+        for field in ("generation_ms", "input_tokens", "total_token_limit"):
+            value = row.get(field)
+            if value is not None and (type(value) is not int or not 0 <= value <= 2**31 - 1):
+                raise RuntimeError("Invalid Nano measurement")
+        count, limit = row.get("input_tokens"), row.get("total_token_limit")
+        skipped = row.get("no_output_space") is True
+        if limit == 0 or skipped != (count is not None and limit is not None and count >= limit):
+            raise RuntimeError("Inconsistent Nano token limit")
+        if skipped and ("generation_ms" in row or "schema_valid" in row):
+            raise RuntimeError("Unexpected generation for skipped request")
+    limits = {row["total_token_limit"] for row in rows if row.get("total_token_limit") is not None}
+    if len(limits) > 1:
+        raise RuntimeError("Nano token limit changed during the sweep")
+    valid = [r for r in rows if r.get("schema_valid") is True]
+    inputs = [r["input_tokens"] for r in valid if r.get("input_tokens") is not None]
+    times = [r["generation_ms"] for r in valid if r.get("generation_ms") is not None]
+    return (f"total token limit {next(iter(limits), 'unknown')}, "
+            f"skipped for length {sum(r.get('no_output_space') is True for r in rows)}, "
+            f"largest valid input in tokens {max(inputs, default='unknown')}, "
+            f"median valid generation in ms {median(times) if times else 'unknown'}")
+
+
 def summarize_synthetic(raw, status):
     # Print only counters, never a generated answer, transcript or an arbitrary field.
     rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
-    if not rows or len(rows) > 21 or any(row.get("private") is not False for row in rows):
+    if not rows or len(rows) > 21 or any(not isinstance(row, dict) or row.get("private") is not False
+                                         for row in rows):
         raise RuntimeError("Missing or non-synthetic Nano report")
-    if {row["fixture"] for row in rows} != {1, 2, 3}:
+    if any(type(row.get("fixture")) is not int for row in rows) or {row["fixture"] for row in rows} != {1, 2, 3}:
         raise RuntimeError("Incomplete Nano fixture set")
     valid = sum(row.get("schema_valid") is True for row in rows)
     if not status.endswith(f" {valid} of {len(rows)} schema valid"):
         raise RuntimeError("Nano totals disagree with the UI")
-    matches = sum(row.get("expected_detection") is True for row in rows)
+    print("Synthetic Nano", sample_counters(rows), flush=True)
+    matches = sum(row.get("schema_valid") is True and row.get("expected_detection") is True for row in rows)
     positive = [row for row in rows if row["fixture"] in (1, 2)]
-    buyer = sum(row.get("buyer_attributed") is True for row in positive)
+    buyer = sum(row.get("schema_valid") is True and row.get("buyer_attributed") is True for row in positive)
     print(f"Synthetic detection matches {matches}/{len(rows)}, buyer attribution {buyer}/{len(positive)}",
           flush=True)
 
 
 def feature_statuses(raw):
-    expected = ("speech_basic", "speech_advanced", "conversation_summary")
+    expected = ("speech_basic", "speech_advanced", "conversation_summary", "structured_output")
     states = ("unavailable", "downloadable", "downloading", "available", "timeout", "unknown", "error")
     result = json.loads(raw)
     if not isinstance(result, dict) or result.keys() != set(expected):
         raise RuntimeError("Unexpected capability report")
+    if result["structured_output"] in ("downloadable", "downloading"):
+        raise RuntimeError("Invalid structured output capability")
     if not all(result[key] in states for key in expected):
         raise RuntimeError("Invalid capability status")
     return ", ".join(f"{key}={result[key]}" for key in expected)
@@ -111,11 +141,11 @@ async def check_nano(driver, nano_only):
     result = await find(driver, r"Nano (unavailable|requires download|downloading|finished.*|error.*|status unknown)",
                         timeout=1600 if nano_only else 100)
     status = result["text"]
-    print(status, flush=True)
-    if status.startswith(("Nano error", "Nano status unknown")):
+    if not re.fullmatch(r"Nano (unavailable|requires download|downloading|finished . [0-9]{1,2} of [0-9]{1,2} schema valid)", status):
         raise RuntimeError("Inconclusive Nano availability")
+    print(status, flush=True)
     features = await driver.execute_shell(f"run-as {APP} cat files/features.json")
-    print("ML Kit preferences, English:", feature_statuses(features), flush=True)
+    print("ML Kit features", feature_statuses(features), flush=True)
     if status.startswith("Nano finished"):
         raw = await driver.execute_shell(f"run-as {APP} cat files/nano.jsonl")
         summarize_synthetic(raw, status)

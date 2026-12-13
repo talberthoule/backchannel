@@ -1,7 +1,10 @@
 package page.backchannel.spike
 
 import android.content.Context
+import com.google.mlkit.genai.common.ExperimentalGenAiApi
 import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.prompt.Feature
+import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.speechrecognition.SpeechRecognition
 import com.google.mlkit.genai.speechrecognition.SpeechRecognizerOptions.Mode
 import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
@@ -57,8 +60,18 @@ private suspend fun summaryStatus(context: Context) = feature {
     }
 }
 
-suspend fun recordFeatures(context: Context) {
+@OptIn(ExperimentalGenAiApi::class)
+private suspend fun structuredStatus(model: GenerativeModel) = feature {
+    if (Feature.STRUCTURED_OUTPUT in model.getAvailableFeatures()) {
+        FeatureStatus.AVAILABLE
+    } else {
+        FeatureStatus.UNAVAILABLE
+    }
+}
+
+suspend fun recordFeatures(context: Context, model: GenerativeModel) {
     val results = JSONObject()
+        .put("structured_output", structuredStatus(model))
         .put("speech_basic", speechStatus(Mode.MODE_BASIC))
         .put("speech_advanced", speechStatus(Mode.MODE_ADVANCED))
         .put("conversation_summary", summaryStatus(context))

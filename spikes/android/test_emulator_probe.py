@@ -34,13 +34,32 @@ class NanoDiagnostics(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, "non-synthetic"):
             probe.summarize_synthetic("\n".join(map(json.dumps, rows)), status)
 
+    def test_reports_advertised_limit_separately_from_usable_input(self):
+        good = dict(total_token_limit=4096, input_tokens=2000, generation_ms=750, schema_valid=True)
+        skipped = dict(total_token_limit=4096, input_tokens=4096, no_output_space=True)
+        output = probe.sample_counters([
+            good, skipped, dict(good, generation_ms=500), dict(good, generation_ms=45000,
+                                                              input_tokens=3000, schema_valid=False),
+        ])
+        self.assertIn("total token limit 4096", output)
+        self.assertIn("skipped for length 1", output)
+        self.assertIn("largest valid input in tokens 2000", output)
+        self.assertIn("median valid generation in ms 625", output)
+        self.assertIn("total token limit unknown", probe.sample_counters([{}]))
+        for changed in (dict(good, total_token_limit=8192), dict(skipped, generation_ms=1),
+                        dict(good, generation_ms="content"), dict(good, input_tokens=False),
+                        dict(skipped, no_output_space=False), dict(good, total_token_limit=0)):
+            with self.assertRaises(RuntimeError):
+                probe.sample_counters([good, changed])
+
     def test_capabilities_are_independent_and_unknown_data_is_rejected(self):
         report = dict(speech_basic="available", speech_advanced="unavailable",
-                      conversation_summary="downloadable")
+                      conversation_summary="downloadable", structured_output="available")
         result = probe.feature_statuses(json.dumps(report))
         for name, state in report.items():
             self.assertIn(f"{name}={state}", result)
-        for changed in ({"other": "unknown"}, {"speech_basic": "unexpected value"}):
+        for changed in ({"other": "unknown"}, {"speech_basic": "unexpected value"},
+                        {"structured_output": "downloading"}):
             with self.assertRaises(RuntimeError):
                 probe.feature_statuses(json.dumps({**report, **changed}))
 
@@ -49,7 +68,8 @@ class NanoDiagnostics(unittest.IsolatedAsyncioTestCase):
         responses = {
             "getprop ro.kernel.qemu": "1",
             f"run-as {probe.APP} cat files/features.json": json.dumps(dict(
-                speech_basic="available", speech_advanced="unavailable", conversation_summary="unavailable")),
+                speech_basic="available", speech_advanced="unavailable", conversation_summary="unavailable",
+                structured_output="error")),
         }
         device.execute_shell.side_effect = lambda cmd: responses.get(cmd, "")
         with (

@@ -66,16 +66,23 @@ relaunches the probe for one more check. This interval is a diagnostic
 choice. A freshly provisioned device may need longer to fetch configuration.
 No account, AICore download or cloud inference is requested.
 
-Before the synthetic Prompt check, the app checks three ML Kit capabilities
-separately. It asks for Basic and Advanced speech recognition with en-US
+Before the synthetic Prompt check, the app checks whether ML Kit lists
+[structured output](https://developers.google.com/ml-kit/genai/prompt/android/structured-output)
+among the current model's features. An error or timeout is inconclusive.
+The check does not activate a schema or generate a reply. It asks for Basic and Advanced speech recognition with en-US
 and an English conversation summary with one bullet. Only feature status is
 requested. The two speech modes have [different hardware requirements](https://developers.google.com/ml-kit/genai/speech-recognition/android#supported_devices).
-The report in files/features.json contains the three statuses only. The
+The report in files/features.json contains only those four statuses. The
 driver rejects unexpected fields and values. The erase action removes it.
 
 A successful run means the availability check worked. Only **Nano finished**
-indicates an attempted synthetic sweep. Read the valid schema, detection
-and buyer attribution counts separately. An unavailable result is useful for
+indicates an attempted synthetic sweep. A malformed synthetic reply does
+not stop later sizes. Timeouts, model errors and inputs that use the entire
+reported token limit stop that fixture. The driver reports skipped requests,
+the largest input with a valid reply and median generation time for valid
+replies. The [SDK token limit](https://developers.google.com/android/reference/com/google/mlkit/genai/prompt/GenerativeModel#getTokenLimit())
+covers input and output together. A missing limit stays unknown. Read the
+schema, detection and buyer attribution counts separately. An unavailable result is useful for
 testing the app's response to a missing service. It gives no latency, context
 or accuracy measurement. The driver verifies erasure and uninstalls the probe.
 

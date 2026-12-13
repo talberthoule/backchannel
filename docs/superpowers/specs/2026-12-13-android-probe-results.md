@@ -138,6 +138,57 @@ there first. For any supported run, record the model name, input tokens,
 latency, JSON format, detection and speaker attribution separately.
 Never move the private meeting to a hosted test device.
 
+### Token limit and structured output
+
+A further Windows cold boot of the Android 17 image tested
+[structured output availability](https://developers.google.com/ml-kit/genai/prompt/android/structured-output)
+using ML Kit Prompt 1.0.0. The advertised feature list omitted
+`STRUCTURED_OUTPUT`. The Prompt API also returned unavailable. The same
+result held after a 45-second wait and relaunch. Artemis verified erasure
+and removed the APK. No schema request ran.
+
+The probe now records the [combined input and output limit](https://developers.google.com/android/reference/com/google/mlkit/genai/prompt/GenerativeModel#getTokenLimit())
+when available on a working model. No such measurement is available here.
+
+The synthetic sweep skips a request that leaves no room for a reply and
+continues testing larger sizes after a malformed response. It reports
+the largest input that returned a valid object and the median time for
+valid replies separately. Malformed JSON may be a formatting problem at
+any input size. A successful parse cannot demonstrate accurate detection.
+
+### Local desktop comparison
+
+The [Chrome Prompt API](https://developer.chrome.com/docs/ai/prompt-api)
+provides a separate way to test prompts when the Android model cannot run.
+These observations apply only to Windows 11 and Chrome 158.0.8127.108.
+After downloading the model, an isolated browser profile ran offline.
+Each trial used a fresh session clone. Neither the desktop model version
+nor its token budget establishes what a physical phone can do.
+
+The probe's three fictional endings covered price resistance, timing
+resistance and a neutral thank-you. Each ending ran at five lengths from
+512 to 16,384 characters. The largest measured request used 6,354 of
+9,216 reported tokens. The first 32,768-character sample needed 12,012
+tokens and was skipped before generation.
+
+| Method | Valid objects | Positive windows detected | Neutral false alerts | Median generation |
+| --- | ---: | ---: | ---: | ---: |
+| Plain text | 0/15 | Unscored | Unscored | 8,495 ms |
+| [Constrained output](https://developer.chrome.com/docs/ai/structured-output-for-prompt-api) | 15/15 | 10/10 | 5/5 | 8,856 ms |
+
+All plain replies included Markdown fences. Only eight of ten positive
+constrained replies had exactly one objection assigned to the buyer.
+The same three endings were repeated at different lengths. This is a
+format and sensitivity check, with very few independent examples.
+
+A separate experiment classified only the last buyer reply. It detected
+all eight objections and misclassified three of eight neutral replies.
+Median generation was 549 ms. This task omitted response drafting and
+most of the context. Compare both tasks on the target phone with new
+ordinary questions and resolved objections before choosing a model.
+
+## Recommendation
+
 | Path | Decision |
 | --- | --- |
 | On the tested images | No agent qualifies for Nano. Show unavailable and skip analysis. |
