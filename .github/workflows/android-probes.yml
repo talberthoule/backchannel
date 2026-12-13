@@ -26,6 +26,7 @@ jobs:
           python-version: '3.12'
       - name: Build the isolated probe with the hosted Android SDK
         run: |
+          python -m unittest test_player_probe
           bash build_debug.sh
       - name: Prepare the disposable emulator and pinned Google Artemis driver
         run: |
@@ -58,4 +59,4 @@ jobs:
           timeout 180 adb -s emulator-5554 wait-for-device || { tail -30 "$RUNNER_TEMP/avd.log"; exit 1; }
           timeout 240 bash -c 'until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
           adb -s emulator-5554 shell input keyevent 82
-          "$RUNNER_TEMP/artemis/.venv/bin/python" emulator_probe.py emulator-5554 "$PROBE_APK"
+          "$RUNNER_TEMP/artemis/.venv/bin/python" emulator_probe.py emulator-5554 "$PROBE_APK" "$PLAYER_APK"

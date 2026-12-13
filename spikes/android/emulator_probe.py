@@ -1,5 +1,6 @@
 """Only for a disposable, English-language AOSP emulator. No models or cloud."""
 import asyncio
+from contextlib import AsyncExitStack
 from io import BytesIO
 import re
 from pathlib import Path
@@ -12,6 +13,8 @@ import xml.etree.ElementTree as ET
 
 from adbutils import AdbClient
 from artemis.drivers.android.adb_driver import AndroidAdbDriver
+
+from player_probe import PLAYER, check_audio, playing, start_player
 
 APP = "page.backchannel.spike"
 
@@ -40,50 +43,71 @@ async def tap(driver, label, packages=(APP,)):
         raise RuntimeError("Artemis could not tap " + label)
 
 
-async def capture(driver, serial, label, mode):
+async def capture(driver, serial, label, mode, expected_hz, player_mode):
+    uid, start = await playing(driver, player_mode)
     await tap(driver, label)
     # Only on this clean emulator, only for our synthetic tone source.
     await tap(driver, "Start now|Start recording|Share screen", ("com.android.systemui", "android"))
-    outcome = await find(driver, rf"({mode} · .*|Capture failed.*|Capture unavailable.*)", timeout=40)
+    outcome = await find(driver, rf"({re.escape(mode)} · .*|Capture failed.*|Capture unavailable.*)", timeout=40)
     print(outcome["text"], flush=True)
     if not outcome["text"].startswith(mode):
         raise RuntimeError("Capture could not run")
     raw = subprocess.check_output(["adb", "-s", serial, "exec-out", "run-as", APP, "cat", "files/probe.wav"])
     with wave.open(BytesIO(raw)) as data:
         frames = data.getnframes()
-        assert data.getnchannels() == 1 and data.getsampwidth() == 2 and data.getframerate() == 48000
-        assert 6 * 48000 <= frames <= 8 * 48000
-        peak = max(abs(v[0]) for v in struct.iter_unpack("<h", data.readframes(frames)))
+        if (data.getnchannels(), data.getsampwidth(), data.getframerate()) != (1, 2, 48000):
+            raise RuntimeError("Unexpected recording format")
+        if not 6 * 48000 <= frames <= 8 * 48000:
+            raise RuntimeError("Unexpected recording duration")
+        pcm = data.readframes(frames)
+        if len(pcm) != frames * 2:
+            raise RuntimeError("Truncated WAV")
+        peak = check_audio([v[0] for v in struct.iter_unpack("<h", pcm)], expected_hz)
+    final_uid, end = await playing(driver, player_mode)
+    if final_uid != uid or end - start < 4 * 48000:
+        raise RuntimeError("Independent playback stopped during the recording")
     print(f"{mode} WAV · {frames} frames · peak {peak}", flush=True)
-    return peak
 
 
-async def probe(serial, apk):
+async def probe(serial, apk, player):
     if not re.fullmatch(r"emulator-\d+", serial):
         raise RuntimeError("Only an Android emulator is permitted")
     driver = AndroidAdbDriver(serial, AdbClient())
     await driver.connect()
-    if (await driver.execute_shell("getprop ro.kernel.qemu")).strip() != "1":
-        raise RuntimeError("Refusing to run on a physical device")
-    # The runner provisions a new AVD, with no accounts or meetings.
-    for prop in ("ro.product.model", "ro.build.version.release", "ro.build.version.sdk"):
-        print(prop, await driver.execute_shell("getprop " + prop), flush=True)
-    subprocess.run(["adb", "-s", serial, "install", "-g", str(apk)], check=True)
-    try:
+    async with AsyncExitStack() as cleanup:
+        cleanup.push_async_callback(driver.disconnect)
+        if (await driver.execute_shell("getprop ro.kernel.qemu")).strip() != "1":
+            raise RuntimeError("Refusing to run on a physical device")
+        # The runner provisions a new AVD, with no accounts or meetings.
+        for prop in ("ro.product.model", "ro.build.version.release", "ro.build.version.sdk"):
+            print(prop, await driver.execute_shell("getprop " + prop), flush=True)
+        for package, path in ((APP, apk), (PLAYER, player)):
+            if "package:" in await driver.execute_shell(f"pm path {package} 2>/dev/null || true"):
+                raise RuntimeError("A fresh AVD with no existing probes is required")
+            subprocess.run(["adb", "-s", serial, "install", "-g", str(path)], check=True)
+            cleanup.callback(subprocess.run, ["adb", "-s", serial, "uninstall", package], check=True)
         await driver.launch_app(APP)
         await tap(driver, "Test Nano")
         nano = await find(driver, "Nano (unavailable|requires download|downloading|finished.*|error.*|status unknown)", timeout=70)
         print(nano["text"], flush=True)
-        positive = await capture(driver, serial, "Record test tone", "tone")
-        blocked = await capture(driver, serial, "Test blocked audio", "blocked")
+        if nano["text"].startswith(("Nano error", "Nano status unknown")):
+            raise RuntimeError("Inconclusive Nano availability")
+        uid, _ = await start_player(driver, "allowed")
+        own_uid = int((await driver.execute_shell(f"run-as {APP} id -u")).strip())
+        if own_uid == uid:
+            raise RuntimeError("Independent playback must use a separate UID")
+        print("Confirmed distinct playback and probe UIDs", flush=True)
+        label = r"Record test player 0\.1"
+        await capture(driver, serial, label, PLAYER, 660, "allowed")
+        await capture(driver, serial, "Record test tone", "tone", 440, "allowed")
+        await capture(driver, serial, "Test blocked audio", "blocked", None, "allowed")
+        await start_player(driver, "blocked")
+        await capture(driver, serial, label, PLAYER, None, "blocked")
         await tap(driver, "Erase local probe data")
         await find(driver, "Ready")
-        assert positive > 100 and blocked <= 1, "Eligible and blocked playback did not separate"
-        assert not nano["text"].startswith(("Nano error", "Nano status unknown")), "Inconclusive availability"
-    finally:
-        await driver.stop_app(APP)
-        await driver.disconnect()
+        if (await driver.execute_shell(f"run-as {APP} ls files")).strip():
+            raise RuntimeError("Probe files remained after erasure")
 
 
 if __name__ == "__main__":
-    asyncio.run(probe(sys.argv[1], Path(sys.argv[2]).resolve(strict=True)))
+    asyncio.run(probe(sys.argv[1], Path(sys.argv[2]).resolve(strict=True), Path(sys.argv[3]).resolve(strict=True)))

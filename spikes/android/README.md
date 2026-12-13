@@ -1,17 +1,23 @@
 # Android diagnostic probes
 
-This disposable debug APK answers two feasibility questions in ALP-390. It
+The debug APK and its test player check Android feasibility in ALP-390. The probe
 does not include Backchannel's database, credentials or a production Android
-application. Do not distribute it. Use a clean emulator for automation.
+application. Do not distribute either APK. Use a clean emulator for automation.
 
 Run **Android diagnostic probes** manually in GitHub Actions. It builds with
-the runner's existing licensed Android SDK, verifies that the merged APK
-has no INTERNET permission, boots an empty Android 13 emulator and uses
+the runner's existing licensed Android SDK, checks that both APKs lack
+INTERNET permission and that the player requests no permissions, then boots
+an empty Android 13 emulator and uses
 [Google Artemis](https://github.com/google/artemis) through its Android ADB
 driver. No model key, global IDE setup or cloud agent is needed. The driver
-tests a generated 440 Hz tone, the same tone with playback capture prohibited,
-and ML Kit Prompt availability. It confirms the projection dialog for the
-fictional test on that disposable AVD only. No WAV or APK is uploaded.
+confirms ML Kit Prompt status and distinct app UIDs. It records a separate
+660 Hz player, then the probe's 440 Hz tone while that player keeps running.
+It checks both frequencies in the middle second and fails if the other tone
+exceeds 5 percent of the selected tone. Both apps also opt out of capture
+in separate tests. Each blocked recording must stay silent throughout.
+The player's playback counter must advance during every recording.
+Artemis confirms the projection dialog only for this synthetic test on the
+disposable AVD. No WAV or APK is uploaded.
 
 ## Local run
 
@@ -19,6 +25,7 @@ Use JDK 17, Python 3.12, Gradle 8.13, Android SDK 36 and a new English API 33
 AOSP x86_64 emulator. From this directory run the following.
 
 ```sh
+python -m unittest test_player_probe
 python prepare.py
 gradle assembleDebug
 ```
@@ -26,9 +33,17 @@ gradle assembleDebug
 The preparation script extracts the production objection template, fills in
 fictional setup fields and leaves the transcript slot empty. Only the
 template belongs in the assets directory. Use the pinned Artemis commit
-and frozen dependencies from the workflow, then run
-`python emulator_probe.py emulator-5554 PATH_TO_DEBUG_APK` inside that
-environment. Never use that driver with a personal device or private data.
+and frozen dependencies from the workflow, then run this command in that
+environment on a fresh AVD.
+
+~~~sh
+python emulator_probe.py emulator-5554 \
+  build/outputs/apk/debug/BackchannelSpike-debug.apk \
+  player/build/outputs/apk/debug/player-debug.apk
+~~~
+
+The driver removes both packages at the end. Never use this driver with a
+personal device or private data.
 
 ## Device check
 

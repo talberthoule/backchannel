@@ -47,7 +47,7 @@ class MainActivity : Activity() {
         text("Captures playback for 8 seconds after Android asks permission. No microphone or video. Each run replaces the private WAV. Get everyone's permission before a call test.")
         button("Record test tone") { consent("tone") }
         button("Test blocked audio") { consent("blocked") }
-        for ((pkg, name) in CONFERENCES) {
+        for ((pkg, name) in PLAYBACK_APPS) {
             val info = runCatching { packageManager.getPackageInfo(pkg, 0) }.getOrNull() ?: continue
             button("Record $name ${info.versionName}") { consent(pkg) }
         }
@@ -146,7 +146,8 @@ class MainActivity : Activity() {
     }
 }
 
-val CONFERENCES = mapOf(
+val PLAYBACK_APPS = mapOf(
+    "page.backchannel.tone" to "test player",
     "com.microsoft.teams" to "Teams", "com.google.android.apps.tachyon" to "Meet",
     "com.google.android.apps.meetings" to "Meet original", "us.zoom.videomeetings" to "Zoom"
 )

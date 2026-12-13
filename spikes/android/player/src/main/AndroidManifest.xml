@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- No launcher, exported component, or permission. Only emulator instrumentation. -->
+    <application android:allowBackup="false" android:allowAudioPlaybackCapture="true"
+        android:label="Backchannel test player" android:usesCleartextTraffic="false"/>
+    <instrumentation android:name=".Player" android:targetPackage="page.backchannel.tone"/>
+</manifest>

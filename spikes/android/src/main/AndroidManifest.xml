@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <queries>
+        <package android:name="page.backchannel.tone"/>
         <package android:name="com.microsoft.teams"/>
         <package android:name="com.google.android.apps.tachyon"/>
         <package android:name="com.google.android.apps.meetings"/>

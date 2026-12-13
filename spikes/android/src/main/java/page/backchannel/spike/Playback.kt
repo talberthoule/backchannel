@@ -38,7 +38,7 @@ class Playback : Service() {
             val permission = requireNotNull(intent?.getParcelableExtra<Intent>("consent"))
             val uid = when (target) {
                 "tone", "blocked" -> applicationInfo.uid
-                in CONFERENCES -> packageManager.getApplicationInfo(target, 0).uid
+                in PLAYBACK_APPS -> packageManager.getApplicationInfo(target, 0).uid
                 else -> error("Unsupported source")
             }
             showNotification()
