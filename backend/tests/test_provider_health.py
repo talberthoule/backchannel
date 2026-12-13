@@ -46,8 +46,8 @@ class FingerprintTests(unittest.TestCase):
         from app.services import secrets
         with mock.patch.object(secrets, "derive_subkey", return_value=b"a" * 32) as derive:
             first = secrets.key_fingerprint("test-key")
-            derive.assert_called_once_with(b"backchannel/provider-test/v1")
-            self.assertTrue(first.startswith("v1:"))
+            derive.assert_called_once_with(b"backchannel/provider-test/v2")
+            self.assertTrue(first.startswith("v2:"))
             self.assertEqual(first, secrets.key_fingerprint("test-key"))
             self.assertNotEqual(first, secrets.key_fingerprint("new-key"))
         with mock.patch.object(secrets, "derive_subkey", return_value=b"b" * 32):
@@ -102,6 +102,20 @@ class ProviderHealthTests(unittest.IsolatedAsyncioTestCase):
         status = await self.health.get_provider_status(self.db, "google")
         self.assertTrue(status["key_available"])
         self.assertFalse(status["connected"])
+
+    async def test_unverified_keys_do_not_pay_for_a_fingerprint(self):
+        self.secrets_store["credentials.google.api_key"] = "stored-key-12345"
+        with mock.patch.object(self.health, "key_fingerprint") as derive:
+            status = await self.health.get_provider_status(self.db, "google")
+            derive.assert_not_called()
+        self.assertFalse(status["connected"])
+
+    async def test_legacy_fingerprint_needs_a_fresh_test(self):
+        self.secrets_store["credentials.google.api_key"] = "stored-key-12345"
+        self.settings_store[self.health._status_key("google")] = "v1:" + "a" * 64
+        status = await self.health.get_provider_status(self.db, "google")
+        self.assertFalse(status["connected"])
+        self.assertTrue(status["key_available"])
 
     async def test_passing_test_marks_connected(self):
         self.secrets_store["credentials.google.api_key"] = "stored-key-12345"

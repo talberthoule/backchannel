@@ -7,6 +7,7 @@ startup tests them and records the outcome, after which a bad key locks its
 provider's models until it is replaced or passes a test.
 """
 
+import asyncio
 import logging
 
 import httpx
@@ -59,7 +60,7 @@ async def run_connection_test(provider: str, key: str, base_url: str = "") -> tu
 
 
 async def record_test_outcome(db, provider: str, key: str, ok: bool) -> None:
-    fingerprint = key_fingerprint(key)
+    fingerprint = await asyncio.to_thread(key_fingerprint, key)
     value = fingerprint if ok else f"{_FAILED_PREFIX}{fingerprint}"
     await set_app_setting(db, _status_key(provider), value)
     await db.commit()
@@ -74,9 +75,9 @@ async def get_provider_status(db, provider: str) -> dict:
     stored = await get_secret(db, f"credentials.{provider}.api_key")
     effective = stored or env_provider_key(provider)
     record = await get_app_setting(db, _status_key(provider))
-    fingerprint = key_fingerprint(effective)
-    connected = bool(effective) and record == fingerprint
-    known_bad = bool(effective) and record == f"{_FAILED_PREFIX}{fingerprint}"
+    fingerprint = await asyncio.to_thread(key_fingerprint, effective) if effective and record else ""
+    connected = bool(fingerprint) and record == fingerprint
+    known_bad = bool(fingerprint) and record == f"{_FAILED_PREFIX}{fingerprint}"
     return {
         "provider": provider,
         "configured": bool(stored),
@@ -113,7 +114,7 @@ async def verify_untested_provider_keys() -> None:
                 if not key:
                     continue
                 record = await get_app_setting(db, _status_key(provider))
-                fingerprint = key_fingerprint(key)
+                fingerprint = await asyncio.to_thread(key_fingerprint, key)
                 if record in (fingerprint, f"{_FAILED_PREFIX}{fingerprint}"):
                     continue
                 base_url = await resolve_base_url(db, provider)

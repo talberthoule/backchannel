@@ -24,7 +24,7 @@ Every plaintext secret that passes through here is registered with
 """
 
 import base64
-import hmac
+import hashlib
 import logging
 import os
 import sys
@@ -322,7 +322,9 @@ def key_fingerprint(value: str) -> str:
     if not value:
         return ""
     try:
-        key = derive_subkey(b"backchannel/provider-test/v1")
+        key = derive_subkey(b"backchannel/provider-test/v2")
     except (MasterKeyUnavailable, OSError):
         key = _PROCESS_FINGERPRINT_KEY
-    return "v1:" + hmac.digest(key, value.encode(), "sha256").hex()
+    # Compatible endpoints can use a human-chosen password as their key.
+    # Derive the salt per installation. Never cache plaintext to speed up checks.
+    return "v2:" + hashlib.pbkdf2_hmac("sha256", value.encode(), key, 600_000).hex()
