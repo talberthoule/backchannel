@@ -1,25 +1,13 @@
 # Backchannel
 
 > Backchannel is a self-hosted, open-source (MIT) AI meeting assistant. It
-> captures meeting audio in the browser, builds a live speaker-attributed
-> transcript using local voice activity detection and speaker embeddings,
-> and runs configurable AI agents (Google Gemini or OpenAI, with optional
-> fully local ONNX transcription) that surface questions, objections,
-> opportunities, and action items while the meeting is still happening.
-> You can also ask the running call a question and get an answer from the
-> conversation so far, without stopping the recording. A PII Shield can
-> replace names, companies and contact details with tokens before anything
-> is stored or shown to a model, local or cloud, so the models read the
-> conversation without reading the people in it.
+> records microphone and optional system or tab audio, saves a speaker-attributed
+> transcript and can surface questions, objections and action items during a call.
+> Local transcription requires no provider key. Analysis and live questions need
+> a text model on a compatible server or a configured cloud provider.
 
-Backchannel is free to run: there is no hosted service and no pricing
-tiers, and self-hosting with Docker Compose (React frontend, FastAPI
-backend, PostgreSQL) requires no account of any kind. The prebuilt desktop
-executables for Windows, macOS, and Linux are a free direct download from
-the public download portal; no account is needed. Bring your own Gemini or OpenAI API key, or transcribe
-fully offline with local ONNX Whisper, Parakeet, Fluid Speech Pro or Nemotron Unified ASR models. Because it is
-self-hosted, meeting audio and transcripts never leave your infrastructure
-except for the model API calls you configure.
+Desktop downloads and Docker Compose are free. Users supply the hardware,
+storage and any paid model services. Record only with permission.
 
 Key facts:
 - License: MIT, source at https://github.com/talberthoule/backchannel
@@ -31,10 +19,14 @@ Key facts:
 - Search completed meeting transcripts and insights, open unanswered questions and find recurring actions. The interface supports 14 languages.
 - [Local speech setup and benchmark](https://backchannel.page/docs/local-speech/) covers downloads, offline comparisons and optional Nemotron 3 speaker identification for new audio imports.
 - Diarization: Silero VAD + WeSpeaker ResNet152 speaker embeddings (local, ONNX)
-- Transcription: Gemini Flash, OpenAI batch audio models, or fully offline
-  ONNX Whisper, Parakeet, Fluid Speech Pro or Nemotron Unified ASR; interim live captions come from Gemini Live or
-  OpenAI Realtime by default, or run on-device with the local Parakeet
-  captioner
+- Transcription starts locally with Whisper Base. Other local options include
+  Parakeet, Whisper Turbo, Fluid Speech Pro and Nemotron Unified ASR. Google
+  and OpenAI transcription require explicit configuration. For interim captions
+  choose a local Parakeet gateway or a supported Google or OpenAI model.
+- During a call, add a file in Documents for Ask. Once Ready for Ask appears,
+  questions can use the summary. Privacy First or PII Shield limits processing
+  to a local excerpt of a text, Markdown or DOCX file. Otherwise uploads use
+  Gemini Files and may incur charges.
 - Text analysis: Google, OpenAI, or any number of self-hosted
   OpenAI-compatible endpoints (Ollama, LM Studio, vLLM, LiteLLM), with
   every served model listed by name in the pickers -- so a deployment can
@@ -47,30 +39,14 @@ Key facts:
   a transcript refiner every 45s that is off by default), and a three-agent
   post-call briefing pass (meeting lens, discovery lens, arbiter) -- each
   with a configurable model, prompt, and trigger
-- PII Shield: personal data is replaced with tokens such as [PERSON_1] at
-  the moment a transcript line, directive, document excerpt, session name or
-  speaker name is written, so every agent, briefing, chat and Ask works from
-  tokenized text and the database itself holds only tokens. It covers
-  people's names, company names, email addresses, phone numbers, payment
-  card and national-identifier numbers, IP addresses and street addresses.
-  Real values live in a vault encrypted under the same master key that
-  protects provider keys, and are restored only on the operator's own
-  screen and in exports explicitly asked for. Detection is entirely local:
-  patterns for structured identifiers, the session's speaker roster, a
-  user-maintained protected-terms list, and an on-device name-recognition
-  model (Xenova/bert-base-NER, about 110 MB) that downloads once and then
-  runs offline. No detection ever makes a cloud call. Because audio cannot
-  be tokenized, the shield holds transcription to a local model and turns
-  off cloud live captions; cloud text models stay usable because they
-  receive tokens only. An optional prompt log records every outbound prompt
-  exactly as it left, badged "tokens only" or "blocked", so the claim is
-  checkable rather than trusted; while the shield is on, a prompt still
-  carrying a vault value is refused before it is sent
-- Transcript refiner: an optional agent that sends the tokenized transcript
-  to any text model, local or cloud, to fix punctuation, casing, sentence
-  boundaries and mishearings, closing the quality gap of local-only
-  transcription. A rewrite is kept only if it carries exactly the original
-  tokens, so no name reaches the model
+- PII Shield keeps audio processing local and can replace detected names,
+  organizations and contact details with per-session tokens. Use Preview to
+  check matches and add aliases. Detection can miss identifiers. Original
+  recordings still contain speech. The encrypted vault permits authorized
+  reveals. Cloud text models can receive surrounding text unless Privacy First
+  is enabled.
+- Transcript Refiner is optional. It can correct punctuation, casing and
+  misheard words. Rewrites must preserve the original set and count of tokens.
 - Cost transparency: a per-session Tokens tab breaks usage down by source
   and by model, pricing cached prompt tokens and audio tokens at their own
   published rates rather than the text rate, and the post-call Overview
@@ -95,21 +71,17 @@ Key facts:
 
 ## Privacy
 
-- [Private meeting AI](https://backchannel.page/private-meeting-ai/): the full account
-  of the PII Shield -- what is tokenized and when, the layered on-device detection,
-  the encrypted vault, the three places a value is decoded, why audio is held to
-  local models while cloud text models stay usable, how to verify the claim with the
-  outbound prompt log, and the limits stated plainly (off by default, detection is
-  not perfect, tokenization is reversible by design, and it governs what models read
-  rather than who can reach the machine)
+- [Private meeting AI](https://backchannel.page/private-meeting-ai/): local detection, tokens,
+  the encrypted vault, authorized reveals, prompt inspection and limits
 - [Three degrees of local](https://backchannel.page/blog/three-degrees-of-local/): where
   each component can run, from local diarization through fully self-hosted analysis
 
 ## How it works
 
 - [Analyst lenses](https://backchannel.page/analyst-lenses/): how the Consolidated
-  Analyst reads the call. Every 40 seconds one request carries the latest 30
-  transcript lines and one prompt section per enabled lens; the reply uses one
+  Analyst reads the call. By default it checks for changes every 40 seconds.
+  A request includes up to 30 segments from the last five minutes and one
+  prompt section per enabled lens. The reply uses one
   fixed shape, each finding tagged with its type and lens. Covers custom lens types,
   the Opportunity lens being left out of meeting types without offering matching,
   and the trade-off that all lenses share one model, cycle, and window
@@ -120,7 +92,7 @@ Key facts:
 - [Desktop release v0.8.0](https://backchannel.page/releases/v0.8.0/): public asset inventory, release notes, install notes, and first-run guidance
 - [All releases](https://backchannel.page/releases/): version history with publish dates and per-release notes
 - [Full documentation as one file](https://backchannel.page/llms-full.txt): every docs page concatenated as plain markdown for agents
-- [Quickstart](https://backchannel.page/docs/quickstart/): Docker Compose setup, local development, migrations, tests
+- [Quickstart](https://backchannel.page/docs/quickstart/): desktop setup, verification, Docker Compose and local development
 - [Architecture](https://backchannel.page/docs/architecture/): the live call path end to end
 - [Agent System](https://backchannel.page/docs/agents/): each agent's trigger, purpose, and configuration
 - [Audio Pipeline](https://backchannel.page/docs/audio-pipeline/): capture format, VAD/diarization, transcription routing
@@ -132,25 +104,25 @@ Key facts:
 
 ## Writing
 
-- [Writing index](https://backchannel.page/blog/): dated, vendor-sourced notes on the AI meeting-assistant category
-- [The free AI notetaker is genuinely free. Here is why I self-host anyway.](https://backchannel.page/blog/self-hosted-ai-notetaker-honest-comparison/) (2026-07-28): sourced competitive research against Fathom, Otter, Read AI, tl;dv, and Avoma that opens with the concessions -- Fathom's free tier really is unlimited, bot-free capture is no longer a differentiator, and real-time in-call AI shipped at Otter and Zoom in July 2026 -- then argues from what survives: where audio is processed, whether a vendor trains on conversations, tactical generated responses vs descriptive live summaries, configurability, and readable source.
-- [Three degrees of local: what "self-hosted" actually means in a meeting assistant](https://backchannel.page/blog/three-degrees-of-local/) (2026-07-28): architecture walk-through showing locality as a three-position spectrum chosen per component. Diarization is always local (Silero VAD plus WeSpeaker ResNet152, ONNX); degree one pairs local diarization with cloud transcription on your own key; degree two runs transcription and live captions fully on-device; degree three points the analysis agents at a self-hosted OpenAI-compatible endpoint (Ollama, LM Studio, vLLM, LiteLLM) so no packet leaves your network. Every claim cited to a file path.
-- [Live meeting AI arrived in one week, and all of it is Enterprise-gated](https://backchannel.page/blog/live-meeting-ai-enterprise-gate/) (2026-07-25): Otter Live Assist (2026-07-21, Otter Enterprise) and Zoom Revenue Accelerator Sales Assist (2026-07-22, Essentials from $66/user/mo and Premium from $99.99/user/mo annual, Essentials dated August) both shipped real-time in-call guidance within 48 hours. Compares the three mechanisms now in market: Zoom pre-configures guidance per topic category via admin setup, Otter grounds it in playbooks and SOPs you supply, and Backchannel generates it from the trailing transcript window. Concedes that pre-authored guidance is more consistent and reviewable.
+- [Writing index](https://backchannel.page/blog/): practical tests and comparisons, revised 2026-12-14
+- [When is it worth hosting your own AI notetaker?](https://backchannel.page/blog/self-hosted-ai-notetaker-honest-comparison/): Compare free recording, file imports, access to older notes and the work of managing your own archive.
+- [Three degrees of local processing in a meeting assistant](https://backchannel.page/blog/three-degrees-of-local/): Trace speech, interim captions, saved text and document questions from the microphone to each model.
+- [What can live meeting AI tell you before you answer?](https://backchannel.page/blog/live-meeting-ai-enterprise-gate/): Test playbooks, generated suggestions and questions about a proposal against a buyer who changes course.
 
 ## Compare
 
-- [Open-source Otter.ai alternative](https://backchannel.page/otter-alternative/): self-hosted transcripts and insights without minute caps
-- [Open-source Granola alternative](https://backchannel.page/granola-alternative/): bot-free capture, self-hosted and real-time
-- [Fireflies.ai alternative without the bot](https://backchannel.page/fireflies-alternative/): live assistance on your own hardware
-- [Backchannel vs Meetily](https://backchannel.page/vs-meetily/): two open-source meeting assistants compared
-- [Open-source meeting assistants](https://backchannel.page/open-source-meeting-assistants/): the self-hosted landscape (Meetily, Anarlog, Amurex, Vibe, Buzz, Backchannel) compared honestly, including when to pick something else
-- [Backchannel vs Anarlog, formerly Hyprnote](https://backchannel.page/vs-anarlog/): local meeting notes and live coaching on macOS, Windows and Linux, with platform-specific transcription options
-- [Fathom alternative](https://backchannel.page/fathom-alternative/): what a generous free tier does and does not cover
-- [Read AI alternative](https://backchannel.page/read-ai-alternative/): meeting intelligence without the auto-join governance problem
-- [Gong and Backchannel](https://backchannel.page/gong-and-backchannel/): not a Gong replacement -- where a live seller-side layer fits under revenue intelligence
-- [Backchannel vs Clari Copilot](https://backchannel.page/vs-clari-copilot/): responses generated against the objection actually raised vs pre-written battlecards
-- [Teams Premium alternative](https://backchannel.page/teams-premium-alternative/): one assistant across every meeting platform instead of one per platform
-- [Plaud alternative](https://backchannel.page/plaud-alternative/): bot-free capture without buying hardware or sending audio to a vendor cloud
+- [Open-source meeting assistants](https://backchannel.page/open-source-meeting-assistants/): Backchannel, Meetily, Anarlog, Vibe, Buzz and Amurex by workflow and license
+- [Backchannel and Meetily](https://backchannel.page/vs-meetily/): Community and Pro features, local speech and speaker labels
+- [Backchannel and Anarlog](https://backchannel.page/vs-anarlog/): Local notes, model keys, sync and the licenses behind each edition
+- [Backchannel and Otter.ai](https://backchannel.page/otter-alternative/): Desktop recording, monthly minutes and live coaching
+- [Backchannel and Fireflies.ai](https://backchannel.page/fireflies-alternative/): Desktop Live Assist, meeting bots and model selection
+- [Backchannel and Read AI](https://backchannel.page/read-ai-alternative/): Calendar auto-join, desktop recording and reporting limits
+- [Backchannel and Granola](https://backchannel.page/granola-alternative/): Personal notes, searchable history and data retention
+- [Backchannel and Fathom](https://backchannel.page/fathom-alternative/): Free recording, meeting summaries and managing your own archive
+- [Backchannel and Plaud](https://backchannel.page/plaud-alternative/): Portable devices, desktop capture and cloud processing
+- [Backchannel and Microsoft Teams](https://backchannel.page/teams-premium-alternative/): Recap prerequisites, tenant policy and cross-platform capture
+- [Backchannel and Gong](https://backchannel.page/gong-and-backchannel/): Shared sales coaching and individual in-call assistance
+- [Backchannel and Clari Copilot](https://backchannel.page/vs-clari-copilot/): Battle Cards, transcript-based suggestions and team review
 
 ## Source
 

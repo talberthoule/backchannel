@@ -94,6 +94,71 @@ test('public agent crew matches the shipped defaults and triggers', () => {
   }
 });
 
+test('architecture diagrams use the seeded live intervals and the same public asset', () => {
+  const diagram = read('../architecture.svg');
+  assert.equal(read('../site/assets/architecture.svg'), diagram);
+  const animated = read('../docs/architecture/backchannel-architecture.svg');
+  for (const [slug, label] of [
+    ['consolidated_analyst', 'Consolidated Analyst'],
+    ['objection_handler', 'Objection Handler'],
+    ['strategic_signals', 'Strategic Signals'],
+  ]) {
+    const agent = seededAgents.split('"slug": "' + slug + '"')[1].split('"slug":')[0];
+    const seconds = agent.match(/"interval_seconds": (\d+)/)[1];
+    for (const source of [diagram, animated]) {
+      assert.match(source.replaceAll('&#183;', ' '), new RegExp(label + '[^<\\d]*' + seconds + '\\s*s\\b'));
+    }
+  }
+});
+
+function graphFor(page) {
+  const data = page.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/);
+  return JSON.parse(data[1])['@graph'];
+}
+
+function plainText(markup) {
+  return markup.replace(/<[^>]+>/g, '').replaceAll('&quot;', '"').replaceAll('&amp;', '&').trim();
+}
+
+test('comparison pages are linked, cite sources and publish the visible FAQ', () => {
+  const hub = read('../site/open-source-meeting-assistants/index.html');
+  const paths = customerFiles.filter(path =>
+    /\/(?:[^/]+-alternative|vs-[^/]+|gong-and-backchannel|open-source-meeting-assistants)\/index.html$/.test(path));
+  assert.ok(paths.length >= 12);
+  for (const path of paths) {
+    const page = read(path);
+    if (page !== hub) {
+      assert.ok(hub.includes('href="/' + path.split('/').at(-2) + '/"'), path);
+    }
+    const copy = page.split('<main>')[1].split('</main>')[0];
+    assert.match(copy, /<a href="https:\/\/(?!downloads\.backchannel\.page|github\.com\/talberthoule\/)/, path);
+    const faq = graphFor(page).find(item => item['@type'] === 'FAQPage');
+    const visible = [...copy.matchAll(/<div class="faq-item">\s*<h3>(.*?)<\/h3>\s*<p>(.*?)<\/p>/g)]
+      .map(([, question, answer]) => [plainText(question), plainText(answer)]);
+    assert.ok(visible.length > 0, path);
+    assert.deepEqual(visible, faq.mainEntity.map(item => [item.name, item.acceptedAnswer.text]), path);
+  }
+});
+
+test('writing index preserves publication dates and matches each updated article', () => {
+  const index = read('../site/blog/index.html');
+  const blog = graphFor(index).find(item => item['@type'] === 'Blog');
+  for (const post of blog.blogPost) {
+    const path = new URL(post.url).pathname;
+    const page = read('../site' + path + 'index.html');
+    const article = graphFor(page).find(item => item['@type'] === 'BlogPosting');
+    assert.equal(article.headline, plainText(page.match(/<h1>(.*?)<\/h1>/)[1]));
+    assert.ok(index.includes('href="' + path + '"'));
+    assert.ok(plainText(index.split('<main>')[1]).includes(article.headline));
+    for (const key of ['url', 'headline', 'datePublished', 'dateModified']) {
+      assert.equal(post[key], article[key], path);
+    }
+    assert.ok(article.dateModified >= article.datePublished);
+    assert.ok(page.includes('property="article:published_time" content="' + article.datePublished + '"'));
+    assert.ok(page.includes('property="article:modified_time" content="' + article.dateModified + '"'));
+  }
+});
+
 test('first-run copy describes explicit provider-aware model selection', () => {
   assert.doesNotMatch(html, /By default, transcription and analysis use the Gemini API/i);
   assert.doesNotMatch(html, /add a Gemini API key in Admin/i);

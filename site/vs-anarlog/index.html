@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Backchannel vs Anarlog (formerly Hyprnote): Local-First Meeting Tools Compared</title>
-  <meta name="description" content="Compare Anarlog, formerly Hyprnote, and Backchannel on Windows, Linux and macOS. Explore local transcription, note-taking, live coaching and MCP access." />
+  <title>Backchannel vs Anarlog (formerly Hyprnote) | Local meeting tools</title>
+  <meta name="description" content="Compare Anarlog and Backchannel on local recordings, transcription models, meeting prompts, storage and API availability." />
   <link rel="canonical" href="https://backchannel.page/vs-anarlog/" />
-  <meta property="og:title" content="Backchannel vs Anarlog (formerly Hyprnote): Local-First Meeting Tools Compared" />
-  <meta property="og:description" content="Compare Anarlog, formerly Hyprnote, and Backchannel on Windows, Linux and macOS. Explore local transcription, note-taking, live coaching and MCP access." />
+  <meta property="og:title" content="Backchannel vs Anarlog (formerly Hyprnote) | Local meeting tools" />
+  <meta property="og:description" content="Compare Anarlog and Backchannel on local recordings, transcription models, meeting prompts, storage and API availability." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Backchannel" />
   <meta property="og:url" content="https://backchannel.page/vs-anarlog/" />
@@ -26,9 +26,9 @@
       {
         "@type": "WebPage",
         "url": "https://backchannel.page/vs-anarlog/",
-        "name": "Backchannel vs Anarlog (formerly Hyprnote): Local-First Meeting Tools Compared",
-        "description": "Compare Anarlog, formerly Hyprnote, and Backchannel on Windows, Linux and macOS. Explore local transcription, note-taking, live coaching and MCP access.",
-        "dateModified": "2026-12-13",
+        "name": "Backchannel vs Anarlog (formerly Hyprnote) | Local meeting tools",
+        "description": "Compare Anarlog and Backchannel on local recordings, transcription models, meeting prompts, storage and API availability.",
+        "dateModified": "2026-12-14",
         "isPartOf": {
           "@id": "https://backchannel.page/#website"
         },
@@ -57,34 +57,34 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "What is the difference between Backchannel and Anarlog (formerly Hyprnote)?",
+            "name": "Which product was called Hyprnote?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Anarlog combines a local notepad with meeting transcription and summaries. Backchannel runs a self-hosted service that can suggest questions and responses while you talk. Both support local transcription and bot-free capture."
+              "text": "Anarlog is the current name. Use its current changelog when checking desktop features and supported transcription providers."
             }
           },
           {
             "@type": "Question",
-            "name": "Does Anarlog have speaker diarization?",
+            "name": "Do I need a hosted AI subscription?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Speaker support depends on the transcription setup. Test automatic turn separation and assigning participant names separately. Backchannel includes local speaker separation and lets you edit names."
+              "text": "Both products support local workflows. Confirm the speech and text model choices independently and download the required models before working offline."
             }
           },
           {
             "@type": "Question",
-            "name": "Does Anarlog run on Windows or Linux?",
+            "name": "Does the Backchannel desktop download include MCP?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Anarlog offers Windows x64 and Linux builds alongside macOS. Live on-device transcription requires a supported Apple Silicon Mac. Local Whisper batch transcription also works on supported Windows and Linux systems."
+              "text": "The v0.8.0 binaries predate the local integration API. The integration guide explains how to use a newer source build."
             }
           },
           {
             "@type": "Question",
-            "name": "What does Anarlog do better than Backchannel?",
+            "name": "Which should I try for personal notes?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Anarlog is a good fit for people who want to type notes alongside the transcript and keep their meeting library in a local desktop notepad."
+              "text": "Anarlog is a good starting point for a notebook with templates and local tools. Try Backchannel when live coaching and review of speaker-attributed evidence are more important."
             }
           }
         ]
@@ -115,91 +115,50 @@
   <section class="hero">
     <div class="wrap">
       <h1>Backchannel <span class="accent">vs Anarlog</span> (formerly Hyprnote)</h1>
-      <p class="lede">
-        Both tools capture meetings without a bot and can transcribe locally.
-        Anarlog combines a personal notepad with transcription and summaries.
-        Backchannel adds live questions, objection responses and opportunity
-        alerts to a self-hosted meeting workspace.
-      </p>
+      <p class="lede">Anarlog puts a personal notepad at the center of the meeting. Backchannel puts the conversation and the next question side by side. Both give you choices about local processing, so compare the choices you would actually turn on.</p>
       <div class="cta-row">
         <a class="btn primary" href="https://downloads.backchannel.page/">Download for desktop</a>
-        <a class="btn ghost" href="/#quickstart">Self-host in minutes</a>
+        <a class="btn ghost" href="/docs/quickstart/">Read the Quickstart</a>
         <a class="btn ghost" href="https://github.com/talberthoule/backchannel">View on GitHub</a>
       </div>
-      <p class="quickstart-note">Formerly Hyprnote &middot; Both MIT licensed &middot; Both support macOS, Windows and Linux</p>
+      <p class="quickstart-note">Reviewed December 14, 2026 &middot; Backchannel v0.8.0 &middot; MIT licensed</p>
     </div>
   </section>
 
   <section class="alt">
     <div class="wrap">
-      <span class="kicker">At a glance</span>
-      <h2>Backchannel vs Anarlog, side by side</h2>
-      <p class="sub">Platform and plan details checked December 13, 2026 against <a href="https://github.com/fastrepl/anarlog">Anarlog's repository</a> and <a href="https://anarlog.so/pricing/">plan comparison</a>.</p>
-      <div class="table-scroll">
-        <table>
+      <h2>Anarlog and Backchannel compared</h2>
+      <p class="sub">Checked against <a href="https://anarlog.so/pricing/">Anarlog plans</a> &middot; <a href="https://github.com/fastrepl/anarlog/blob/main/LICENSING.md">Anarlog licensing</a> &middot; <a href="https://anarlog.so/changelog/?stream=desktop">Anarlog desktop changes</a>.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Anarlog and Backchannel">
+        <table class="comparison">
           <thead>
-            <tr><th>Dimension</th><th>Anarlog (formerly Hyprnote)</th><th>Backchannel</th></tr>
+            <tr><th scope="col">Workflow</th><th scope="col">Anarlog</th><th scope="col">Backchannel</th></tr>
           </thead>
           <tbody>
             <tr>
-              <td>License</td>
-              <td>MIT (relicensed from GPL in 2026); paid Pro tier for hosted features</td>
-              <td>MIT for everything; no paid tier</td>
+              <th scope="row">Daily workflow</th>
+              <td><span class="comparison-label" aria-hidden="true">Anarlog</span>Anarlog supports typed notes, recordings, templates, chat and exports.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>Follow a running transcript, review questions from agents and add a directive to change what they look for.</td>
             </tr>
             <tr>
-              <td>Platforms</td>
-              <td>macOS, Windows x64 and Linux. The repository labels Windows and Linux builds beta.</td>
-              <td>Windows, macOS, and Linux desktop bundles, or Docker Compose anywhere</td>
+              <th scope="row">Speech and analysis</th>
+              <td><span class="comparison-label" aria-hidden="true">Anarlog</span>The free plan offers on-device transcription and the option to supply provider keys for speech and AI.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>Use local speech recognition and point analysis agents at a self-hosted model server. Cloud models are optional.</td>
             </tr>
             <tr>
-              <td>Architecture</td>
-              <td>Desktop notepad with local SQLite storage</td>
-              <td>FastAPI and PostgreSQL with a browser interface and desktop launcher</td>
+              <th scope="row">Storage</th>
+              <td><span class="comparison-label" aria-hidden="true">Anarlog</span>Anarlog describes local SQLite storage and separate hosted sync options.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>PostgreSQL holds session data. WAV files live on disk. The desktop bundle runs the database for you.</td>
             </tr>
             <tr>
-              <td>Capture</td>
-              <td>Mic and system audio on-device; no bot</td>
-              <td>Mic + tab/system audio in the browser; no bot</td>
+              <th scope="row">Integrations</th>
+              <td><span class="comparison-label" aria-hidden="true">Anarlog</span>Anarlog lists local API, CLI, MCP and webhooks on its free plan.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>The read-only local API and MCP tools require a source build newer than the v0.8.0 desktop release.</td>
             </tr>
             <tr>
-              <td>Speaker diarization</td>
-              <td>Check speaker support for the transcription provider and model you choose</td>
-              <td>Shipped, free, automatic: local Silero VAD + WeSpeaker embeddings, live during the call</td>
-            </tr>
-            <tr>
-              <td>Real-time in-call insights</td>
-              <td>Live transcription and a notepad, with summaries and meeting chat</td>
-              <td>Yes: five live agents -- analyst, objection handler, synthesizer, opportunity specialist, strategic signals -- and a bar that answers a question you type against the call so far</td>
-            </tr>
-            <tr>
-              <td>Agent surface</td>
-              <td>Local API, CLI, MCP and webhooks</td>
-              <td>Live analysis agents plus a <a href="/docs/local-integrations/">read-only local API and MCP adapter</a> in the current source build</td>
-            </tr>
-            <tr>
-              <td>Transcription</td>
-              <td>Live on supported Apple Silicon Macs, with local Whisper batch processing on supported Mac, Windows and Linux systems</td>
-              <td>Local Whisper and Parakeet options, or hosted speech models</td>
-            </tr>
-            <tr>
-              <td>Fully-offline analysis</td>
-              <td>Yes -- on-device transcription plus LM Studio or Ollama for summaries and chat</td>
-              <td>Yes -- local ONNX transcription plus any OpenAI-compatible endpoint (Ollama, LM Studio, vLLM, LiteLLM) for the agents; several at once, each served model listed by name</td>
-            </tr>
-            <tr>
-              <td>Install experience</td>
-              <td>Desktop installer with optional local model downloads</td>
-              <td>Docker Compose, or desktop bundles for Windows, macOS, and Linux -- the desktop downloads are free direct downloads</td>
-            </tr>
-            <tr>
-              <td>Community</td>
-              <td><a href="https://anarlog.so/changelog/">Anarlog releases and platform changes</a></td>
-              <td>Young project, much smaller community</td>
-            </tr>
-            <tr>
-              <td>Pricing</td>
-              <td>Free local features, with optional Pro at $14 per person per month or $140 annually as of December 2026</td>
-              <td>$0; hardware plus optional LLM API usage</td>
+              <th scope="row">License scope</th>
+              <td><span class="comparison-label" aria-hidden="true">Anarlog</span>The community application is MIT licensed. Anarlog documents separate commercial terms for its enterprise directory.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>Backchannel uses the MIT license. Check separate terms for any external models and services you choose.</td>
             </tr>
           </tbody>
         </table>
@@ -209,104 +168,11 @@
 
   <section>
     <div class="wrap">
-      <span class="kicker">In depth</span>
-      <h2>Where the two projects actually differ</h2>
+      <h2>Follow one meeting into a local tool</h2>
       <div class="prose">
-        <h3>Privacy is the price of entry here, not the differentiator</h3>
-        <p>
-          Anarlog transcribes on-device and keeps recordings on your machine.
-          So does Backchannel. So do Meetily, Buzz, and Vibe. Anyone
-          comparing local-first meeting tools should assume every serious
-          option in the category already clears that bar, and then ask a
-          harder question: once the audio is captured locally, what does the
-          tool actually do with it? Anarlog turns it into a good record.
-          Backchannel turns it into help while the meeting is still running.
-        </p>
-        <h3>How to compare speaker attribution</h3>
-        <p>
-          Test a short exchange with two other people. Check whether each
-          turn gets a distinct speaker label, then try correcting a name.
-          Speaker separation and assigning a real name are separate tasks.
-          With Anarlog, verify the exact transcription configuration you use.
-        </p>
-        <p>
-          Backchannel uses <a href="/docs/audio-pipeline/">local voice
-          activity detection and speaker embeddings</a>. Separate microphone
-          and system tracks help distinguish you from remote participants.
-          You can correct names after the meeting.
-        </p>
-        <h3>Notes after vs insights during</h3>
-        <p>
-          Anarlog's center of gravity is the record. You type rough notes in
-          a memo pane while it listens, and afterwards it merges those notes
-          with the transcript into a structured summary you can chat with.
-          It is a genuinely good workflow and people who live in markdown
-          like it a lot.
-        </p>
-        <p>
-          Backchannel keeps the record too, but its center of gravity is the
-          call itself. Its <a href="/docs/agents/">ten agents</a> include
-          an optional transcript refiner, an audio
-          gateway for interim transcription, five live insight agents, and a
-          three-agent briefing pass that runs when the call ends. The live
-          five are the consolidated analyst (every 40 seconds), the objection
-          handler (every 10 seconds, over only the last 90 seconds of
-          transcript), the synthesizer, the opportunity specialist, and
-          strategic signals (every 45 seconds). Each has its own model,
-          prompt, and trigger, editable per deployment and per session.
-          No actively maintained open-source meeting tool ships this today.
-          Amurex (AGPL-3.0) did, and it has had no commits since May 2025.
-        </p>
-        <h3>What Anarlog means by "agents"</h3>
-        <p>
-          <a href="https://anarlog.so/about/">Anarlog documents a CLI, MCP and webhooks</a>
-          for working with meeting notes. In Backchannel's current source
-          build, you can <a href="/docs/local-integrations/">grant a local
-          tool access to one meeting</a>, leave protected values tokenized
-          or explicitly authorize audited reveals. The built-in live agents
-          run independently of the integration.
-        </p>
-        <h3>Windows, Linux and macOS</h3>
-        <p>
-          <a href="https://github.com/fastrepl/anarlog#install">Anarlog's installation guide</a>
-          lists downloads for all three. Live local speech recognition needs
-          a supported Apple Silicon Mac. Local Whisper batch transcription
-          is available on supported Windows and Linux machines too. For
-          live local captions on another desktop, see
-          <a href="/docs/local-speech/">Backchannel's model guide</a>.
-        </p>
-        <h3>Desktop app vs server</h3>
-        <p>
-          Anarlog saves notes in a local SQLite database. Backchannel runs
-          a FastAPI backend and PostgreSQL, with a browser interface and an
-          optional desktop launcher. Keep the backend on a trusted network.
-          The regular application API assumes trusted access.
-        </p>
-        <h3>The offline story</h3>
-        <p>
-          Both sides can now do this. With an on-device transcription model
-          plus LM Studio or Ollama, Anarlog records, transcribes, summarizes,
-          and chats with no internet connection at all. Backchannel's
-          diarization is always local, transcription runs offline with local
-          ONNX models, and the insight agents can point at any
-          OpenAI-compatible server -- Ollama, LM Studio, vLLM -- so the live
-          analysis runs on your hardware too, with no key from anyone.
-          The Privacy First switch now understands that: it judges the
-          destination rather than the vendor, so agents pointed at an endpoint
-          on your own machine or LAN keep running with the switch on and only
-          cloud providers stay blocked. Flip it on and a fully local
-          Backchannel runs end to end -- interim live captions default to the
-          cloud audio gateway, but they can run on-device through the local
-          Parakeet captioner, so nothing is left in the cloud.
-        </p>
-        <h3>Maturity and community</h3>
-        <p>
-          You may encounter older documentation under Hyprnote or Char.
-          Check <a href="https://anarlog.so/changelog/">Anarlog's changelog</a>
-          for the build you are using. Backchannel's
-          <a href="/releases/">release notes</a> describe the desktop bundles
-          and their local speech options.
-        </p>
+        <p>A useful test for a personal workflow is to find yesterday’s meeting and pull out one decision without exporting the whole notebook. If your workflow depends on an integration, check the exact app version, the fields the tool can read and whether any external service receives the result.</p>
+        <p>For Backchannel’s source build, start with a narrowly scoped read grant and a fictional meeting. Check that the client can read the intended session and cannot read another one. The adapter does not make model calls, but a separate client can still forward the text it receives.</p>
+        <p><a href="/docs/local-integrations/">Local API and MCP</a> &middot; <a href="/docs/local-speech/">Local speech guide</a></p>
       </div>
 
       <figure class="shot">
@@ -318,26 +184,30 @@
                  alt="Backchannel during a live call: a strategic-signal strip across the top, 125 insights in the feed with a mid-call question already answered, a speaker-attributed transcript beside it, and the ask bar along the bottom." />
           </picture>
         </div>
-        <figcaption class="fig-caption"><span>The live surface: strategic signals, insights as they are raised, an answered mid-call question, and the transcript running alongside.</span></figcaption>
+        <figcaption class="fig-caption"><span>The live view lets you catch an unanswered question while the participants are still on the call.</span></figcaption>
       </figure>
-      <div class="cta-row" style="justify-content: flex-start; margin-top: 24px;">
-        <a class="btn primary" href="/#quickstart">Self-host in minutes</a>
-      </div>
     </div>
   </section>
 
   <section class="alt">
     <div class="wrap">
-      <span class="kicker">Fit</span>
-      <h2>Who should use which</h2>
-      <div class="grid">
-        <div class="card">
-          <h3>Choose Anarlog if you...</h3>
-          <p>Are on a Mac, want a beautiful ungated one-download install, need summaries that run fully offline through Ollama or LM Studio, like writing your own notes during a meeting and having them merged with the transcript, and want a large, fast-moving open-source project behind you.</p>
+      <h2>Common questions</h2>
+      <div class="faq-list">
+        <div class="faq-item">
+          <h3>Which product was called Hyprnote?</h3>
+          <p>Anarlog is the current name. Use its current changelog when checking desktop features and supported transcription providers.</p>
         </div>
-        <div class="card">
-          <h3>Choose Backchannel if you...</h3>
-          <p>Want speaker-attributed transcripts and suggested responses during the meeting, or prefer to run the service on your own infrastructure.</p>
+        <div class="faq-item">
+          <h3>Do I need a hosted AI subscription?</h3>
+          <p>Both products support local workflows. Confirm the speech and text model choices independently and download the required models before working offline.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Does the Backchannel desktop download include MCP?</h3>
+          <p>The v0.8.0 binaries predate the local integration API. The integration guide explains how to use a newer source build.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Which should I try for personal notes?</h3>
+          <p>Anarlog is a good starting point for a notebook with templates and local tools. Try Backchannel when live coaching and review of speaker-attributed evidence are more important.</p>
         </div>
       </div>
     </div>
@@ -345,71 +215,19 @@
 
   <section>
     <div class="wrap">
-      <h2>What getting started looks like</h2>
-      <div class="prose">
-        <p>
-          Download Anarlog for your operating system and configure the
-          transcription model. For Backchannel, choose a
-          <a href="https://downloads.backchannel.page/">desktop bundle</a>
-          or run <code>docker compose up --build</code> from the repository.
-          Follow the <a href="/docs/quickstart/">quickstart</a> to select
-          local speech and an analysis endpoint or connect a provider.
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <section class="alt">
-    <div class="wrap">
-      <h2>Common questions</h2>
-      <div class="grid">
-        <div class="card">
-          <h3>What is the difference between Backchannel and Anarlog (formerly Hyprnote)?</h3>
-          <p>Anarlog combines a local notepad with meeting transcription and summaries. Backchannel runs a self-hosted service that can suggest questions and responses while you talk. Both support local transcription and bot-free capture.</p>
-        </div>
-        <div class="card">
-          <h3>Does Anarlog have speaker diarization?</h3>
-          <p>Speaker support depends on the transcription setup. Test automatic turn separation and assigning participant names separately. Backchannel includes local speaker separation and lets you edit names.</p>
-        </div>
-        <div class="card">
-          <h3>Does Anarlog run on Windows or Linux?</h3>
-          <p>Yes. Anarlog offers Windows x64 and Linux builds alongside macOS. Live on-device transcription requires a supported Apple Silicon Mac. Local Whisper batch transcription also works on supported Windows and Linux systems.</p>
-        </div>
-        <div class="card">
-          <h3>What does Anarlog do better than Backchannel?</h3>
-          <p>Anarlog is a good fit for people who want to type notes alongside the transcript and keep their meeting library in a local desktop notepad.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="cta-final">
-    <div class="wrap">
-      <h2>Every tool here keeps your audio local. Only one does something with it before the meeting ends.</h2>
-      <p class="sub">Self-hosted, MIT licensed, automatic diarization and live agents included with no Pro tier -- on Windows, macOS, and Linux. If it is useful, a GitHub star helps others find it.</p>
-      <div class="cta-row">
-        <a class="btn primary" href="https://downloads.backchannel.page/">Download for desktop</a>
-        <a class="btn ghost" href="/#quickstart">Self-host in minutes</a>
-        <a class="btn ghost" href="https://github.com/talberthoule/backchannel">View on GitHub</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="alt">
-    <div class="wrap">
       <h2>Other comparisons</h2>
             <div class="doc-list">
         <a class="doc" href="/vs-meetily/">
           <strong>Backchannel vs Meetily</strong>
-          <span>Two open-source meeting assistants, compared honestly</span>
+          <span>Community and Pro features, local speech and speaker labels</span>
         </a>
         <a class="doc" href="/open-source-meeting-assistants/">
           <strong>Open-source meeting assistants</strong>
-          <span>The self-hosted landscape, compared honestly</span>
+          <span>Six projects for live calls, personal notes and transcribing files</span>
         </a>
         <a class="doc" href="/granola-alternative/">
           <strong>Open-source Granola alternative</strong>
-          <span>Bot-free capture, but self-hosted and real-time</span>
+          <span>Personal notes, searchable history and data retention</span>
         </a>
       </div>
     </div>

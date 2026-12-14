@@ -124,8 +124,10 @@ after the change.
 ## Privacy First (local-only) mode
 
 The Admin panel has a "Privacy First" switch (`GET/PUT /api/privacy`,
-persisted as the `privacy.local_only` app setting). While it is on, no call
-audio or transcript text leaves the machine:
+persisted as the `privacy.local_only` app setting). It restricts AI processing to local models
+and eligible private endpoints. A server on your network can receive text.
+For a single-computer setup, run the text server on that computer and check
+its own connections, storage and logging.
 
 - Batch transcription is coerced to a local ONNX model
   (`local-whisper-base` by default) for live segments, audio imports, and
@@ -149,12 +151,9 @@ audio or transcript text leaves the machine:
   document summarization return HTTP 409/400 with an explanatory message.
 - Startup provider key verification is skipped.
 
-With an on-prem text endpoint configured, Privacy First and the analysis
-agents are no longer mutually exclusive: the agents keep working and no call
-data leaves your perimeter. An agent left on a cloud model while the mode is
-on does not run; the Admin panel badges it and names the fix, and the live
-call status says which agents are paused, so a quiet call is never the first
-sign of it.
+Assign an on-prem model to each agent you want to keep running.
+Cloud agents pause while Privacy First is on. Check the badges in Admin
+and the live call status to see which agents need a different model.
 
 Speaker diarization, session recording, file imports, and exports already run
 locally and are unaffected. Turning the switch off restores the previously
@@ -164,22 +163,20 @@ features that stop working before the mode is applied
 
 ## PII Shield (tokenized personal data)
 
-Privacy First decides *where* processing happens; the PII Shield decides
-*what* any model, local or cloud, gets to read. It lives in Admin -> Privacy
+Privacy First restricts where models run. PII Shield replaces detected
+identifiers in text and keeps speech processing local. Find it in Admin -> Privacy
 (`GET/PUT /api/pii-shield`, persisted as the `pii.shield` app setting, off by
 default) and is implemented in `backend/app/services/pii/`.
 
-Encode at ingress. Every path that writes human text passes it through
-`shield.protect_text` before the row exists: live transcript segments
+Backchannel calls `shield.protect_text` when writing supported fields, including live transcript segments
 (`ws/audio_handler.py`), transcript and audio imports and re-transcription
 (`routers/imports.py`), manual entries, directives (REST and the mid-call
 WebSocket message), session name, notes and meeting context, speaker names
 (`shield.protect_name`: a speaker's name is a person's name by definition),
 the local document excerpt, the typed question in Ask and the user turns in
-Chat. Because the stored text is already tokenized, every prompt builder
-(the analyst, objection handler, synthesizer, strategic signals, briefing,
-chat, ask, speaker-context enhancement) is clean by construction and needed
-no change.
+Chat. Agents, briefings and chat work from the stored text. Detection can
+miss identifiers. A cloud text model can receive missed names and sensitive
+details in the surrounding text. Tokenization leaves original audio intact.
 
 Tokens are `[CATEGORY_n]` (`[PERSON_1]`, `[EMAIL_2]`, `[ORG_1]`) and are
 numbered per session: the same value gets the same token within a session, so
@@ -221,14 +218,16 @@ master key (`secrets.derive_subkey`), with a keyed HMAC of the normalized
 value for lookup, so the table reveals neither values nor whether two
 sessions share one.
 
-Decode only at the edge, from exactly three surfaces:
+The application restores matched values for display and authorized exports through
 `PiiRevealMiddleware` (every session-scoped JSON response and the session
 list, through `shield.reveal_payload`), `RevealingWebSocket` (every live
 message, through `vault.reveal_map` and `shield._walk`), and the exports
 and `/api/chat`, which are not session-scoped in the path and so call
 `shield.reveal_text` directly. Nothing under `services/agents` or
 `services/llm.py` decodes at all, which is the invariant worth grepping for
-before a release. Exports carry tokens
+before a release. The [local integration API](local-integrations.md) in newer
+source builds can also reveal values with a dedicated grant and an explicit
+request. These reads are audited. Exports carry tokens
 unless `?reveal=1` is passed (the Export menu's "Include personal data"
 box). Every reveal appends a row to `pii_reveal_events` (session, route,
 token count); the Privacy tab shows the last 24 hours.
@@ -240,8 +239,8 @@ transcriber is coerced to `local-whisper-base` when a cloud one is
 configured and the setters reject a cloud choice; the orchestrator skips a
 cloud live-caption gateway (blocked reason `pii_shield`, shown as "Live
 captions off: PII Shield" in the live activity panel) and admits only the
-on-device captioner. Cloud text models stay allowed because they receive
-tokens only. With the shield on, document upload takes the local extraction
+on-device captioner. Cloud text models can receive the surrounding text and
+any identifiers missed by detection unless Privacy First is also on. With the shield on, document upload takes the local extraction
 path and never sends the file. `shield.status` reports each row honestly,
 including a cloud gateway that is configured but paused.
 

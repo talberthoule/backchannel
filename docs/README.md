@@ -13,7 +13,9 @@ call's command bar also answers a question put to the conversation so far,
 without interrupting it ([Agent System](agents.md#asking-during-a-call)).
 
 This folder is the deeper technical reference behind the top-level
-[README](../README.md). For how Backchannel differs from the other meeting
+[README](../README.md). The public [desktop downloads](https://downloads.backchannel.page/)
+currently ship v0.8.0. The [local integration API and MCP tools](local-integrations.md)
+require a newer source build. For how Backchannel differs from the other meeting
 assistants people evaluate, the public site's
 [comparison hub](https://backchannel.page/open-source-meeting-assistants/)
 indexes every open-source and commercial comparison.
@@ -33,7 +35,7 @@ and access events live in D1, not the local application's PostgreSQL database.
 
 | Page | What it covers |
 | --- | --- |
-| [Quickstart](quickstart.md) | Running with Docker Compose, local development, database migrations, tests |
+| [Quickstart](quickstart.md) | Desktop setup, download verification, Docker Compose, development and tests |
 | [Getting API Keys](api-keys.md) | Creating a Google Gemini or OpenAI key and connecting it under Admin -> Connections |
 | [Architecture](architecture.md) | The live call path end to end, frontend structure, backend key files |
 | [Agent System](agents.md) | The orchestrator, each agent's trigger and purpose, configuration and overrides |
@@ -45,7 +47,7 @@ and access events live in D1, not the local application's PostgreSQL database.
 | [Configuration](configuration.md) | Settings, environment variables, encrypted credentials, the model registry |
 | [Deployment](deployment.md) | Docker Compose plus the ordered D1, R2, Worker, Turnstile, and release-access production gate |
 | [Releasing](releasing.md) | Authoritative private-R2 publication, migration, verification, and recovery procedure |
-| [Translation handoff](i18n/translation-handoff.md) | UI catalog contract and the 13 locale files supplied externally |
+| [Translation handoff](https://github.com/talberthoule/backchannel/blob/master/docs/i18n/translation-handoff.md) | UI catalog contract and the 13 locale files supplied externally |
 
 ## Reading order
 

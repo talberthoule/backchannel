@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Best Open-Source, Self-Hosted AI Meeting Assistants (2026) | Backchannel</title>
-  <meta name="description" content="An honest guide to open-source, self-hosted AI meeting assistants in 2026: Meetily, Anarlog, Backchannel, Amurex, Vibe, and Buzz -- what each one is actually for." />
+  <title>Open-source meeting assistants compared | Backchannel</title>
+  <meta name="description" content="Compare Backchannel, Meetily, Anarlog, Vibe, Buzz and Amurex by recording workflow, local processing, licensing and setup." />
   <link rel="canonical" href="https://backchannel.page/open-source-meeting-assistants/" />
-  <meta property="og:title" content="Best Open-Source, Self-Hosted AI Meeting Assistants (2026) | Backchannel" />
-  <meta property="og:description" content="An honest guide to open-source, self-hosted AI meeting assistants in 2026: Meetily, Anarlog, Backchannel, Amurex, Vibe, and Buzz -- what each one is actually for." />
+  <meta property="og:title" content="Open-source meeting assistants compared | Backchannel" />
+  <meta property="og:description" content="Compare Backchannel, Meetily, Anarlog, Vibe, Buzz and Amurex by recording workflow, local processing, licensing and setup." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Backchannel" />
   <meta property="og:url" content="https://backchannel.page/open-source-meeting-assistants/" />
@@ -26,9 +26,9 @@
       {
         "@type": "WebPage",
         "url": "https://backchannel.page/open-source-meeting-assistants/",
-        "name": "Best Open-Source, Self-Hosted AI Meeting Assistants (2026) | Backchannel",
-        "description": "An honest guide to open-source, self-hosted AI meeting assistants in 2026: Meetily, Anarlog, Backchannel, Amurex, Vibe, and Buzz -- what each one is actually for.",
-        "dateModified": "2026-12-13",
+        "name": "Open-source meeting assistants compared | Backchannel",
+        "description": "Compare Backchannel, Meetily, Anarlog, Vibe, Buzz and Amurex by recording workflow, local processing, licensing and setup.",
+        "dateModified": "2026-12-14",
         "isPartOf": {
           "@id": "https://backchannel.page/#website"
         },
@@ -48,7 +48,7 @@
           {
             "@type": "ListItem",
             "position": 2,
-            "name": "Open-source AI meeting assistants"
+            "name": "Open-source meeting assistants compared"
           }
         ]
       },
@@ -57,34 +57,34 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "What is the best open-source AI meeting assistant in 2026?",
+            "name": "Which tool should I try with an existing recording?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "There is no single winner, because these tools solve different problems. Meetily is the best choice if you want notes and summaries with no cloud calls at all, since it pairs local Whisper or Parakeet transcription with local Ollama summarization. Anarlog is the best choice if you want a polished, Granola-style notepad on a Mac and do not want to run a server. Backchannel is the best choice if you want AI agents that surface questions, objections, and opportunities while the call is still happening, and you can run Docker and either supply an API key or point the agents at your own model server."
+              "text": "Start with Buzz for offline transcription and translation, or Vibe for local transcription. If you need to ask questions about a session and review its action items, try importing the same file in Backchannel."
             }
           },
           {
             "@type": "Question",
-            "name": "Can an open-source meeting assistant run completely offline?",
+            "name": "Does local transcription keep meeting notes offline?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Several can, end to end. Meetily transcribes locally with Whisper or Parakeet and summarizes locally through Ollama, so no part of the pipeline needs the internet. Backchannel can now do the same: capture, voice activity detection, speaker diarization, and transcription run locally with ONNX models, and its analysis agents can target a self-hosted OpenAI-compatible server such as Ollama, LM Studio, or vLLM. Its Privacy First switch now judges the destination rather than the vendor, so agents pointed at a self-hosted endpoint on your own machine or LAN keep running with the switch on while only cloud providers stay blocked. A fully local Backchannel runs end to end with Privacy First on; interim live captions default to the cloud audio gateway, but they too can run on-device with the local Parakeet captioner, so a fully local deployment has no cloud dependency left."
+              "text": "A summary model can still receive the transcript. Check the destinations for captions, analysis, attachments and sync separately. Test the full workflow with the network disconnected after downloading the required models."
             }
           },
           {
             "@type": "Question",
-            "name": "Do any open-source meeting assistants give advice during the call?",
+            "name": "Can I get help while a call is still in progress?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Almost none. The open-source category is overwhelmingly built around recording a meeting and summarizing it afterward. Amurex, which is AGPL-3.0 licensed, did ship real-time in-meeting suggestions, but its GitHub repository has had no new commits since May 2025. Among actively maintained open-source meeting tools, Backchannel is the only one we are aware of that runs live insight agents during the call rather than producing notes after it."
+              "text": "Yes. Backchannel can suggest questions and flag objections during a call. Select a text model for those agents. Local speech recognition alone produces a transcript."
             }
           },
           {
             "@type": "Question",
-            "name": "Do open-source meeting assistants put a bot in your meeting?",
+            "name": "Do I need to run a server?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. This is one of the most consistent advantages of the open-source tier. Meetily, Anarlog, and Backchannel all capture microphone and system or tab audio directly on your own machine, so nothing joins the participant list and no per-platform integration is needed. They work with Zoom, Google Meet, Teams, Slack huddles, or anything else that makes sound."
+              "text": "Desktop users can start with local transcription. Backchannel bundles the services it needs for recording. For private text analysis, you also need a compatible model server on your computer or network."
             }
           }
         ]
@@ -114,121 +114,56 @@
 
   <section class="hero">
     <div class="wrap">
-      <h1>The best <span class="accent">open-source, self-hosted AI meeting assistants</span> in 2026</h1>
-      <p class="lede">
-        We build one of the tools on this page, so read it with that in mind.
-        We have also tried to make it the guide we wanted when we started:
-        these projects are not interchangeable, most comparison lists blur
-        them together, and for a lot of readers the right answer here is not
-        Backchannel. Repository details were checked on 2026-07-24.
-      </p>
+      <h1>Which <span class="accent">open-source meeting assistant</span> fits your calls?</h1>
+      <p class="lede">Start with the moment you need help. Transcribing yesterday’s interview, taking notes during a meeting and answering a question before the call ends put different demands on your computer.</p>
       <div class="cta-row">
         <a class="btn primary" href="https://downloads.backchannel.page/">Download for desktop</a>
-        <a class="btn ghost" href="/#quickstart">Self-host in minutes</a>
+        <a class="btn ghost" href="/docs/quickstart/">Read the Quickstart</a>
         <a class="btn ghost" href="https://github.com/talberthoule/backchannel">View on GitHub</a>
       </div>
-      <p class="quickstart-note">Every tool below is open source &middot; none of them puts a bot in your meeting &middot; pricing and repository data as of July 2026</p>
+      <p class="quickstart-note">Reviewed December 14, 2026 &middot; Backchannel v0.8.0 &middot; MIT licensed</p>
     </div>
   </section>
 
   <section class="alt">
     <div class="wrap">
-      <span class="kicker">How to choose</span>
-      <h2>Four questions decide this, not a feature count</h2>
-      <p class="sub">Answer these and the shortlist collapses to one or two tools.</p>
-      <div class="grid">
-        <div class="card">
-          <h3>1. Does audio have to stay on your machine?</h3>
-          <p>If the answer is "completely, including the summary," you need local transcription <em>and</em> a local LLM. That narrows the field sharply -- most tools do local speech-to-text and then call a cloud model to write the notes.</p>
-        </div>
-        <div class="card">
-          <h3>2. Do you need help during the call, or a record after it?</h3>
-          <p>Nearly every open-source tool in this category is a recorder plus a summarizer. If you want something reading the conversation and prompting you mid-call, the list is very short.</p>
-        </div>
-        <div class="card">
-          <h3>3. Do you need to know who said what?</h3>
-          <p>Speaker diarization is harder than transcription and is frequently missing, unfinished, or reserved for a paid tier. If you run multi-party sales or research calls, check this before anything else.</p>
-        </div>
-        <div class="card">
-          <h3>4. Can you run a server?</h3>
-          <p>Some of these are a signed desktop download. One of them is a Docker Compose stack with PostgreSQL. That difference matters more than any feature on the list.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap">
-      <span class="kicker">Side by side</span>
-      <h2>The open-source meeting assistants worth knowing</h2>
-      <p class="sub">Repository data verified against the GitHub API on 2026-07-24. Pricing as of July 2026 and subject to change.</p>
-      <div class="table-scroll">
-        <table>
+      <h2>Six projects, six starting points</h2>
+      <p class="sub">Each project name links to its source. For packaged features and licensing, check <a href="https://meetily.ai/pricing">Meetily’s editions</a>, <a href="https://anarlog.so/pricing/">Anarlog’s plans</a> and <a href="https://github.com/fastrepl/anarlog/blob/main/LICENSING.md">its licensing guide</a>.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Six open-source meeting projects">
+        <table class="comparison">
           <thead>
-            <tr>
-              <th>Tool</th>
-              <th>License</th>
-              <th>Shape</th>
-              <th>Fully offline?</th>
-              <th>Diarization</th>
-              <th>Live in-call help</th>
-              <th>Maintenance</th>
-            </tr>
+            <tr><th scope="col">Project</th><th scope="col">When to try it</th><th scope="col">License and checks</th></tr>
           </thead>
           <tbody>
             <tr>
-              <td><strong>Meetily</strong></td>
-              <td>MIT</td>
-              <td>Desktop app, macOS / Windows / Linux</td>
-              <td>Yes -- local Whisper or Parakeet plus Ollama summaries</td>
-              <td>Listed as a Pro-tier feature in its README</td>
-              <td>No</td>
-              <td>Very active, roughly 26,000 GitHub stars</td>
+              <th scope="row"><a href="https://github.com/talberthoule/backchannel">Backchannel</a></th>
+              <td><span class="comparison-label" aria-hidden="true">When to try it</span>You want a question or a response while you can still act on it.</td>
+              <td><span class="comparison-label" aria-hidden="true">License and checks</span>MIT. Check local speech speed and choose a separate text model for live analysis.</td>
             </tr>
             <tr>
-              <td><strong>Anarlog</strong> (formerly Hyprnote)</td>
-              <td>MIT</td>
-              <td>macOS, Windows and Linux desktop app</td>
-              <td>Partly -- on-device transcription; choose on-device models, your own key, or hosted AI</td>
-              <td>Not documented</td>
-              <td>No</td>
-              <td>Very active, roughly 8,900 GitHub stars</td>
+              <th scope="row"><a href="https://github.com/Zackriya-Solutions/meetily">Meetily</a></th>
+              <td><span class="comparison-label" aria-hidden="true">When to try it</span>You want desktop recording and on-device speech recognition on Windows, macOS or Linux.</td>
+              <td><span class="comparison-label" aria-hidden="true">License and checks</span>MIT repository. Check speaker labeling in your installed edition. The pricing page lists diarization under Pro.</td>
             </tr>
             <tr>
-              <td><strong>Backchannel</strong></td>
-              <td>MIT</td>
-              <td>Self-hosted web app (Docker Compose) plus desktop builds</td>
-              <td>Yes -- local ONNX transcription and diarization, self-hosted models (Ollama, LM Studio, vLLM, LiteLLM) for the agents, on-device interim captions</td>
-              <td>Yes, always local and always included</td>
-              <td>Yes -- five live insight agents, and a bar that answers a question mid-call</td>
-              <td>Active, but by far the youngest and smallest project here</td>
+              <th scope="row"><a href="https://github.com/fastrepl/anarlog">Anarlog</a> (formerly Hyprnote)</th>
+              <td><span class="comparison-label" aria-hidden="true">When to try it</span>You write your own notes alongside a transcript and want a local SQLite workspace.</td>
+              <td><span class="comparison-label" aria-hidden="true">License and checks</span>MIT community code. The enterprise directory has separate commercial terms. Check whether you need paid sync or hosted models.</td>
             </tr>
             <tr>
-              <td><strong>Amurex</strong></td>
-              <td>AGPL-3.0</td>
-              <td>Browser extension plus backend</td>
-              <td>No</td>
-              <td>Not documented</td>
-              <td>Yes, historically</td>
-              <td>Stalled -- no commits since May 2025</td>
+              <th scope="row"><a href="https://github.com/thewh1teagle/vibe">Vibe</a></th>
+              <td><span class="comparison-label" aria-hidden="true">When to try it</span>You have recordings to transcribe locally and want a desktop file workflow.</td>
+              <td><span class="comparison-label" aria-hidden="true">License and checks</span>MIT. Check the output format and time needed for your longest file.</td>
             </tr>
             <tr>
-              <td><strong>Vibe</strong></td>
-              <td>MIT</td>
-              <td>Desktop file transcriber, macOS / Windows / Linux</td>
-              <td>Yes</td>
-              <td>Yes</td>
-              <td>No -- not a meeting tool</td>
-              <td>Active, roughly 6,900 GitHub stars</td>
+              <th scope="row"><a href="https://github.com/chidiwilliams/buzz">Buzz</a></th>
+              <td><span class="comparison-label" aria-hidden="true">When to try it</span>You need to transcribe or translate audio and video offline with Whisper.</td>
+              <td><span class="comparison-label" aria-hidden="true">License and checks</span>MIT. Try a short clip in your source language and inspect subtitle timing.</td>
             </tr>
             <tr>
-              <td><strong>Buzz</strong></td>
-              <td>MIT</td>
-              <td>Desktop file transcriber and translator</td>
-              <td>Yes</td>
-              <td>No</td>
-              <td>No -- not a meeting tool</td>
-              <td>Very active, roughly 20,000 GitHub stars</td>
+              <th scope="row"><a href="https://github.com/thepersonalaicompany/amurex">Amurex</a></th>
+              <td><span class="comparison-label" aria-hidden="true">When to try it</span>You want to examine a Chrome extension for Google Meet or Teams.</td>
+              <td><span class="comparison-label" aria-hidden="true">License and checks</span>AGPL-3.0. The repository’s last push was in May 2025 at review time. Verify browser compatibility and service dependencies before use.</td>
             </tr>
           </tbody>
         </table>
@@ -236,59 +171,17 @@
     </div>
   </section>
 
-  <section class="alt">
+  <section>
     <div class="wrap">
-      <h2>What each one is actually for</h2>
+      <h2>Run the same five-minute meeting twice</h2>
       <div class="prose">
-        <h3>Meetily -- pick this if you want zero cloud calls</h3>
-        <p>
-          Meetily is the most popular self-hosted meeting assistant in the
-          category and the one we recommend most often to people whose real
-          constraint is "nothing leaves this machine." It captures microphone
-          and system audio, transcribes locally with Whisper or Parakeet, and
-          then summarizes through Ollama, which means the entire pipeline
-          including the AI writing can run with the network off. It ships for
-          macOS, Windows, and Linux with GPU acceleration on Apple Silicon,
-          CUDA, and Vulkan. It is MIT licensed.
-        </p>
-        <p>
-          The catch to check before you commit: its README lists speaker
-          diarization as a Pro-tier feature rather than something included in
-          the community edition. If you need every transcript line attributed
-          to a person for free, verify the current state of that in the repo.
-          Meetily also does not attempt live in-call assistance.
-        </p>
-        <h3>Anarlog for a personal desktop notepad</h3>
-        <p>
-          Anarlog, formerly Hyprnote, brings typed notes and transcripts
-          together in a local library. Its <a href="https://github.com/fastrepl/anarlog">installation guide</a>
-          lists macOS, Linux and Windows. Live on-device transcription needs
-          a supported Apple Silicon Mac. Local Whisper batch processing is
-          also available on supported Windows and Linux systems.
-        </p>
-        <p>
-          The free plan includes local models and integrations. As of
-          December 13, 2026, <a href="https://anarlog.so/pricing/">Anarlog Pro</a>
-          costs $14 per person per month or $140 a year. For details see
-          <a href="/vs-anarlog/">Backchannel vs Anarlog</a>.
-        </p>
-        <h3>Vibe and Buzz -- pick these if you just have a file</h3>
-        <p>
-          These are not meeting assistants and it is a mistake to compare them
-          as if they were. Both are excellent offline transcription tools for
-          audio and video files you already have. Buzz is the larger project
-          at roughly 20,000 stars and also does translation. Vibe is smaller
-          but notably includes speaker diarization, which makes it a good
-          choice for turning a recorded multi-party interview into an
-          attributed transcript. Neither one sits in your meeting or produces
-          notes and action items.
-        </p>
-        <p>
-          If you are assembling something custom, the underlying building
-          blocks -- Whisper, whisper.cpp, faster-whisper, and WhisperX -- are
-          all permissively licensed and are what most of these products are
-          built on anyway.
-        </p>
+        <p>Use a fictional conversation with two speakers. Ask one person to propose a Friday deadline and the other to move it to Monday. Include a name with an unusual spelling. Record with permission, then import the same audio where supported.</p>
+        <h3>Check the record</h3>
+        <p>Find the moment the deadline changed. Can you tell who moved it? Can you correct the name once, export the result and find it again after a restart? If you only need a searchable transcript, you may be finished here.</p>
+        <h3>Time the advice</h3>
+        <p>During the live run, ask who owns the Monday handoff. A useful assistant should catch the missing owner before the topic changes. In Backchannel, run the <a href="/docs/local-speech/">local speech fit test</a> first and check the <a href="/docs/agents/">analysis agents</a> separately. A fast transcription model tells you little about how soon a suggestion will arrive.</p>
+        <h3>Check where the work happens</h3>
+        <p>Download the models, disconnect from the network and try the steps you depend on. If transcription works and summaries stop, check the text model and any sync services. For a model server on your LAN, repeat with access to that server and no public internet. See <a href="/blog/three-degrees-of-local/">Three degrees of local</a> for a walkthrough.</p>
       </div>
 
       <figure class="shot">
@@ -300,197 +193,82 @@
                  alt="Backchannel during a live call: a strategic-signal strip across the top, 125 insights in the feed with a mid-call question already answered, a speaker-attributed transcript beside it, and the ask bar along the bottom." />
           </picture>
         </div>
-        <figcaption class="fig-caption"><span>What a live surface looks like in practice: signals, insights, an answered mid-call question, and the attributed transcript, all self-hosted.</span></figcaption>
+        <figcaption class="fig-caption"><span>Backchannel during a call. Compare the suggestions with the speaker turns in the transcript.</span></figcaption>
       </figure>
     </div>
   </section>
 
-  <section>
-    <div class="wrap">
-      <h2>A note on dictation tools</h2>
-      <div class="prose">
-        <p>
-          Roundups in this category routinely mix in dictation and
-          speech-to-text utilities such as MacWhisper and Superwhisper. They
-          are good at what they do, but they are a different category: they
-          turn your voice into text in whatever app you are typing in. They do
-          not capture the other side of a call, do not attribute speakers
-          across a multi-party conversation, and do not produce meeting notes
-          or action items. They are also not open source, so they do not
-          belong on a list of open-source meeting assistants at all.
-        </p>
-        <p>
-          If what you actually want is faster typing rather than a record of a
-          meeting, buy one of those instead and ignore this entire page. It is
-          a cheaper and better answer to that problem.
-        </p>
-      </div>
-    </div>
-  </section>
-
   <section class="alt">
-    <div class="wrap">
-      <span class="kicker">The gap</span>
-      <h2>Nobody maintained is doing live in-call agents</h2>
-      <div class="prose">
-        <p>
-          This is the most striking thing about the open-source tier in 2026.
-          The commercial market has moved: Otter shipped a real-time coaching
-          agent in July 2026, Fathom's Mac desktop app now shows live
-          summaries during a call, and Avoma sells a real-time answer
-          assistant as a paid add-on. The open-source side has almost entirely
-          stayed with the record-then-summarize model.
-        </p>
-        <p>
-          There is one important exception, and it is a cautionary tale.
-          Amurex, licensed AGPL-3.0, genuinely shipped real-time in-meeting
-          suggestions and got real attention for it. Its GitHub repository has
-          had no new commits since May 2025. It is not archived, so it may
-          come back, but as of July 2026 it is not a project we would ask
-          anyone to depend on.
-        </p>
-        <p>
-          As far as we can tell, that leaves Backchannel as the only actively
-          maintained open-source meeting tool that runs analysis agents during
-          the call rather than after it. We would genuinely rather this were a
-          crowded field, and if you know of another one we have missed, tell
-          us on GitHub and we will add it here.
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap">
-      <span class="kicker">Where we fit</span>
-      <h2>Backchannel, and the reasons not to choose it</h2>
-      <div class="prose">
-        <p>
-          Backchannel is an MIT-licensed, self-hosted meeting assistant you run
-          with Docker Compose, plus desktop builds for Windows, macOS, and
-          Linux. It captures microphone and tab or system audio in the browser
-          with no bot joining the call. Voice activity detection and speaker
-          diarization run locally on every call using Silero VAD and WeSpeaker
-          embeddings, with an optional NVIDIA Sortformer diarizer on GPU
-          machines. Transcription routes either to a cloud model or to local
-          ONNX Whisper and Parakeet models that run offline.
-        </p>
-        <p>
-          Backchannel includes ten agents. An optional transcript refiner
-          can correct punctuation and obvious mishearings. The others include
-          an audio gateway for interim captions, five live insight agents
-          (a consolidated analyst on a 40-second cycle, an objection handler
-          every 10 seconds over the last 90 seconds of conversation, a
-          synthesizer, an opportunity specialist, and a strategic signals
-          agent on a 45-second cycle), and then a three-agent briefing pass
-          after the call that drafts the record from two independent
-          perspectives and reconciles them. Every agent's model, prompt, and
-          trigger is editable in the admin panel.
-        </p>
-        <p>
-          Now the honest reasons to pick something else -- and one that used
-          to be here no longer is: with local ONNX transcription and the agents
-          pointed at a self-hosted OpenAI-compatible server, a fully local
-          Backchannel now runs end to end with the Privacy First switch on,
-          because that switch judges the destination rather than the vendor, so
-          local endpoints are no longer a gap. What remains:
-          <strong>we are the heaviest thing here to install</strong>,
-          a Docker Compose stack with PostgreSQL rather than a signed
-          download -- though once it is on your machine, the desktop app now
-          updates itself in place, with signed updates and rollback if an
-          update fails, and the prebuilt desktop downloads are a direct
-          download with no account required.
-          And <strong>we are the youngest and smallest project on this page</strong>
-          by a wide margin -- Meetily has roughly 26,000 GitHub stars and we
-          have a rounding error. If maturity and community size are what you
-          are optimizing for, that is a real argument against us.
-        </p>
-      </div>
-      <div class="cta-row" style="justify-content: flex-start; margin-top: 24px;">
-        <a class="btn primary" href="/#quickstart">Self-host in minutes</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="alt">
-    <div class="wrap">
-      <h2>Our recommendation, plainly</h2>
-      <div class="grid">
-        <div class="card">
-          <h3>Choose Meetily if...</h3>
-          <p>Your requirement is that nothing at all touches a network, including the summary. Local Whisper or Parakeet plus local Ollama is the cleanest answer to that in open source today. Check the current state of diarization first.</p>
-        </div>
-        <div class="card">
-          <h3>Choose Anarlog if...</h3>
-          <p>You want the Granola experience -- write your own notes, let AI tidy them -- on a Mac, with a polished app and no server to run. Accept that the richer features sit on a paid tier.</p>
-        </div>
-        <div class="card">
-          <h3>Choose Vibe or Buzz if...</h3>
-          <p>You have a recording, not a meeting. These transcribe files offline and get out of the way. Vibe adds speaker diarization; Buzz adds translation.</p>
-        </div>
-        <div class="card">
-          <h3>Choose Backchannel if...</h3>
-          <p>You want questions, objection responses, and opportunities pushed to you while the call is still happening, you want every line speaker-attributed for free, and you can run Docker and bring a Gemini or OpenAI key -- or no key at all, with a self-hosted endpoint.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section>
     <div class="wrap">
       <h2>Common questions</h2>
-      <div class="grid">
-        <div class="card">
-          <h3>What is the best open-source AI meeting assistant in 2026?</h3>
-          <p>There is no single winner, because these tools solve different problems. Meetily is the best choice if you want notes and summaries with no cloud calls at all, since it pairs local Whisper or Parakeet transcription with local Ollama summarization. Anarlog is the best choice if you want a polished, Granola-style notepad on a Mac and do not want to run a server. Backchannel is the best choice if you want AI agents that surface questions, objections, and opportunities while the call is still happening, and you can run Docker and either supply an API key or point the agents at your own model server.</p>
+      <div class="faq-list">
+        <div class="faq-item">
+          <h3>Which tool should I try with an existing recording?</h3>
+          <p>Start with Buzz for offline transcription and translation, or Vibe for local transcription. If you need to ask questions about a session and review its action items, try importing the same file in Backchannel.</p>
         </div>
-        <div class="card">
-          <h3>Can an open-source meeting assistant run completely offline?</h3>
-          <p>Several can, end to end. Meetily transcribes locally with Whisper or Parakeet and summarizes locally through Ollama, so no part of the pipeline needs the internet. Backchannel can now do the same: capture, voice activity detection, speaker diarization, and transcription run locally with ONNX models, and its analysis agents can target a self-hosted OpenAI-compatible server such as Ollama, LM Studio, or vLLM. Its Privacy First switch now judges the destination rather than the vendor, so agents pointed at a self-hosted endpoint on your own machine or LAN keep running with the switch on while only cloud providers stay blocked. A fully local Backchannel runs end to end with Privacy First on; interim live captions default to the cloud audio gateway, but they too can run on-device with the local Parakeet captioner, so a fully local deployment has no cloud dependency left.</p>
+        <div class="faq-item">
+          <h3>Does local transcription keep meeting notes offline?</h3>
+          <p>A summary model can still receive the transcript. Check the destinations for captions, analysis, attachments and sync separately. Test the full workflow with the network disconnected after downloading the required models.</p>
         </div>
-        <div class="card">
-          <h3>Do any open-source meeting assistants give advice during the call?</h3>
-          <p>Almost none. The open-source category is overwhelmingly built around recording a meeting and summarizing it afterward. Amurex, which is AGPL-3.0 licensed, did ship real-time in-meeting suggestions, but its GitHub repository has had no new commits since May 2025. Among actively maintained open-source meeting tools, Backchannel is the only one we are aware of that runs live insight agents during the call rather than producing notes after it.</p>
+        <div class="faq-item">
+          <h3>Can I get help while a call is still in progress?</h3>
+          <p>Yes. Backchannel can suggest questions and flag objections during a call. Select a text model for those agents. Local speech recognition alone produces a transcript.</p>
         </div>
-        <div class="card">
-          <h3>Do open-source meeting assistants put a bot in your meeting?</h3>
-          <p>No. This is one of the most consistent advantages of the open-source tier. Meetily, Anarlog, and Backchannel all capture microphone and system or tab audio directly on your own machine, so nothing joins the participant list and no per-platform integration is needed. They work with Zoom, Google Meet, Teams, Slack huddles, or anything else that makes sound.</p>
+        <div class="faq-item">
+          <h3>Do I need to run a server?</h3>
+          <p>Desktop users can start with local transcription. Backchannel bundles the services it needs for recording. For private text analysis, you also need a compatible model server on your computer or network.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="cta-final">
+  <section>
     <div class="wrap">
-      <h2>If you want the live-agent one</h2>
-      <p class="sub">Self-hosted, open source, MIT licensed. Insights during the call, not notes after it.</p>
-      <div class="cta-row">
-        <a class="btn primary" href="https://downloads.backchannel.page/">Download for desktop</a>
-        <a class="btn ghost" href="/#quickstart">Self-host in minutes</a>
-        <a class="btn ghost" href="https://github.com/talberthoule/backchannel">View on GitHub</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="alt">
-    <div class="wrap">
-      <h2>Other comparisons</h2>
-            <div class="doc-list">
+      <h2>Compare Backchannel with another tool</h2>
+      <div class="doc-list">
         <a class="doc" href="/vs-meetily/">
-          <strong>Backchannel vs Meetily</strong>
-          <span>Two open-source meeting assistants, compared honestly</span>
+          <strong>Backchannel and Meetily</strong>
+          <span>Community and Pro features, local speech and speaker labels</span>
         </a>
         <a class="doc" href="/vs-anarlog/">
-          <strong>Backchannel vs Anarlog (formerly Hyprnote)</strong>
-          <span>Desktop notes and live coaching across three operating systems</span>
+          <strong>Backchannel and Anarlog</strong>
+          <span>Local notes, model keys, sync and the licenses behind each edition</span>
         </a>
         <a class="doc" href="/otter-alternative/">
-          <strong>Open-source Otter.ai alternative</strong>
-          <span>Self-hosted transcripts and insights without minute caps</span>
+          <strong>Backchannel and Otter.ai</strong>
+          <span>Desktop recording, monthly minutes and live coaching</span>
+        </a>
+        <a class="doc" href="/fireflies-alternative/">
+          <strong>Backchannel and Fireflies.ai</strong>
+          <span>Desktop Live Assist, meeting bots and model selection</span>
+        </a>
+        <a class="doc" href="/read-ai-alternative/">
+          <strong>Backchannel and Read AI</strong>
+          <span>Calendar auto-join, desktop recording and reporting limits</span>
+        </a>
+        <a class="doc" href="/granola-alternative/">
+          <strong>Backchannel and Granola</strong>
+          <span>Personal notes, searchable history and data retention</span>
         </a>
         <a class="doc" href="/fathom-alternative/">
-          <strong>Fathom alternative</strong>
-          <span>When a generous free tier is not the whole story</span>
+          <strong>Backchannel and Fathom</strong>
+          <span>Free recording, meeting summaries and managing your own archive</span>
+        </a>
+        <a class="doc" href="/plaud-alternative/">
+          <strong>Backchannel and Plaud</strong>
+          <span>Portable devices, desktop capture and cloud processing</span>
+        </a>
+        <a class="doc" href="/teams-premium-alternative/">
+          <strong>Backchannel and Microsoft Teams</strong>
+          <span>Recap prerequisites, tenant policy and cross-platform capture</span>
+        </a>
+        <a class="doc" href="/gong-and-backchannel/">
+          <strong>Backchannel and Gong</strong>
+          <span>Shared sales coaching and individual in-call assistance</span>
+        </a>
+        <a class="doc" href="/vs-clari-copilot/">
+          <strong>Backchannel and Clari Copilot</strong>
+          <span>Battle Cards, transcript-based suggestions and team review</span>
         </a>
       </div>
     </div>

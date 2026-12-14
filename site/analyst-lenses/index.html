@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Analyst Lenses: One Request Reads the Call Through Every Lens | Backchannel</title>
-  <meta name="description" content="How Backchannel's Consolidated Analyst works: every 40 seconds one request reads the latest 30 transcript lines through every lens you configure, and each finding comes back tagged with the lens that found it. A five-step walkthrough built from a real run." />
+  <meta name="description" content="How Backchannel's Consolidated Analyst works: by default, one request checks up to 30 recent transcript segments every 40 seconds using the enabled lenses, and each finding comes back tagged with the lens that found it. A five-step walkthrough built from a real run." />
   <link rel="canonical" href="https://backchannel.page/analyst-lenses/" />
   <meta property="og:title" content="Analyst Lenses: One Request Reads the Call Through Every Lens | Backchannel" />
-  <meta property="og:description" content="How Backchannel's Consolidated Analyst works: every 40 seconds one request reads the latest 30 transcript lines through every lens you configure, and each finding comes back tagged with the lens that found it. A five-step walkthrough built from a real run." />
+  <meta property="og:description" content="How Backchannel's Consolidated Analyst works: by default, one request checks up to 30 recent transcript segments every 40 seconds using the enabled lenses, and each finding comes back tagged with the lens that found it. A five-step walkthrough built from a real run." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Backchannel" />
   <meta property="og:url" content="https://backchannel.page/analyst-lenses/" />
@@ -28,8 +28,8 @@
         "@type": "WebPage",
         "url": "https://backchannel.page/analyst-lenses/",
         "name": "Analyst Lenses: One Request Reads the Call Through Every Lens | Backchannel",
-        "description": "How Backchannel's Consolidated Analyst works: every 40 seconds one request reads the latest 30 transcript lines through every lens you configure, and each finding comes back tagged with the lens that found it. A five-step walkthrough built from a real run.",
-        "dateModified": "2026-09-25",
+        "description": "How Backchannel's Consolidated Analyst works: by default, one request checks up to 30 recent transcript segments every 40 seconds using the enabled lenses, and each finding comes back tagged with the lens that found it. A five-step walkthrough built from a real run.",
+        "dateModified": "2026-12-14",
         "isPartOf": {
           "@id": "https://backchannel.page/#website"
         },
@@ -183,7 +183,7 @@
                 </div>
                 <div class="lw-blk">
                   <span class="lw-blk-ttl">This cycle</span>
-                  <ul><li>Already on the board</li><li>Recent transcript, 30 lines</li></ul>
+                  <ul><li>Already on the board</li><li>Up to 30 recent segments</li></ul>
                   <span class="lw-sz">5,129 chars</span>
                 </div>
               </div>
@@ -204,7 +204,7 @@
                 <div class="lw-saved" data-b="5"><span><b>4 saved</b> and streamed to the live feed</span><span><b>2 dropped</b> as repeats of insights already saved</span></div>
               </div>
             </div>
-            <p class="lw-scene-cap" hidden>Every 40 seconds the analyst sends one request with the latest 30 transcript lines. The model returns every lens's findings in one fixed shape, each tagged with its type and lens. Backchannel checks for repeats and surfaces the two highest-ranked new findings when the model provides scores. This example shows an earlier run before ranking.</p>
+            <p class="lw-scene-cap" hidden>By default, the analyst checks for changes every 40 seconds and sends up to 30 transcript segments from the past five minutes. The model returns every lens's findings in one fixed shape, each tagged with its type and lens. Backchannel checks for repeats and surfaces the two highest-ranked new findings when the model provides scores. This example shows an earlier run before ranking.</p>
           </article>
 
           <!-- 4. Change a lens -->
@@ -402,7 +402,7 @@
           </thead>
           <tbody>
             <tr><td>Cycle</td><td>Every 40 seconds by default, plus one final pass at End Call. A cycle is skipped when the transcript has not changed.</td><td><code>services/agents/orchestrator.py</code></td></tr>
-            <tr><td>Window</td><td>The latest 30 transcript lines from the last five minutes, with speakers tagged S1, S2 and so on.</td><td><code>services/agents/base.py</code></td></tr>
+            <tr><td>Window</td><td>Up to 30 transcript segments from the last five minutes, with speakers tagged S1, S2 and so on.</td><td><code>services/agents/base.py</code></td></tr>
             <tr><td>Lens</td><td>A name, an insight type and a prompt section, stored with the analyst's settings. The prompt asks for at most 3 findings per lens.</td><td><code>services/agents/prompts.py</code></td></tr>
             <tr><td>Reply</td><td>Every finding has the same seven fields whatever lenses are on. The lens decides the <code>item_type</code> and <code>lens</code> values.</td><td><code>services/agents/consolidated_analyst.py</code></td></tr>
             <tr><td>Checks</td><td>Findings of a type with no enabled lens are dropped. So are near-repeats of insights saved in the last five minutes.</td><td><code>services/agents/orchestrator.py</code></td></tr>
@@ -430,11 +430,11 @@
         </a>
         <a class="doc" href="/private-meeting-ai/">
           <strong>Private meeting AI</strong>
-          <span>With the PII Shield on, every lens reads tokens such as [PERSON_1] instead of names</span>
+          <span>See which identifiers PII Shield can replace with tokens and how to check its coverage</span>
         </a>
         <a class="doc" href="/blog/live-meeting-ai-enterprise-gate/">
-          <strong>Live meeting AI arrived in one week, and all of it is Enterprise-gated</strong>
-          <span>Pre-authored guidance compared with guidance generated from the trailing transcript window</span>
+          <strong>What can live meeting AI tell you before you answer?</strong>
+          <span>Test playbooks, generated suggestions and questions about a proposal against a buyer who changes course.</span>
         </a>
       </div>
     </div>

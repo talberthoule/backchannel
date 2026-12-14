@@ -134,8 +134,8 @@ between matches and Escape to return to live speech.
 
 The call's command bar opens in Chat mode. A question goes to
 `POST /api/sessions/{id}/ask`, which answers from the session's current
-transcript, live insights, strategic signals, directives, and attached document
-filenames. The answer is saved as an `asked` insight, starred automatically so
+transcript, live insights, strategic signals, directives, and stored document
+summaries or excerpts. The answer is saved as an `asked` insight, starred automatically so
 it pins to the top of the live feed and stays findable afterwards, and it is
 exported with every other insight.
 

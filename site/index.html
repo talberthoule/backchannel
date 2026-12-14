@@ -70,7 +70,7 @@
             "name": "Is Backchannel free?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Backchannel is open source under the MIT License, with no hosted tier, no seat pricing, and no feature paywall. Your only costs are your own hardware and any Gemini or OpenAI API usage you configure."
+              "text": "Yes. Backchannel is open source under the MIT License. There are no seat fees or monthly recording limits. You supply the computing power, storage and any paid model services."
             }
           },
           {
@@ -78,7 +78,7 @@
             "name": "Does my meeting audio leave my machine?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Only where you route it. Voice activity detection and speaker diarization always run locally, and a fresh install uses built-in local batch transcription. Agent models stay unselected until you choose Google, OpenAI, or a self-hosted OpenAI-compatible server such as Ollama or LM Studio. With the PII Shield on, audio is held to a local model outright, because audio cannot be tokenized. Recordings and transcripts stay on your server."
+              "text": "A fresh install transcribes locally with Whisper Base. If you use a separate server for Backchannel, it receives the audio. Cloud transcription and live captions can send audio to a provider. Privacy First and PII Shield both keep speech processing local. Text analysis has separate settings."
             }
           },
           {
@@ -94,7 +94,7 @@
             "name": "Does it work with Zoom, Google Meet, Teams, and in-person meetings?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes -- any meeting, digital or in person, because it never joins the call. Backchannel captures your microphone and, optionally, tab or system audio directly in the browser, so there is no bot participant and no per-platform integration to install. For a conference room or an in-person conversation, the microphone alone carries the meeting, with diarization separating the voices. Cross-platform coverage is no longer unique: Google's take-notes-for-me now reaches meetings hosted on other providers, and Zoom's assistant can join Meet and Teams. Both do it as a visible bot in a vendor cloud, and neither can sit in a room."
+              "text": "Yes. With permission to record, you can capture your microphone and supported tab or system audio without inviting a participant. For an in-person meeting, use the microphone alone. Audio capture options depend on browser and operating system permissions."
             }
           },
           {
@@ -102,7 +102,7 @@
             "name": "How is it different from Otter.ai and other cloud note-takers?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Real-time help is no longer rare: Otter shipped Live Assist in July 2026 and Zoom's Sales Assist reached general availability a day later. Both are Enterprise-priced and tied to their own platform, and like Fireflies.ai and Granola they run in a vendor cloud. Backchannel is self-hosted, MIT licensed, and joins no call as a bot, and its objection handler generates a response to the objection actually raised, every 10 seconds over the freshest 90 seconds of speech."
+              "text": "You run Backchannel on your own computer or server. Its built-in local transcription works without a provider key. Choose a self-hosted endpoint or a cloud provider for live analysis. If meeting data must stay on your network, enable Privacy First and configure local models."
             }
           },
           {
@@ -271,7 +271,7 @@
           <li>
             <span class="stop-label">Stored</span>
             <span class="stop-value"><code class="token">[PERSON_1]</code></span>
-            <span class="stop-note">The database holds tokens only. The vault is encrypted under your master key.</span>
+            <span class="stop-note">The transcript stores this token. The encrypted vault holds the matched name.</span>
           </li>
           <li>
             <span class="stop-label">Sent to a model</span>
@@ -289,7 +289,7 @@
 
       <div class="feature-row shield-row">
         <div class="feature-copy">
-          <h3>Audio never leaves while the shield is on</h3>
+          <h3>The shield keeps speech processing local</h3>
           <p>PII Shield keeps transcription on your machine, switches off cloud live captions and reads supported documents locally. A cloud text model can still receive the surrounding text with detected identifiers replaced by tokens. Turn on <strong>Privacy First</strong> as well to restrict analysis to local and private-network services.</p>
         </div>
         <div class="feature-visual">
@@ -547,8 +547,8 @@
 
   <section id="tokens" class="alt">
     <div class="wrap">
-      <h2>What a call costs, to the token</h2>
-      <p class="sub">Every model call the session made is recorded. The Tokens tab breaks usage down by source and by model, and prices cached and audio tokens at their own published rates rather than the text rate, so the estimate is honest about where the money went.</p>
+      <h2>Estimate the cost of a call</h2>
+      <p class="sub">The Tokens tab breaks down recorded usage by source and model. This example uses the rates in effect for a fictional meeting. Your provider bill can differ with the model, cache, pricing tier and length of the call.</p>
       <div class="proof-line cost">
         <span class="big">1,287,379</span>
         <span class="arrow">&rarr;</span>
@@ -686,7 +686,7 @@ docker compose up --build
         <li><span><strong>Capture.</strong> The browser records mic (and optionally tab) audio and streams PCM16 16 kHz chunks over a WebSocket.</span></li>
         <li><span><strong>Diarize.</strong> Voice activity detection cuts speech into segments; speaker embeddings assign each segment to a voice.</span></li>
         <li><span><strong>Transcribe.</strong> Each segment is transcribed by the selected Google, OpenAI, or local ONNX model, filtered, and saved in speaking order.</span></li>
-        <li><span><strong>Shield.</strong> Optional. Names, companies and contact details become tokens before the line is stored; the real values go to an encrypted vault on this machine, and the shield holds transcription to a local model.</span></li>
+        <li><span><strong>Shield.</strong> Optional. PII Shield replaces detected names and contact details with tokens before storage and keeps transcription local. The original text goes into an encrypted vault.</span></li>
         <li><span><strong>Analyze.</strong> Text agents read the growing transcript on their own schedules and propose questions, objections, opportunities, and action items.</span></li>
         <li><span><strong>Deliver.</strong> Deduplicated insights stream to the call view instantly; a synthesizer refines them as the conversation evolves. With the shield on, tokens turn back into names only on your screen.</span></li>
       </ol>
@@ -697,19 +697,18 @@ docker compose up --build
     <div class="wrap">
       <h2>Three services, two AI paths, one transcript</h2>
       <p class="sub">
-        A React SPA, a FastAPI backend, and PostgreSQL: a low-latency
-        interim path for feedback and a durable batch path for the record.
+        Optional captions give you a quick read while the speaker is talking. The saved transcript comes from a separate pass over each turn. <a href="/docs/architecture/">Follow the data through the app</a> or <a href="/assets/architecture.svg">open the full diagram</a>.
       </p>
       <div class="diagram" tabindex="0" role="region" aria-label="Architecture diagram, scrollable">
-        <img src="assets/architecture.svg" width="1200" height="800" alt="Backchannel architecture diagram: client layer, backend layer, AI layer, and persistence" />
+        <img src="assets/architecture.svg" width="1200" height="856" alt="The client sends audio to FastAPI. Optional interim captions go to the screen. Local speaker labeling and transcription feed the saved record, live agents and optional briefing." />
       </div>
     </div>
   </section>
 
   <section id="agents" class="alt">
     <div class="wrap">
-      <h2>A crew, not a monolith</h2>
-      <p class="sub">Each agent has one job, its own trigger, and a configurable model and prompt. Agents start as Not selected; provider-aware Recommended tags offer starting points without forcing a choice. Gemini 3.8 Flash is the recommended Google model for every text agent and Live Ask.</p>
+      <h2>What each agent does</h2>
+      <p class="sub">Each agent has one job, its own trigger, and a configurable model and prompt. Agents start as Not selected; provider-aware Recommended tags offer starting points without forcing a choice. <a href="/docs/agents/">Model recommendations</a> vary by role. The Objection Handler favors a fast response, while the Briefing Arbiter can spend more time reconciling drafts.</p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Agent roster table, scrollable">
         <table>
           <thead>
@@ -749,7 +748,7 @@ docker compose up --build
             <tr>
               <td><strong>Transcript Refiner</strong><br /><code>transcript_refiner</code></td>
               <td>Every 45s during the call + final pass; off by default</td>
-              <td>Sends the tokenized transcript to a text model, local or cloud, to fix punctuation, casing and mishearings; a rewrite is kept only if it carries exactly the original tokens, so no name ever reaches the model</td>
+              <td>Sends recent text to the selected model to fix punctuation, casing and mishearings. Rewrites must preserve the original PII Shield tokens</td>
             </tr>
             <tr>
               <td><strong>Briefing Meeting Lens</strong><br /><code>brief_meeting_lens</code></td>
@@ -780,11 +779,11 @@ docker compose up --build
       <div class="faq-list">
         <div class="faq-item">
           <h3>Is Backchannel free?</h3>
-          <p>Yes. Backchannel is open source under the MIT License, with no hosted tier, no seat pricing, and no feature paywall. Your only costs are your own hardware and any Gemini or OpenAI API usage you configure.</p>
+          <p>Yes. Backchannel is open source under the MIT License. There are no seat fees or monthly recording limits. You supply the computing power, storage and any paid model services.</p>
         </div>
         <div class="faq-item">
           <h3>Does my meeting audio leave my machine?</h3>
-          <p>Only where you route it. Voice activity detection and speaker diarization always run locally, and a fresh install uses built-in local batch transcription. Agent models stay unselected until you choose Google, OpenAI, or a self-hosted OpenAI-compatible server such as Ollama or LM Studio. With the PII Shield on, audio is held to a local model outright, because audio cannot be tokenized. Recordings and transcripts stay on your server.</p>
+          <p>A fresh install transcribes locally with Whisper Base. If you use a separate server for Backchannel, it receives the audio. Cloud transcription and live captions can send audio to a provider. Privacy First and PII Shield both keep speech processing local. Text analysis has separate settings.</p>
         </div>
         <div class="faq-item">
           <h3>What does the PII Shield keep out of the model?</h3>
@@ -792,11 +791,11 @@ docker compose up --build
         </div>
         <div class="faq-item">
           <h3>Does it work with Zoom, Google Meet, Teams, and in-person meetings?</h3>
-          <p>Yes -- any meeting, digital or in person, because it never joins the call. Backchannel captures your microphone and, optionally, tab or system audio directly in the browser, so there is no bot participant and no per-platform integration to install. For a conference room or an in-person conversation, the microphone alone carries the meeting, with diarization separating the voices. Cross-platform coverage is no longer unique: Google's take-notes-for-me now reaches meetings hosted on other providers, and Zoom's assistant can join Meet and Teams. Both do it as a visible bot in a vendor cloud, and neither can sit in a room.</p>
+          <p>Yes. With permission to record, you can capture your microphone and supported tab or system audio without inviting a participant. For an in-person meeting, use the microphone alone. Audio capture options depend on browser and operating system permissions.</p>
         </div>
         <div class="faq-item">
           <h3>How is it different from Otter.ai and other cloud note-takers?</h3>
-          <p>Real-time help is no longer rare: Otter shipped Live Assist in July 2026 and Zoom's Sales Assist reached general availability a day later. Both are Enterprise-priced and tied to their own platform, and like Fireflies.ai and Granola they run in a vendor cloud. Backchannel is self-hosted, MIT licensed, and joins no call as a bot, and its objection handler generates a response to the objection actually raised, every 10 seconds over the freshest 90 seconds of speech.</p>
+          <p>You run Backchannel on your own computer or server. Its built-in local transcription works without a provider key. Choose a self-hosted endpoint or a cloud provider for live analysis. If meeting data must stay on your network, enable Privacy First and configure local models.</p>
         </div>
         <div class="faq-item">
           <h3>Can I ask a question during the meeting?</h3>
@@ -821,7 +820,7 @@ docker compose up --build
       <div class="doc-list">
         <a class="doc" href="docs/quickstart/">
           <strong>Quickstart</strong>
-          <span>Docker Compose, local development, migrations, tests</span>
+          <span>Desktop installation, Docker Compose and local development</span>
         </a>
         <a class="doc" href="docs/architecture/">
           <strong>Architecture</strong>
@@ -834,6 +833,14 @@ docker compose up --build
         <a class="doc" href="docs/audio-pipeline/">
           <strong>Audio Pipeline</strong>
           <span>Capture format, VAD/diarization, transcription routing, storage</span>
+        </a>
+        <a class="doc" href="docs/local-speech/">
+          <strong>Local speech</strong>
+          <span>Model fit, language coverage and speaker labels on imported audio</span>
+        </a>
+        <a class="doc" href="docs/local-integrations/">
+          <strong>Local API and MCP</strong>
+          <span>Read-only meeting access for source builds after v0.8.0</span>
         </a>
         <a class="doc" href="docs/websocket-protocol/">
           <strong>WebSocket Protocol</strong>

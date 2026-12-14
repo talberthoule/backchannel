@@ -41,7 +41,7 @@
       @keyframes breathe { 0%,100%{ opacity:.5;} 50%{ opacity:1;} }
       @media (prefers-reduced-motion: reduce) {
         .conn,.pulse,.card,.interim,.dot { animation:none !important; }
-        .card { opacity:1; }
+        .card { opacity:1; } .dot { display:none; }
       }
     </style>
   </defs>
@@ -52,7 +52,7 @@
   <!-- ===== Title ===== -->
   <text x="60" y="54" font-size="27" font-weight="800" fill="#F4F8FC">Backchannel</text>
   <text x="286" y="54" font-size="20" font-weight="400" fill="#63D8C9">Live Call Signal Flow</text>
-  <text x="61" y="82" class="sub" font-size="12.5">Audio becomes speaker-attributed transcript, then layered live agents, then a post-call briefing. Data flows top-down; the browser (right) receives every stream.</text>
+  <text x="61" y="82" class="sub" font-size="12.5">Audio becomes speaker-attributed transcript, then layered live agents, then an optional briefing. Data flows top-down; the browser (right) receives every stream.</text>
 
   <!-- ===== Band labels ===== -->
   <text x="62" y="112" class="band">CAPTURE + TRANSPORT</text>
@@ -104,14 +104,14 @@
   <g>
     <rect class="node pulse" x="60" y="246" width="180" height="84" rx="13" fill="#0E2420" stroke="#2DD4BF" stroke-dasharray="6 5" style="animation-delay:.4s"/>
     <text x="150" y="279" text-anchor="middle" class="lab">Audio Gateway</text>
-    <text x="150" y="299" text-anchor="middle" class="sub">Gemini Live / OpenAI</text>
+    <text x="150" y="299" text-anchor="middle" class="sub">Parakeet / Google / OpenAI</text>
     <text x="150" y="315" text-anchor="middle" class="sub">interim &#183; silent listener</text>
     <rect class="node pulse" x="275" y="246" width="160" height="84" rx="13" fill="#0E2420" stroke="#2DD4BF" style="animation-delay:.55s"/>
     <text x="355" y="283" text-anchor="middle" class="lab">Diarize</text>
     <text x="355" y="305" text-anchor="middle" class="sub">Silero VAD + WeSpeaker</text>
     <rect class="node pulse" x="470" y="246" width="165" height="84" rx="13" fill="#0E2420" stroke="#2DD4BF" style="animation-delay:.7s"/>
     <text x="552" y="283" text-anchor="middle" class="lab">Batch Transcribe</text>
-    <text x="552" y="305" text-anchor="middle" class="sub">Gemini Flash &#183; per segment</text>
+    <text x="552" y="305" text-anchor="middle" class="sub">Local / Google / OpenAI</text>
     <rect class="node pulse" x="670" y="246" width="150" height="84" rx="13" fill="#0E2420" stroke="#2DD4BF" style="animation-delay:.85s"/>
     <text x="745" y="283" text-anchor="middle" class="lab">Transcript</text>
     <text x="745" y="305" text-anchor="middle" class="sub">speaker-attributed</text>
@@ -119,16 +119,16 @@
 
   <!-- Buffer bar -->
   <rect class="node pulse" x="60" y="372" width="760" height="50" rx="10" fill="#1B2534" stroke="#94A3B8" style="animation-delay:1s"/>
-  <text x="440" y="402" text-anchor="middle" class="barlab" fill="#CBD5E1">SHARED TRANSCRIPT BUFFER   &#183;   rolling window, read by every text agent</text>
+  <text x="440" y="402" text-anchor="middle" class="barlab" fill="#CBD5E1">SHARED TRANSCRIPT BUFFER   &#183;   up to 30 recent segments for live analysis</text>
 
   <!-- Live analysis -->
   <g>
     <rect class="node pulse" x="60" y="462" width="235" height="84" rx="13" fill="#181430" stroke="#A78BFA" style="animation-delay:1.2s"/>
-    <text x="177" y="495" text-anchor="middle" class="lab">Consolidated Analyst &#183; 15s</text>
+    <text x="177" y="495" text-anchor="middle" class="lab">Consolidated Analyst &#183; 40s</text>
     <text x="177" y="516" text-anchor="middle" class="sub">questions &#183; observations</text>
     <text x="177" y="532" text-anchor="middle" class="sub">opportunities &#183; action items</text>
     <rect class="node pulse" x="315" y="462" width="220" height="84" rx="13" fill="#181430" stroke="#A78BFA" style="animation-delay:1.35s"/>
-    <text x="425" y="495" text-anchor="middle" class="lab">Objection Handler &#183; 5s</text>
+    <text x="425" y="495" text-anchor="middle" class="lab">Objection Handler &#183; 10s</text>
     <text x="425" y="516" text-anchor="middle" class="sub">last ~90s window</text>
     <text x="425" y="532" text-anchor="middle" class="sub">objection + ready response</text>
     <rect class="node pulse" x="555" y="462" width="230" height="84" rx="13" fill="#181430" stroke="#A78BFA" style="animation-delay:1.5s"/>
@@ -165,8 +165,8 @@
     <text x="475" y="874" text-anchor="middle" class="sub">insight_elevated &#183; synthesis_updated</text>
     <rect class="node pulse" x="670" y="804" width="150" height="84" rx="13" fill="#2A1213" stroke="#F87171" style="animation-delay:2.4s"/>
     <text x="745" y="837" text-anchor="middle" class="lab">Call Briefing</text>
-    <text x="745" y="858" text-anchor="middle" class="sub">on stop</text>
-    <text x="745" y="874" text-anchor="middle" class="sub">graceful drain</text>
+    <text x="745" y="858" text-anchor="middle" class="sub">at call end or</text>
+    <text x="745" y="874" text-anchor="middle" class="sub">on demand</text>
   </g>
 
   <!-- ===== Live Meeting UI (right) ===== -->
@@ -217,7 +217,7 @@
     <circle cx="906" cy="584" r="4" fill="#F87171"/>
     <text x="920" y="588" class="lab" font-size="12">Call Briefing ready</text>
     <text x="906" y="609" class="sub" font-size="10.5">top outcomes &#183; risks &#183; action plan</text>
-    <text x="906" y="626" class="sub" font-size="10.5">delivered when the call ends</text>
+    <text x="906" y="626" class="sub" font-size="10.5">when requested</text>
   </g>
 
   <!-- ===== Flowing particles ===== -->

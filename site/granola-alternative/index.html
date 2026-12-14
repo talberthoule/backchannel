@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Open-Source Granola Alternative (Bot-Free, Self-Hosted) | Backchannel</title>
-  <meta name="description" content="An open-source Granola alternative: the same bot-free capture, plus self-hosted processing and real-time insights during the call. MIT licensed." />
+  <meta name="description" content="Compare Granola’s notes and meeting history with Backchannel’s local speech recognition, searchable transcripts and live questions." />
   <link rel="canonical" href="https://backchannel.page/granola-alternative/" />
   <meta property="og:title" content="Open-Source Granola Alternative (Bot-Free, Self-Hosted) | Backchannel" />
-  <meta property="og:description" content="An open-source Granola alternative: the same bot-free capture, plus self-hosted processing and real-time insights during the call. MIT licensed." />
+  <meta property="og:description" content="Compare Granola’s notes and meeting history with Backchannel’s local speech recognition, searchable transcripts and live questions." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Backchannel" />
   <meta property="og:url" content="https://backchannel.page/granola-alternative/" />
@@ -27,8 +27,8 @@
         "@type": "WebPage",
         "url": "https://backchannel.page/granola-alternative/",
         "name": "Open-Source Granola Alternative (Bot-Free, Self-Hosted) | Backchannel",
-        "description": "An open-source Granola alternative: the same bot-free capture, plus self-hosted processing and real-time insights during the call. MIT licensed.",
-        "dateModified": "2026-12-13",
+        "description": "Compare Granola’s notes and meeting history with Backchannel’s local speech recognition, searchable transcripts and live questions.",
+        "dateModified": "2026-12-14",
         "isPartOf": {
           "@id": "https://backchannel.page/#website"
         },
@@ -57,34 +57,34 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "Is there an open-source alternative to Granola?",
+            "name": "Does Granola add a participant?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Backchannel is an MIT-licensed, self-hosted AI meeting assistant with the same bot-free capture model as Granola: it records mic and tab or system audio directly, with no bot joining the call. Processing happens on your own server, and insights arrive during the meeting, not after it."
+              "text": "Granola captures audio from the device. It does not need a meeting bot for that workflow."
             }
           },
           {
             "@type": "Question",
-            "name": "Does Granola keep my meeting audio private?",
+            "name": "Does limited history mean older notes were erased?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Granola captures audio locally but processes it in the cloud, including third-party LLMs; 'private by default' refers to sharing controls, not data sovereignty. Backchannel processes audio on your own server: diarization is always local, transcription can run fully offline, and with a self-hosted model the analysis runs locally too; recordings never upload anywhere."
+              "text": "A limit on what you can view describes access. Check Granola’s retention and deletion policies separately before drawing conclusions about stored data."
             }
           },
           {
             "@type": "Question",
-            "name": "What does Granola do better than Backchannel?",
+            "name": "Can I run Backchannel without a cloud key?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Granola wins on UX polish, native apps on macOS, Windows, iOS, and Android (including in-person meetings from a phone), and its hybrid note style where your own jottings get enhanced by AI. Backchannel is a self-hosted web app with no mobile apps."
+              "text": "Yes. Use local speech recognition and add a local or private-network endpoint for AI analysis. Disable any agents you do not need."
             }
           },
           {
             "@type": "Question",
-            "name": "Does Backchannel limit meeting history?",
+            "name": "Which one should I try first?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. Granola's free tier limits access to older meetings; Backchannel stores every session in your own PostgreSQL database with no tiers, no history paywall, and no seat pricing."
+              "text": "Start with Granola if you already write notes throughout a call. Try Backchannel if speaker corrections, audio replay and control of the analysis server are priorities."
             }
           }
         ]
@@ -114,83 +114,65 @@
 
   <section class="hero">
     <div class="wrap">
-      <h1>An open-source <span class="accent">Granola alternative</span> that finishes the thought</h1>
-      <p class="lede">
-        If you chose Granola, you already rejected meeting bots -- good call.
-        But Granola's capture is local while its processing is not: audio and
-        transcripts go to Granola's cloud and third-party LLMs, notes arrive
-        after the call, and the free tier locks your older history.
-        Backchannel keeps the bot-free capture and moves everything else to
-        your own hardware -- with insights that arrive mid-call.
-      </p>
+      <h1>An open-source <span class="accent">Granola alternative</span></h1>
+      <p class="lede">Both tools can capture a conversation without adding a participant. Try them on the same interview. Do you want the notes you wrote to shape the recap, or do you want to follow a transcript and flag unanswered questions while you talk?</p>
       <div class="cta-row">
         <a class="btn primary" href="https://downloads.backchannel.page/">Download for desktop</a>
-        <a class="btn ghost" href="/#quickstart">Self-host in minutes</a>
+        <a class="btn ghost" href="/docs/quickstart/">Read the Quickstart</a>
         <a class="btn ghost" href="https://github.com/talberthoule/backchannel">View on GitHub</a>
       </div>
-      <p class="quickstart-note">No bot in the room &middot; no audio in anyone's cloud &middot; free desktop downloads - no account or sign-in needed &middot; MIT licensed</p>
+      <p class="quickstart-note">Reviewed December 14, 2026 &middot; Backchannel v0.8.0 &middot; MIT licensed</p>
     </div>
   </section>
 
   <section class="alt">
     <div class="wrap">
-      <span class="kicker">Why switch</span>
-      <h2>Why people look for a Granola alternative</h2>
-      <p class="sub">Granola is a genuinely well-designed product. The reasons to look elsewhere are about where your data goes and when the value shows up.</p>
-      <div class="grid">
-        <div class="card">
-          <h3>"Local capture" is not local processing</h3>
-          <p>Granola records system audio on your machine, then sends it to its cloud and third-party LLMs for processing. "Private by default" means sharing controls, not data sovereignty.</p>
-        </div>
-        <div class="card">
-          <h3>Notes finalize after the call</h3>
-          <p>Granola's value -- enhanced notes, action items, chat -- lands when the meeting is over. There is no in-call assistance while you can still change the conversation.</p>
-        </div>
-        <div class="card">
-          <h3>The history paywall</h3>
-          <p>As of mid-2026, Granola's free tier limits access to older meetings; unlimited history starts at $14/user/mo on Business. Your own notes age out behind an upgrade prompt.</p>
-        </div>
-        <div class="card">
-          <h3>Closed source</h3>
-          <p>You cannot audit the pipeline, run it on your own infrastructure, or keep the product working on your terms. Backchannel is MIT-licensed end to end.</p>
-        </div>
+      <h2>Granola and Backchannel compared</h2>
+      <p class="sub">Checked against <a href="https://www.granola.ai/ai-note-taker">Granola recording and history</a> &middot; <a href="https://www.granola.ai/pricing">Granola plans</a> &middot; <a href="https://www.granola.ai/security">Granola security</a>.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Granola and Backchannel">
+        <table class="comparison">
+          <thead>
+            <tr><th scope="col">Workflow</th><th scope="col">Granola</th><th scope="col">Backchannel</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">During the meeting</th>
+              <td><span class="comparison-label" aria-hidden="true">Granola</span>Type your own notes alongside device audio capture. Granola can enhance those notes using the conversation.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>Follow a speaker-attributed transcript, ask a question or give the agents a new direction.</td>
+            </tr>
+            <tr>
+              <th scope="row">Afterwards</th>
+              <td><span class="comparison-label" aria-hidden="true">Granola</span>Search notes and ask across meetings. Teams can share folders.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>Review the briefing, unresolved questions and assigned work. Search earlier sessions and export selected records.</td>
+            </tr>
+            <tr>
+              <th scope="row">History</th>
+              <td><span class="comparison-label" aria-hidden="true">Granola</span>Granola describes a 30-day window for viewing history on the free plan. Business adds unlimited history.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>You decide when to remove a session. Plan for disk usage, backups and exported copies.</td>
+            </tr>
+            <tr>
+              <th scope="row">Audio</th>
+              <td><span class="comparison-label" aria-hidden="true">Granola</span>Granola describes real-time desktop transcription without retaining the desktop audio. Its mobile capture behaves differently.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>The server saves WAV recordings. You can replay or transcribe them again, so include audio in your retention policy.</td>
+            </tr>
+            <tr>
+              <th scope="row">Costs</th>
+              <td><span class="comparison-label" aria-hidden="true">Granola</span>Granola lists Business at $14 per user per month. Check the plan for included integrations.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>The app is MIT licensed. Local transcription requires hardware. Any paid analysis runs on your provider account.</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </section>
 
   <section>
     <div class="wrap">
-      <span class="kicker">The alternative</span>
-      <h2>Same capture model, different ownership</h2>
+      <h2>A question you remember a month later</h2>
       <div class="prose">
-        <p>
-          Backchannel captures audio the way Granola does -- your microphone
-          plus tab or system audio, no bot joining the meeting, working with
-          Zoom, Google Meet, Teams, or anything else. The difference starts
-          the moment audio is captured: it streams to your own server, where
-          voice activity detection and
-          <a href="/docs/audio-pipeline/">speaker diarization run locally</a>
-          and every transcript line gets a speaker label -- something Granola
-          does not emphasize at all.
-        </p>
-        <p>
-          Backchannel includes ten agents, including an optional transcript
-          refiner, an audio gateway, five live insight agents, and a three-agent
-          briefing pass. While the call is live, the
-          <a href="/docs/agents/">insight agents</a> read the transcript and
-          push questions worth asking, responses to objections,
-          opportunities, and action items to your screen in real time.
-          Granola helps you remember the meeting; Backchannel tries to help
-          you win it.
-        </p>
-        <p>
-          The honest trade: Granola's design polish, native desktop and
-          mobile apps, and hybrid human-plus-AI note editing are ahead of
-          Backchannel's web UI, and Granola installs in seconds while
-          Backchannel needs Docker, and an API key only if you use a cloud
-          model. If you take in-person
-          meetings from a phone, Granola wins that use case outright.
-        </p>
+        <p>Imagine that you wrote “budget approved” during a call. A month later the customer says the approval covered a pilot only. Can you find the words that established the limit? Check both the history available on your plan and whether you need the original audio.</p>
+        <p>Backchannel saves the recording and lets you search the transcript, correct a speaker label and return to the briefing. That extra evidence also creates work. Someone must decide how long to keep the recording, where to back it up and who gets an export.</p>
+        <p><a href="/docs/agents/">Agent settings</a> &middot; <a href="/privacy/">Privacy controls</a></p>
       </div>
 
       <figure class="shot">
@@ -202,214 +184,54 @@
                  alt="The post-call briefing: an at-a-glance strip, the kept strategic-signal history, and the top three outcomes with named owners." />
           </picture>
         </div>
-        <figcaption class="fig-caption"><span>The same end product -- a settled briefing rather than raw notes -- generated on your machine and stored in your own database.</span></figcaption>
+        <figcaption class="fig-caption"><span>A Backchannel briefing separates outcomes, risks and actions. Review the transcript before treating a generated summary as the record.</span></figcaption>
       </figure>
-      <div class="cta-row" style="justify-content: flex-start; margin-top: 24px;">
-        <a class="btn primary" href="/#quickstart">Self-host in minutes</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="alt">
-    <div class="wrap">
-      <span class="kicker">Side by side</span>
-      <h2>Granola vs Backchannel</h2>
-      <p class="sub">Pricing and plan details are as of mid-2026 and may change; check Granola's pricing page for current numbers.</p>
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr><th>Dimension</th><th>Granola</th><th>Backchannel</th></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Capture</td>
-              <td>System audio via desktop/mobile apps; no bot</td>
-              <td>Mic + tab/system audio in the browser; no bot</td>
-            </tr>
-            <tr>
-              <td>Where audio is processed</td>
-              <td>Granola's cloud plus third-party LLMs</td>
-              <td>Your server; diarization always local, transcription and analysis can run fully offline</td>
-            </tr>
-            <tr>
-              <td>Real-time in-call insights</td>
-              <td>None; notes and actions finalize after the call</td>
-              <td>Five live agents: questions, objection responses, opportunities, action items, strategic signal cards -- plus a bar that answers a question you type against the call so far</td>
-            </tr>
-            <tr>
-              <td>Speaker diarization</td>
-              <td>Not an emphasized feature</td>
-              <td>Yes -- every line speaker-attributed, locally, free</td>
-            </tr>
-            <tr>
-              <td>Meeting history</td>
-              <td>Free tier limits older history; unlimited from $14/user/mo</td>
-              <td>Unlimited, in your own PostgreSQL database</td>
-            </tr>
-            <tr>
-              <td>Pricing</td>
-              <td>Free (limited); Business $14/user/mo; Enterprise $35/user/mo</td>
-              <td>$0; hardware plus optional LLM API usage</td>
-            </tr>
-            <tr>
-              <td>Platforms</td>
-              <td>macOS, Windows, iOS, Android</td>
-              <td>Any modern browser; server runs via Docker Compose</td>
-            </tr>
-            <tr>
-              <td>Note style</td>
-              <td>Hybrid: your jottings enhanced by AI</td>
-              <td>Full diarized transcript plus agent insights and exports</td>
-            </tr>
-            <tr>
-              <td>License and hosting</td>
-              <td>Closed source; cloud processing</td>
-              <td>MIT open source, self-hosted with Docker Compose</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap">
-      <h2>The differences that actually matter</h2>
-      <div class="prose">
-        <h3>Data sovereignty</h3>
-        <p>
-          Bot-free capture was step one; where the audio goes next is step
-          two. Granola's audio and transcripts are processed in its cloud.
-          Backchannel's stay on your server: diarization is always local, and
-          with a local ONNX Whisper or Parakeet model even transcription runs
-          offline. The text-analysis agents run on Gemini or OpenAI keys you
-          control, or on a self-hosted OpenAI-compatible server on your own
-          machine or LAN; with Privacy First on, a fully local Backchannel
-          keeps the agents, post-import Analyze, Enhance Insights, and the
-          briefing all running while making no outbound calls. The full flow
-          is documented in the
-          <a href="/docs/audio-pipeline/">audio pipeline docs</a>.
-        </p>
-        <h3>During the call vs after it</h3>
-        <p>
-          Granola is a notepad: it makes the record of the meeting better.
-          Backchannel is a second set of ears: it surfaces the question you
-          should ask next while the person is still on the line. For
-          back-to-back internal meetings, Granola's model may be all you
-          need. For sales, discovery, and client calls, timing is the
-          product.
-        </p>
-        <h3>Who said what</h3>
-        <p>
-          Backchannel's transcript attributes every line to a speaker using
-          local VAD and speaker embeddings, with separate identities for you
-          and remote participants via dual-track capture. Granola's notes do
-          not center speaker attribution.
-        </p>
-        <h3>Polish</h3>
-        <p>
-          Granola wins. It is one of the best-designed products in the
-          category, with native apps everywhere and social proof from elite
-          startups. Backchannel is a young open-source web app -- functional,
-          not fashionable.
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <section class="alt">
-    <div class="wrap">
-      <h2>Who should use which</h2>
-      <div class="grid">
-        <div class="card">
-          <h3>Stay with Granola if you...</h3>
-          <p>Live in back-to-back meetings and want beautiful, effortless notes; take in-person meetings from your phone; prefer enhancing your own jottings over reading transcripts; and are comfortable with cloud processing.</p>
-        </div>
-        <div class="card">
-          <h3>Switch to Backchannel if you...</h3>
-          <p>Want the bot-free capture you already believe in, but with audio that never leaves your infrastructure, a speaker-labeled transcript, live in-call insights, and no history paywall -- and you can run docker compose.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap">
-      <h2>What moving over looks like</h2>
-      <div class="prose">
-        <p>
-          Setup is a git clone and <code>docker compose up --build</code>,
-          plus a Gemini API key (or local ONNX transcription plus a
-          self-hosted model to run offline end to end). The
-          <a href="/docs/quickstart/">quickstart</a>
-          covers it honestly: the first start builds images and downloads
-          models, so it takes a few minutes, not seconds.
-        </p>
-        <p>
-          Notes you exported from Granola can be imported as .txt, .md, or
-          .docx transcripts, and audio recordings as .mp3, .m4a, .wav, .ogg,
-          or .flac -- Backchannel can run its analysis over imported content
-          too. There is no automated Granola migration tool.
-        </p>
-      </div>
     </div>
   </section>
 
   <section class="alt">
     <div class="wrap">
       <h2>Common questions</h2>
-      <div class="grid">
-        <div class="card">
-          <h3>Is there an open-source alternative to Granola?</h3>
-          <p>Yes. Backchannel is an MIT-licensed, self-hosted AI meeting assistant with the same bot-free capture model as Granola: it records mic and tab or system audio directly, with no bot joining the call. Processing happens on your own server, and insights arrive during the meeting, not after it.</p>
+      <div class="faq-list">
+        <div class="faq-item">
+          <h3>Does Granola add a participant?</h3>
+          <p>Granola captures audio from the device. It does not need a meeting bot for that workflow.</p>
         </div>
-        <div class="card">
-          <h3>Does Granola keep my meeting audio private?</h3>
-          <p>Granola captures audio locally but processes it in the cloud, including third-party LLMs; 'private by default' refers to sharing controls, not data sovereignty. Backchannel processes audio on your own server: diarization is always local, transcription can run fully offline, and with a self-hosted model the analysis runs locally too; recordings never upload anywhere.</p>
+        <div class="faq-item">
+          <h3>Does limited history mean older notes were erased?</h3>
+          <p>A limit on what you can view describes access. Check Granola’s retention and deletion policies separately before drawing conclusions about stored data.</p>
         </div>
-        <div class="card">
-          <h3>What does Granola do better than Backchannel?</h3>
-          <p>Granola wins on UX polish, native apps on macOS, Windows, iOS, and Android (including in-person meetings from a phone), and its hybrid note style where your own jottings get enhanced by AI. Backchannel is a self-hosted web app with no mobile apps.</p>
+        <div class="faq-item">
+          <h3>Can I run Backchannel without a cloud key?</h3>
+          <p>Yes. Use local speech recognition and add a local or private-network endpoint for AI analysis. Disable any agents you do not need.</p>
         </div>
-        <div class="card">
-          <h3>Does Backchannel limit meeting history?</h3>
-          <p>No. Granola's free tier limits access to older meetings; Backchannel stores every session in your own PostgreSQL database with no tiers, no history paywall, and no seat pricing.</p>
+        <div class="faq-item">
+          <h3>Which one should I try first?</h3>
+          <p>Start with Granola if you already write notes throughout a call. Try Backchannel if speaker corrections, audio replay and control of the analysis server are priorities.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="cta-final">
-    <div class="wrap">
-      <h2>Keep the botless capture. Own the rest.</h2>
-      <p class="sub">Self-hosted, open source, MIT licensed. Your meetings, your hardware, your history.</p>
-      <div class="cta-row">
-        <a class="btn primary" href="https://downloads.backchannel.page/">Download for desktop</a>
-        <a class="btn ghost" href="/#quickstart">Self-host in minutes</a>
-        <a class="btn ghost" href="https://github.com/talberthoule/backchannel">View on GitHub</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="alt">
+  <section>
     <div class="wrap">
       <h2>Other comparisons</h2>
             <div class="doc-list">
         <a class="doc" href="/otter-alternative/">
           <strong>Open-source Otter.ai alternative</strong>
-          <span>Self-hosted transcripts and insights without minute caps</span>
+          <span>Desktop recording, monthly minutes and live coaching</span>
         </a>
         <a class="doc" href="/fireflies-alternative/">
-          <strong>Fireflies.ai alternative without the bot</strong>
-          <span>Live assistance on your own hardware, no bot in the room</span>
+          <strong>Fireflies.ai and Backchannel</strong>
+          <span>Desktop Live Assist, meeting bots and model selection</span>
         </a>
         <a class="doc" href="/plaud-alternative/">
           <strong>Plaud alternative</strong>
-          <span>Bot-free capture without the hardware or the cloud</span>
+          <span>Portable devices, desktop capture and cloud processing</span>
         </a>
         <a class="doc" href="/open-source-meeting-assistants/">
           <strong>Open-source meeting assistants</strong>
-          <span>The self-hosted landscape, compared honestly</span>
+          <span>Six projects for live calls, personal notes and transcribing files</span>
         </a>
       </div>
     </div>

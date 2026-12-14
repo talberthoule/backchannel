@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Backchannel vs Meetily: Open-Source Meeting Assistants Compared</title>
-  <meta name="description" content="Backchannel vs Meetily: both MIT and bot-free. Meetily gates diarization behind Pro; Backchannel ships it and live agents free. An honest comparison." />
+  <meta name="description" content="Compare Meetily Community and Pro with Backchannel on local transcription, speaker labels, summaries and live meeting assistance." />
   <link rel="canonical" href="https://backchannel.page/vs-meetily/" />
   <meta property="og:title" content="Backchannel vs Meetily: Open-Source Meeting Assistants Compared" />
-  <meta property="og:description" content="Backchannel vs Meetily: both MIT and bot-free. Meetily gates diarization behind Pro; Backchannel ships it and live agents free. An honest comparison." />
+  <meta property="og:description" content="Compare Meetily Community and Pro with Backchannel on local transcription, speaker labels, summaries and live meeting assistance." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Backchannel" />
   <meta property="og:url" content="https://backchannel.page/vs-meetily/" />
@@ -27,8 +27,8 @@
         "@type": "WebPage",
         "url": "https://backchannel.page/vs-meetily/",
         "name": "Backchannel vs Meetily: Open-Source Meeting Assistants Compared",
-        "description": "Backchannel vs Meetily: both MIT and bot-free. Meetily gates diarization behind Pro; Backchannel ships it and live agents free. An honest comparison.",
-        "dateModified": "2026-07-29",
+        "description": "Compare Meetily Community and Pro with Backchannel on local transcription, speaker labels, summaries and live meeting assistance.",
+        "dateModified": "2026-12-14",
         "isPartOf": {
           "@id": "https://backchannel.page/#website"
         },
@@ -57,34 +57,34 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "What is the difference between Backchannel and Meetily?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Both are open-source, bot-free, privacy-first meeting assistants. Meetily is a desktop app focused on local transcription and post-meeting summaries; its speaker diarization shipped in Pro 1.8.2 but is not in the MIT Community Edition. Backchannel is a self-hosted server app that ships live speaker diarization free and runs real-time insight agents during the call."
-            }
-          },
-          {
-            "@type": "Question",
             "name": "Does Meetily have speaker diarization?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes, in Pro: diarization shipped in Meetily Pro 1.8.2, live as you record and on imported audio, but it is not in the MIT Community Edition. Pro is $10/user/month billed annually ($120/year). Backchannel ships local speaker diarization (Silero VAD plus WeSpeaker embeddings) free under MIT, attributing every transcript line to a speaker live."
+              "text": "Yes. Meetily lists it under Pro in its edition comparison. Its repository describes the broader product, so check your edition before relying on it."
             }
           },
           {
             "@type": "Question",
-            "name": "What does Meetily do better than Backchannel?",
+            "name": "Can either tool work offline?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Community size (26.4k GitHub stars and 369.8K claimed downloads as of 2026-07-24), polished native installers for macOS and Windows, ungated downloads, and the simpler out-of-the-box offline story: Ollama-first summarization means nothing has to call a cloud LLM by default. Backchannel's insight agents run on Gemini, OpenAI, or any self-hosted OpenAI-compatible server."
+              "text": "Yes, with suitable local models already installed. In Backchannel, choose local captions, use a private endpoint for analysis or disable it, and enable Privacy First."
             }
           },
           {
             "@type": "Question",
-            "name": "Are Backchannel and Meetily both free?",
+            "name": "Which should I try for meeting minutes?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Both cores are MIT. Meetily is open-core: a Pro tier at $10/user/mo (as of mid-2026) adds enhanced accuracy, templates, exports, and team deployment. Backchannel has no paid tier -- diarization, agents, exports, and multi-user deployment are all in the MIT codebase."
+              "text": "Meetily Community is a useful first test for local transcription and notes. Try Backchannel if you also want live questions, editable agent prompts and manual speaker correction."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do I need to run Docker?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Both offer desktop builds. Backchannel also supports a separate server if you prefer to manage the backend and database yourself."
             }
           }
         ]
@@ -115,84 +115,50 @@
   <section class="hero">
     <div class="wrap">
       <h1>Backchannel <span class="accent">vs Meetily</span></h1>
-      <p class="lede">
-        Both open source. Both bot-free. Both keep audio off other people's
-        servers. The short version: Meetily is a polished desktop note-taker
-        with a big community and the best fully-offline story; Backchannel is
-        a self-hosted server app that tells you who said what -- and what to
-        say next -- while the meeting is still happening. Meetily's diarization
-        now ships, but only in its $120/year Pro tier; in Backchannel it is
-        free, alongside real-time insight agents Meetily does not offer.
-      </p>
+      <p class="lede">Both projects let you try local transcription on your desktop. Start with the exact edition you expect to keep. An evaluation that uses a Pro trial can give you the wrong idea about which speaker tools remain available afterwards.</p>
       <div class="cta-row">
         <a class="btn primary" href="https://downloads.backchannel.page/">Download for desktop</a>
-        <a class="btn ghost" href="/#quickstart">Self-host in minutes</a>
+        <a class="btn ghost" href="/docs/quickstart/">Read the Quickstart</a>
         <a class="btn ghost" href="https://github.com/talberthoule/backchannel">View on GitHub</a>
       </div>
-      <p class="quickstart-note">Both MIT at the core &middot; free desktop downloads - no account or sign-in needed &middot; Backchannel has no paid tier</p>
+      <p class="quickstart-note">Reviewed December 14, 2026 &middot; Backchannel v0.8.0 &middot; MIT licensed</p>
     </div>
   </section>
 
   <section class="alt">
     <div class="wrap">
-      <span class="kicker">At a glance</span>
-      <h2>Backchannel vs Meetily, side by side</h2>
-      <p class="sub">Details verified 2026-07-24 and may change; check Meetily's site and repo for current status. Note that Meetily's MIT Community Edition (v0.4.0) and its commercial Pro line (1.8.2) version separately, so CE release numbers are not the product's.</p>
-      <div class="table-scroll">
-        <table>
+      <h2>Meetily and Backchannel compared</h2>
+      <p class="sub">Checked against <a href="https://meetily.ai/downloads">Meetily downloads and editions</a> &middot; <a href="https://meetily.ai/pricing">Meetily pricing</a> &middot; <a href="https://github.com/Zackriya-Solutions/meetily">Meetily repository</a>.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Meetily and Backchannel">
+        <table class="comparison">
           <thead>
-            <tr><th>Dimension</th><th>Meetily</th><th>Backchannel</th></tr>
+            <tr><th scope="col">Workflow</th><th scope="col">Meetily</th><th scope="col">Backchannel</th></tr>
           </thead>
           <tbody>
             <tr>
-              <td>License</td>
-              <td>MIT Community Edition; open-core with Pro ($10/user/mo) and Enterprise</td>
-              <td>MIT for everything; no paid tier</td>
+              <th scope="row">Desktop</th>
+              <td><span class="comparison-label" aria-hidden="true">Meetily</span>Meetily lists Windows, macOS and Linux downloads. Community is free, and Pro has a trial.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>The public downloads cover Windows x64, Apple Silicon and Linux x64. Docker Compose is another deployment option.</td>
             </tr>
             <tr>
-              <td>Architecture</td>
-              <td>Desktop app (Tauri/Rust), single-user per machine</td>
-              <td>Server app (FastAPI + PostgreSQL), multi-user, browser clients</td>
+              <th scope="row">Local transcription</th>
+              <td><span class="comparison-label" aria-hidden="true">Meetily</span>Community includes local speech recognition. The repository describes Whisper and Parakeet.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>Whisper Base is the starting point. Parakeet v3, Whisper Turbo, Fluid Speech Pro and Nemotron Unified ASR offer other language and hardware choices.</td>
             </tr>
             <tr>
-              <td>Capture</td>
-              <td>System audio on-device; no bot</td>
-              <td>Mic + tab/system audio in the browser; no bot</td>
+              <th scope="row">Speaker labels</th>
+              <td><span class="comparison-label" aria-hidden="true">Meetily</span>Meetily’s edition guide lists speaker diarization as a Pro feature. Confirm the build and trial state in your own test.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>Local speaker labeling is included. You can rename, split or merge speakers after a meeting.</td>
             </tr>
             <tr>
-              <td>Speaker diarization</td>
-              <td>Shipped in Pro 1.8.2 ($120/year); not in the MIT Community Edition</td>
-              <td>Shipped, free: local Silero VAD + WeSpeaker embeddings</td>
+              <th scope="row">Analysis</th>
+              <td><span class="comparison-label" aria-hidden="true">Meetily</span>Meetily supports local processing and offers extra connectors and templates in Pro.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>Connect a local model server or cloud provider. Configure live agents and ask questions about the conversation or an attached file.</td>
             </tr>
             <tr>
-              <td>Real-time in-call insights</td>
-              <td>No; post-meeting notes and summaries</td>
-              <td>Yes: five live agents -- analyst, objection handler, synthesizer, opportunity specialist, strategic signals -- and a bar that answers a question you type against the call so far</td>
-            </tr>
-            <tr>
-              <td>Transcription</td>
-              <td>Local Whisper/Parakeet with GPU acceleration</td>
-              <td>Gemini Flash, or fully offline local ONNX Whisper/Parakeet</td>
-            </tr>
-            <tr>
-              <td>Fully-offline analysis</td>
-              <td>Yes -- Ollama-first local summarization</td>
-              <td>Yes -- local ONNX transcription plus any OpenAI-compatible endpoint (Ollama, LM Studio, vLLM, LiteLLM) for the agents</td>
-            </tr>
-            <tr>
-              <td>Install experience</td>
-              <td>Native installers (macOS Apple Silicon, Windows; Linux from source), ungated</td>
-              <td>Docker Compose, or desktop bundles for Windows, macOS, and Linux -- the desktop downloads are free direct downloads</td>
-            </tr>
-            <tr>
-              <td>Community</td>
-              <td>26.4k GitHub stars, 369.8K claimed downloads (2026-07-24)</td>
-              <td>Young project, much smaller community</td>
-            </tr>
-            <tr>
-              <td>Pricing</td>
-              <td>Free CE; Pro $10/user/mo (annual); Enterprise custom</td>
-              <td>$0; hardware plus optional LLM API usage</td>
+              <th scope="row">License and price</th>
+              <td><span class="comparison-label" aria-hidden="true">Meetily</span>Meetily describes its community project as MIT licensed. The pricing page lists Pro at $120 per user per year.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>The project uses the MIT license. Hosting and optional paid inference are your costs.</td>
             </tr>
           </tbody>
         </table>
@@ -202,80 +168,11 @@
 
   <section>
     <div class="wrap">
-      <span class="kicker">In depth</span>
-      <h2>Where the two projects actually differ</h2>
+      <h2>Try the same two-speaker recording</h2>
       <div class="prose">
-        <h3>Who said what</h3>
-        <p>
-          This used to be a capability gap; it is now a pricing one. Meetily
-          shipped diarization in Pro 1.8.2, live as you record and on imported
-          audio -- but it stays out of the MIT Community Edition, so the free
-          version still produces unattributed transcripts and speaker labels
-          cost $120 a year. Backchannel ships diarization free, in the MIT
-          codebase --
-          <a href="/docs/audio-pipeline/">Silero VAD segments speech and
-          WeSpeaker embeddings assign each segment to a voice</a>, live,
-          with dual-track capture giving you and remote participants separate
-          identities. If a transcript without names is half a transcript to
-          you, this decides it.
-        </p>
-        <h3>Notes after vs insights during</h3>
-        <p>
-          Meetily's output is the record: transcripts and LLM summaries after
-          the meeting. Backchannel also keeps the record, but its center of
-          gravity is the call itself: five live
-          <a href="/docs/agents/">insight agents</a> -- consolidated analyst,
-          objection handler, synthesizer, opportunity specialist, and strategic
-          signals -- run on their own triggers during the meeting and push
-          questions worth asking, objection responses, opportunities, and
-          action items while you can still use them, followed by a three-agent
-          briefing pass when the call ends. No actively maintained open-source
-          meeting tool ships this today. Amurex (AGPL-3.0) did, and it has had
-          no commits since May 2025.
-        </p>
-        <h3>Desktop app vs server</h3>
-        <p>
-          Meetily is a native desktop app -- great installers, GPU-accelerated
-          local ASR, everything on one machine. Backchannel is a server: a
-          FastAPI backend and PostgreSQL behind a browser UI, so one
-          deployment can serve a team, keep a shared archive, and be reached
-          from any machine with a browser. One is an appliance, the other is
-          infrastructure; pick by how many people need it.
-        </p>
-        <h3>The offline story</h3>
-        <p>
-          Both clear the air-gap bar now. Meetily's Ollama-first design means
-          transcription and summarization can run with zero external calls,
-          out of the box. Backchannel gets to the same place with one more
-          moving part: diarization is always local, transcription runs
-          offline with local ONNX models, the insight agents can point at any
-          OpenAI-compatible server you host (Ollama, LM Studio, vLLM,
-          LiteLLM), and interim captions can run on-device -- so an
-          air-gapped Backchannel runs end to end with Privacy First on.
-          Meetily's setup is simpler; Backchannel asks you to run a model
-          server but keeps the live agents in the deal.
-        </p>
-        <h3>Free vs open-core</h3>
-        <p>
-          Both cores are MIT. Meetily has routed its best features --
-          diarization, chat with meetings, self-hosted deployment, enhanced
-          accuracy, templates, advanced exports -- into a $10/user/mo Pro tier.
-          Backchannel has no Pro tier to route anything to: diarization,
-          agents, exports, and multi-user deployment are all in the public
-          repo.
-        </p>
-        <h3>Maturity and community</h3>
-        <p>
-          Meetily wins, clearly. 26.4k stars, hundreds of thousands of
-          downloads, polished releases, and an active content presence.
-          One neutral observation for anyone betting on the open core:
-          development of the MIT Community Edition has been quiet since v0.4.0
-          on 2026-06-05, while the commercial Pro line has continued shipping.
-          Backchannel is younger and smaller; what it offers is capability
-          that is not in Meetily's free edition at all. Weigh community
-          support against shipped features according to your own risk
-          tolerance.
-        </p>
+        <p>Use a short recording with a handoff, a pause and two people interrupting each other. Mark who agreed to each task before looking at either transcript. A tool can get every word right and still give the action to the wrong person.</p>
+        <p>Check which edition processed the file and how much manual correction you needed. For a second test, run a short live meeting. Backchannel’s optional Nemotron 3 speaker path is for new file imports. The live session uses the live diarizer.</p>
+        <p><a href="/docs/local-speech/">Local speech guide</a> &middot; <a href="/docs/agents/">Agent settings</a></p>
       </div>
 
       <figure class="shot">
@@ -287,26 +184,30 @@
                  alt="Backchannel during a live call: a strategic-signal strip across the top, 125 insights in the feed with a mid-call question already answered, a speaker-attributed transcript beside it, and the ask bar along the bottom." />
           </picture>
         </div>
-        <figcaption class="fig-caption"><span>Where the two projects differ most: a live insight surface with agents working the call, not only a transcript and a summary afterwards.</span></figcaption>
+        <figcaption class="fig-caption"><span>The transcript and insight feed share the screen. Check whether a commitment was attributed to the right speaker before exporting it.</span></figcaption>
       </figure>
-      <div class="cta-row" style="justify-content: flex-start; margin-top: 24px;">
-        <a class="btn primary" href="/#quickstart">Self-host in minutes</a>
-      </div>
     </div>
   </section>
 
   <section class="alt">
     <div class="wrap">
-      <span class="kicker">Fit</span>
-      <h2>Who should use which</h2>
-      <div class="grid">
-        <div class="card">
-          <h3>Choose Meetily if you...</h3>
-          <p>Want a native desktop app with a one-click ungated installer, need fully-offline summarization via Ollama, value a large community and polished releases, and mostly need good notes after the meeting -- and either do not need speaker labels or are happy to pay $120/year for them.</p>
+      <h2>Common questions</h2>
+      <div class="faq-list">
+        <div class="faq-item">
+          <h3>Does Meetily have speaker diarization?</h3>
+          <p>Yes. Meetily lists it under Pro in its edition comparison. Its repository describes the broader product, so check your edition before relying on it.</p>
         </div>
-        <div class="card">
-          <h3>Choose Backchannel if you...</h3>
-          <p>Need speaker-attributed transcripts today without a Pro tier, want real-time questions, objection handling, and opportunity flags during the call, or want one server deployment your whole team can use from the browser.</p>
+        <div class="faq-item">
+          <h3>Can either tool work offline?</h3>
+          <p>Yes, with suitable local models already installed. In Backchannel, choose local captions, use a private endpoint for analysis or disable it, and enable Privacy First.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Which should I try for meeting minutes?</h3>
+          <p>Meetily Community is a useful first test for local transcription and notes. Try Backchannel if you also want live questions, editable agent prompts and manual speaker correction.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Do I need to run Docker?</h3>
+          <p>No. Both offer desktop builds. Backchannel also supports a separate server if you prefer to manage the backend and database yourself.</p>
         </div>
       </div>
     </div>
@@ -314,76 +215,19 @@
 
   <section>
     <div class="wrap">
-      <h2>What getting started looks like</h2>
-      <div class="prose">
-        <p>
-          Meetily: download an installer, pick a Whisper model, optionally
-          point it at Ollama. Backchannel: git clone,
-          <code>docker compose up --build</code>, add a Gemini API key (or a
-          local ONNX transcription model and a self-hosted endpoint for the
-          agents), open localhost in a browser -- or
-          use a desktop bundle for Windows, macOS, or Linux -- like
-          Meetily's installers, an ungated direct download.
-          The <a href="/docs/quickstart/">quickstart</a> is honest
-          that the first start builds images and downloads models -- Meetily's
-          install experience is smoother on both counts; Backchannel's payoff
-          is a shared, multi-user server once it is up.
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <section class="alt">
-    <div class="wrap">
-      <h2>Common questions</h2>
-      <div class="grid">
-        <div class="card">
-          <h3>What is the difference between Backchannel and Meetily?</h3>
-          <p>Both are open-source, bot-free, privacy-first meeting assistants. Meetily is a desktop app focused on local transcription and post-meeting summaries; its speaker diarization shipped in Pro 1.8.2 but is not in the MIT Community Edition. Backchannel is a self-hosted server app that ships live speaker diarization free and runs real-time insight agents during the call.</p>
-        </div>
-        <div class="card">
-          <h3>Does Meetily have speaker diarization?</h3>
-          <p>Yes, in Pro: diarization shipped in Meetily Pro 1.8.2, live as you record and on imported audio, but it is not in the MIT Community Edition. Pro is $10/user/month billed annually ($120/year). Backchannel ships local speaker diarization (Silero VAD plus WeSpeaker embeddings) free under MIT, attributing every transcript line to a speaker live.</p>
-        </div>
-        <div class="card">
-          <h3>What does Meetily do better than Backchannel?</h3>
-          <p>Community size (26.4k GitHub stars and 369.8K claimed downloads as of 2026-07-24), polished native installers for macOS and Windows, ungated downloads, and the simpler out-of-the-box offline story: Ollama-first summarization means nothing has to call a cloud LLM by default. Backchannel's insight agents run on Gemini, OpenAI, or any self-hosted OpenAI-compatible server.</p>
-        </div>
-        <div class="card">
-          <h3>Are Backchannel and Meetily both free?</h3>
-          <p>Both cores are MIT. Meetily is open-core: a Pro tier at $10/user/mo (as of mid-2026) adds enhanced accuracy, templates, exports, and team deployment. Backchannel has no paid tier -- diarization, agents, exports, and multi-user deployment are all in the MIT codebase.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="cta-final">
-    <div class="wrap">
-      <h2>Both open source. Only one tells you who said what -- and what to say next -- for free.</h2>
-      <p class="sub">Self-hosted, MIT licensed, diarization and live agents included with no Pro tier. If it is useful, a GitHub star helps others find it.</p>
-      <div class="cta-row">
-        <a class="btn primary" href="https://downloads.backchannel.page/">Download for desktop</a>
-        <a class="btn ghost" href="/#quickstart">Self-host in minutes</a>
-        <a class="btn ghost" href="https://github.com/talberthoule/backchannel">View on GitHub</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="alt">
-    <div class="wrap">
       <h2>Other comparisons</h2>
             <div class="doc-list">
         <a class="doc" href="/vs-anarlog/">
           <strong>Backchannel vs Anarlog (formerly Hyprnote)</strong>
-          <span>A local-first Mac notetaker vs a live agent server</span>
+          <span>Local notes, model keys, sync and the licenses behind each edition</span>
         </a>
         <a class="doc" href="/open-source-meeting-assistants/">
           <strong>Open-source meeting assistants</strong>
-          <span>The self-hosted landscape, compared honestly</span>
+          <span>Six projects for live calls, personal notes and transcribing files</span>
         </a>
         <a class="doc" href="/granola-alternative/">
           <strong>Open-source Granola alternative</strong>
-          <span>Bot-free capture, but self-hosted and real-time</span>
+          <span>Personal notes, searchable history and data retention</span>
         </a>
       </div>
     </div>

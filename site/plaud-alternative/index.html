@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Open-Source Plaud Alternative (Self-Hosted, Real-Time) | Backchannel</title>
-  <meta name="description" content="An open-source Plaud alternative: bot-free capture, always-local diarization, optional offline transcription, and live in-call insights. Self-hosted and MIT licensed." />
+  <meta name="description" content="Compare Plaud hardware, Plaud Desktop and cloud processing with Backchannel’s local speech models, audio imports and live meeting assistance." />
   <link rel="canonical" href="https://backchannel.page/plaud-alternative/" />
   <meta property="og:title" content="Open-Source Plaud Alternative (Self-Hosted, Real-Time) | Backchannel" />
-  <meta property="og:description" content="An open-source Plaud alternative: bot-free capture, always-local diarization, optional offline transcription, and live in-call insights. Self-hosted and MIT licensed." />
+  <meta property="og:description" content="Compare Plaud hardware, Plaud Desktop and cloud processing with Backchannel’s local speech models, audio imports and live meeting assistance." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Backchannel" />
   <meta property="og:url" content="https://backchannel.page/plaud-alternative/" />
@@ -27,8 +27,8 @@
         "@type": "WebPage",
         "url": "https://backchannel.page/plaud-alternative/",
         "name": "Open-Source Plaud Alternative (Self-Hosted, Real-Time) | Backchannel",
-        "description": "An open-source Plaud alternative: bot-free capture, always-local diarization, optional offline transcription, and live in-call insights. Self-hosted and MIT licensed.",
-        "dateModified": "2026-12-13",
+        "description": "Compare Plaud hardware, Plaud Desktop and cloud processing with Backchannel’s local speech models, audio imports and live meeting assistance.",
+        "dateModified": "2026-12-14",
         "isPartOf": {
           "@id": "https://backchannel.page/#website"
         },
@@ -57,50 +57,34 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "Is there an open-source alternative to Plaud?",
+            "name": "Does Plaud always require a recorder?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes, for the software half. Backchannel is an MIT-licensed, self-hosted AI meeting assistant that captures your microphone plus tab or system audio with no bot joining the call, diarizes locally, and can transcribe fully offline. There is no open-source equivalent of Plaud's recorder hardware from us: Backchannel is software you run, not a device you wear."
+              "text": "Plaud also offers desktop capture. Check account and device requirements for the features you plan to use."
             }
           },
           {
             "@type": "Question",
-            "name": "Where does Plaud actually process my recordings?",
+            "name": "Does disabling Plaud Cloud Sync make its AI offline?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Plaud uses its servers for transcription. With Private Cloud Sync off, Plaud says it deletes recordings, transcripts and summaries after processing. With sync on, it retains encrypted copies until you ask for deletion."
+              "text": "No. Plaud says an AI request can send audio or text for processing even when sync is off."
             }
           },
           {
             "@type": "Question",
-            "name": "What happened to the Limitless Pendant?",
+            "name": "Can I use a Plaud recording with Backchannel?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Meta acquired Limitless and the Pendant stopped being sold on December 5, 2025. Existing owners were moved to a free Unlimited plan, but service was discontinued outright in the EU, UK, Brazil, China, Israel, South Korea, and Turkey, with users given until December 19, 2025 to export their data before permanent deletion. Pendant support is pledged through 2026."
+              "text": "If you can export a supported audio file, import it into a session. Backchannel does not pair with the recorder or synchronize its library."
             }
           },
           {
             "@type": "Question",
-            "name": "What does Plaud do better than Backchannel?",
+            "name": "Can Backchannel capture a phone call on its own?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "In-person capture, decisively. Plaud sells a pocketable recorder with a claimed 20 to 30 hours of continuous recording, phone call recording, iOS and Android apps, and a large template library. Backchannel has no mobile app and no wearable, so it cannot capture a hallway conversation, a phone call, or a coffee meeting. Plaud also installs in seconds, while Backchannel needs a desktop bundle or Docker."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Can I use a Plaud recorder together with Backchannel?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes, and for many people that is the right setup. Plaud's support documentation describes exporting your original audio as MP3 or WAV, and Backchannel imports .m4a, .mp3, .wav, .ogg, and .flac through the same diarization and transcription pipeline as a live call. Wear the device for in-person meetings, then run the recording through Backchannel's agents on your own hardware."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Do any AI recorders give advice during the meeting?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Check whether the specific recorder offers live coaching, transcription or just a way to mark highlights. Backchannel's objection handler reviews the latest 90 seconds roughly every 10 seconds and can suggest a response during the meeting."
+              "text": "It has no dedicated phone recorder. A computer can capture only the sources its operating system and browser make available. Obtain participant consent first."
             }
           }
         ]
@@ -130,94 +114,65 @@
 
   <section class="hero">
     <div class="wrap">
-      <h1>An open-source <span class="accent">Plaud alternative</span> that nobody can switch off</h1>
-      <p class="lede">
-        AI recorders sell privacy and a device you own. Then Meta bought
-        Limitless and stopped selling the Pendant on December 5, 2025 --
-        terminating service outright in the EU, UK, and five other regions on
-        14 days' notice to export your data. Amazon bought Bee. Plaud is
-        still independent, but its AI cannot run locally at all. Backchannel
-        is the software half of this category, MIT licensed, running on your
-        hardware, with insights that arrive mid-call.
-      </p>
+      <h1>A self-hosted <span class="accent">Plaud alternative</span> for desktop meetings</h1>
+      <p class="lede">Plaud offers both portable recorders and a desktop app. A dedicated recorder is useful when the laptop stays in your bag. For a meeting already on your computer, start by comparing what happens after capture.</p>
       <div class="cta-row">
         <a class="btn primary" href="https://downloads.backchannel.page/">Download for desktop</a>
-        <a class="btn ghost" href="/#quickstart">Self-host in minutes</a>
+        <a class="btn ghost" href="/docs/quickstart/">Read the Quickstart</a>
         <a class="btn ghost" href="https://github.com/talberthoule/backchannel">View on GitHub</a>
       </div>
-      <p class="quickstart-note">No bot in the room &middot; no audio in anyone's cloud &middot; no minute caps &middot; MIT licensed</p>
+      <p class="quickstart-note">Reviewed December 14, 2026 &middot; Backchannel v0.8.0 &middot; MIT licensed</p>
     </div>
   </section>
 
   <section class="alt">
     <div class="wrap">
-      <span class="kicker">Why switch</span>
-      <h2>What actually happened to this category</h2>
-      <p class="sub">This is not speculation about vendor risk. It already happened, twice, in the last twelve months.</p>
-      <div class="grid">
-        <div class="card">
-          <h3>Meta acquired Limitless and ended the Pendant</h3>
-          <p>Limitless stopped selling the Pendant on December 5, 2025. Existing owners got a free Unlimited plan, but service ended completely in the EU, UK, Brazil, China, Israel, South Korea, and Turkey, with a December 19, 2025 deadline to export data before permanent deletion.</p>
-        </div>
-        <div class="card">
-          <h3>Amazon acquired Bee</h3>
-          <p>Amazon now sells Bee devices with a free Basic tier and a paid Pro subscription. Check which features and retention limits apply to your device before recording a meeting.</p>
-        </div>
-        <div class="card">
-          <h3>"No bot" is not the same as private</h3>
-          <p>Capturing audio without a meeting bot tells you how recording starts. Check where the provider processes the recording, how long it keeps the transcript and who can access it.</p>
-        </div>
-        <div class="card">
-          <h3>The value arrives after the meeting</h3>
-          <p>Every recorder in this category makes the record of a conversation better. None of them help while the conversation is still happening and you can still change its outcome.</p>
-        </div>
+      <h2>Plaud and Backchannel compared</h2>
+      <p class="sub">Checked against <a href="https://www.plaud.ai/pages/plaud-desktop">Plaud Desktop</a> &middot; <a href="https://support.plaud.ai/hc/en-us/articles/57744162858009-How-your-data-is-used-in-AI-processing">Plaud AI processing and Cloud Sync</a> &middot; <a href="https://www.plaud.ai/pages/plaud-ai-plan-pricing">Plaud plans</a>.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Plaud and Backchannel">
+        <table class="comparison">
+          <thead>
+            <tr><th scope="col">Workflow</th><th scope="col">Plaud</th><th scope="col">Backchannel</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">In the room</th>
+              <td><span class="comparison-label" aria-hidden="true">Plaud</span>Dedicated Plaud devices can record away from a computer.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>Use a computer microphone or import an existing audio file afterwards.</td>
+            </tr>
+            <tr>
+              <th scope="row">At a desk</th>
+              <td><span class="comparison-label" aria-hidden="true">Plaud</span>Plaud Desktop is available for macOS and Windows.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>Desktop downloads cover Windows x64, Apple Silicon and Linux x64. A self-hosted browser deployment is also available.</td>
+            </tr>
+            <tr>
+              <th scope="row">Cloud Sync</th>
+              <td><span class="comparison-label" aria-hidden="true">Plaud</span>Plaud distinguishes syncing stored recordings from requesting AI processing. Turning off sync still permits transmission when you request processing.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>WAV files stay on your server. A configured cloud transcriber or caption gateway can receive audio. Enable Privacy First to restrict these routes.</td>
+            </tr>
+            <tr>
+              <th scope="row">Transcription time</th>
+              <td><span class="comparison-label" aria-hidden="true">Plaud</span>Plaud lists a Starter allowance of 300 transcription minutes a month and a Pro allowance of 1,200.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>Local processing has no monthly minute allowance. Long recordings need time and disk space.</td>
+            </tr>
+            <tr>
+              <th scope="row">Existing audio</th>
+              <td><span class="comparison-label" aria-hidden="true">Plaud</span>Check the export options available to the account or device holding the recording.</td>
+              <td><span class="comparison-label" aria-hidden="true">Backchannel</span>Import supported audio. A local model can transcribe the file and assign speaker turns.</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </section>
 
   <section>
     <div class="wrap">
-      <span class="kicker">The alternative</span>
-      <h2>Same bot-free capture, different mechanism</h2>
+      <h2>Try an existing recording before changing hardware</h2>
       <div class="prose">
-        <p>
-          Backchannel captures your microphone plus tab or system audio
-          directly in the browser, or through the desktop bundle for Windows,
-          macOS, and Linux. No bot joins the call, and it works with Zoom,
-          Google Meet, Teams, or anything else that makes noise on your
-          machine. So far that is the same promise Plaud Desktop makes.
-        </p>
-        <p>
-          The difference starts the moment audio is captured. It streams to
-          your own server, where voice activity detection and
-          <a href="/docs/audio-pipeline/">speaker diarization always run locally</a>
-          using Silero VAD and WeSpeaker ResNet152 embeddings, and every
-          transcript line gets a speaker label. Point the transcriber at local
-          ONNX Whisper or Parakeet models, the agents at a self-hosted
-          OpenAI-compatible server, and the interim captions at the on-device
-          Parakeet captioner, and the entire pipeline runs offline with no API
-          key -- Privacy First keeps every stage running. Plaud has
-          no equivalent: PCWorld's review of the Note Pro states plainly that
-          you cannot run its AI locally.
-        </p>
-        <p>
-          Backchannel includes <a href="/docs/agents/">ten agents</a>.
-          Alongside an optional transcript refiner, you get an audio gateway for interim
-          transcription, five live insight agents, and a three-agent
-          post-call briefing pass. The objection handler scans the last 90
-          seconds roughly every 10 seconds and returns an immediate suggested
-          response plus the underlying concern. Strategic signals runs about
-          every 45 seconds; the consolidated analyst about every 40. Plaud
-          helps you remember the meeting. Backchannel tries to help you win
-          it.
-        </p>
-        <p>
-          The honest trade, stated up front: Plaud sells a recorder you can
-          put in your pocket, and Backchannel does not. If your meetings
-          happen in hallways, cars, coffee shops, or on the phone, buy the
-          device. We cannot capture those and are not going to pretend
-          otherwise.
-        </p>
+        <p>Use a short recording that everyone agreed you could process. Export it in a supported format such as WAV or M4A. Choose a local transcription model before importing. For an offline test, download the models first and turn on Privacy First.</p>
+        <p>Check how well the transcription handles a distant speaker and a brief interruption. Try Fluid Speech Pro on room audio if the original model struggled. For new imports you can also test Nemotron 3 Diarization after installing the separate runtime. Neither option needs to replace the recorder you already own.</p>
+        <p><a href="/docs/audio-pipeline/">Audio pipeline</a> &middot; <a href="/privacy/">Privacy controls</a></p>
       </div>
 
       <figure class="shot">
@@ -229,294 +184,50 @@
                  alt="The post-call briefing: an at-a-glance strip, the kept strategic-signal history, and the top three outcomes with named owners." />
           </picture>
         </div>
-        <figcaption class="fig-caption"><span>No device to charge, carry, or subscribe to: the recording becomes a speaker-attributed transcript and a settled briefing on your own machine.</span></figcaption>
+        <figcaption class="fig-caption"><span>An imported conversation can produce a briefing after analysis. A live prompt during the original meeting requires live capture.</span></figcaption>
       </figure>
-      <div class="cta-row" style="justify-content: flex-start; margin-top: 24px;">
-        <a class="btn primary" href="/#quickstart">Self-host in minutes</a>
-      </div>
     </div>
   </section>
 
   <section class="alt">
-    <div class="wrap">
-      <span class="kicker">Side by side</span>
-      <h2>Plaud vs Backchannel</h2>
-      <p class="sub">Plan allowances and data handling checked December 13, 2026. See <a href="https://www.plaud.ai/pages/plaud-ai-plan-pricing">Plaud's current plans</a> for regional pricing.</p>
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr><th>Dimension</th><th>Plaud</th><th>Backchannel</th></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Hardware cost</td>
-              <td>Note and Note Pro recorders, NotePin wearables and a desktop app</td>
-              <td>None; runs on the computer you already own</td>
-            </tr>
-            <tr>
-              <td>Subscription</td>
-              <td>Starter includes 300 transcription minutes per month, Pro includes 1,200 and Unlimited offers unlimited minutes</td>
-              <td>$0; bring your own API key, or run offline with no key</td>
-            </tr>
-            <tr>
-              <td>Transcription minute caps</td>
-              <td>Yes -- minutes are the headline difference between tiers</td>
-              <td>None</td>
-            </tr>
-            <tr>
-              <td>Capture</td>
-              <td>Handheld or wearable recorder; plus Plaud Desktop for Windows and macOS, no bot</td>
-              <td>Mic + tab/system audio in the browser or desktop app; no bot</td>
-            </tr>
-            <tr>
-              <td>In-person and phone calls</td>
-              <td>Yes -- pocketable device, MagSafe phone call recording</td>
-              <td>No wearable and no mobile app; a laptop mic in the room only</td>
-            </tr>
-            <tr>
-              <td>Where transcription runs</td>
-              <td>Plaud's cloud; no local AI mode</td>
-              <td>Your machine -- fully offline with local ONNX Whisper or Parakeet</td>
-            </tr>
-            <tr>
-              <td>Where diarization runs</td>
-              <td>Plaud's cloud</td>
-              <td>Always local: Silero VAD + WeSpeaker ResNet152</td>
-            </tr>
-            <tr>
-              <td>Real-time in-call insights</td>
-              <td>Highlight and take notes during recording. Check the current version for live assistance.</td>
-              <td>Five live agents: objections with responses, questions, opportunities, action items, strategic signals -- plus a bar that answers a question you type against the call so far</td>
-            </tr>
-            <tr>
-              <td>Audio retained for replay</td>
-              <td>Yes, if Private Cloud Sync is enabled</td>
-              <td>Yes -- per-segment WAV on your disk, re-transcribable with any model</td>
-            </tr>
-            <tr>
-              <td>Platforms</td>
-              <td>iOS, Android, web, Windows and macOS desktop</td>
-              <td>Any modern browser; desktop bundles for Windows, macOS, Linux</td>
-            </tr>
-            <tr>
-              <td>License and hosting</td>
-              <td>Closed source; cloud processing</td>
-              <td>MIT open source, self-hosted with Docker Compose</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap">
-      <h2>The differences that actually matter</h2>
-      <div class="prose">
-        <h3>Give Plaud Desktop its due first</h3>
-        <p>
-          In January 2026 Plaud shipped Plaud Desktop for Windows and macOS.
-          It needs no hardware, detects Zoom, Google Meet, and Teams calls,
-          records natively with no bot and no host permission, and is
-          included free on every plan -- including the free Starter tier with
-          its 300 minutes a month. That is a genuinely good product competing
-          directly with Backchannel's core use case, and it installs in about
-          a minute against our Docker or desktop-bundle setup. If you want
-          bot-free virtual meeting notes with zero effort and you are relaxed
-          about cloud processing, Plaud Desktop is a reasonable answer and we
-          would rather say so than hide it.
-        </p>
-        <h3>Where recordings go</h3>
-        <p>
-          <a href="https://support.plaud.ai/hc/en-us/articles/49922008621337-How-is-my-data-handled-after-transcription">Plaud explains its retention settings</a>
-          separately from transcription. With Private Cloud Sync off, Plaud
-          says it deletes recordings, transcripts and summaries from its
-          servers after processing. With sync on, it keeps encrypted copies
-          until you request deletion. Turning sync off still allows server processing.
-        </p>
-        <p>
-          To keep processing on your own machine in Backchannel, choose
-          local transcription and captions, run the text agents on a
-          loopback endpoint, and enable Privacy First. Check your configured
-          endpoints because private network destinations can also be allowed.
-        </p>
-        <h3>During the call vs after it</h3>
-        <p>
-          A useful test for a sales meeting is to raise a budget concern
-          and see whether the assistant suggests a response before the
-          discussion moves on. Backchannel's objection handler looks at the
-          latest exchanges and suggests a reply during the call. For a lecture,
-          easy recording and a reliable summary may matter more.
-        </p>
-        <h3>Nobody can end-of-life your deployment</h3>
-        <p>
-          Limitless owners in the EU and UK did nothing wrong. They bought a
-          device, paid a subscription, and lost the service to a transaction
-          they were not party to. Backchannel is MIT-licensed source running
-          in your own PostgreSQL and Docker. There is no vendor who can turn
-          it off, no region you can be excluded from, and no export deadline.
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <section class="alt">
-    <div class="wrap">
-      <span class="kicker">The rest of the category</span>
-      <h2>Limitless, Bee, and Omi</h2>
-      <div class="prose">
-        <h3>Limitless Pendant: no longer sold</h3>
-        <p>
-          Limitless was acquired by Meta and stopped selling the Pendant on
-          December 5, 2025. Existing customers no longer pay a subscription
-          and were moved to the Unlimited plan free of charge, with Pendant
-          support pledged through 2026 and continued access to previously
-          recorded meetings. But service was discontinued entirely in Brazil,
-          China, the EU, Israel, South Korea, Turkey, and the UK, with a
-          December 19, 2025 cutoff to export data before permanent deletion.
-          Desktop and web recording were disabled and the Rewind app was
-          sunset. If you are here because your Pendant stopped working, the
-          honest recommendation is software you host yourself.
-        </p>
-        <h3>Bee Basic and Bee Pro</h3>
-        <p>
-          As of December 13, 2026, <a href="https://bee.computer/bee-pro">Bee offers a free Basic plan and a paid Pro plan</a>.
-          New customers get a 30-day Pro trial. In the US, continuing Pro
-          costs $11.99 a month or $99.99 a year. Pioneer owners who bought
-          before October 15, 2026 keep their existing features at no charge.
-        </p>
-        <p>
-          <a href="https://www.aboutamazon.com/news/devices/amazon-personal-ai-bee-frontier-bee-eclipse">Amazon says it deletes the audio after processing</a>.
-          If you need to replay a disputed passage, check whether your setup
-          preserves the original sound. Backchannel can keep recordings on
-          your own disk for replay and transcription with another model.
-        </p>
-        <h3>Omi and recording limits</h3>
-        <p>
-          <a href="https://www.omi.me/pages/learn-omi-faq">Omi's November 2026 FAQ</a>
-          lists 300 monthly minutes on its free plan and optional Plus and
-          Pro plans. Confirm the allowance for the processing mode you plan
-          to use. Backchannel has no software minute cap. Local transcription
-          uses your own hardware, and hosted providers may charge by usage.
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap">
-      <h2>Who should use which</h2>
-      <div class="grid">
-        <div class="card">
-          <h3>Buy a Plaud if you...</h3>
-          <p>Take most of your meetings in person, on the phone, or on the move; want something in your pocket with all-day battery; need iOS and Android apps; and want it working within a minute of unboxing without running any infrastructure.</p>
-        </div>
-        <div class="card">
-          <h3>Run Backchannel if you...</h3>
-          <p>Take most of your meetings on Zoom, Meet, or Teams; want audio that never leaves your infrastructure and a transcript diarized locally; want live objection responses and questions during the call rather than a summary after it; and refuse to have minute caps or a vendor who can switch you off.</p>
-        </div>
-        <div class="card">
-          <h3>Use both if you...</h3>
-          <p>Split your week between client site visits and video calls. The device covers the room; Backchannel covers the calls and can process the device's recordings afterward on your own hardware.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="alt">
-    <div class="wrap">
-      <h2>Using a recorder and Backchannel together</h2>
-      <div class="prose">
-        <p>
-          This is not a rhetorical olive branch -- the workflow works today.
-          Plaud's support documentation describes exporting your original
-          audio as MP3 or WAV, and most recorders in this category export
-          audio files of some kind. Backchannel's audio import accepts
-          <code>.m4a</code>, <code>.mp3</code>, <code>.wav</code>,
-          <code>.ogg</code>, and <code>.flac</code> and runs them through the
-          same diarization and transcription pipeline as a live call, after
-          which the analysis agents run over the result.
-        </p>
-        <p>
-          So the practical setup for someone who already owns a recorder:
-          wear the device for in-person meetings, export the recording, and
-          import it into Backchannel to get local speaker attribution and
-          agent analysis on hardware you control. Use Backchannel directly for
-          every virtual call. You keep the thing hardware is genuinely better
-          at, and stop sending your video calls to a vendor cloud.
-        </p>
-        <p>
-          Setup is a git clone and <code>docker compose up --build</code>, or
-          the desktop bundle for Windows, macOS, and Linux. The
-          <a href="/docs/quickstart/">quickstart</a> covers it honestly: the
-          first start builds images and downloads models, so it takes a few
-          minutes, not seconds. Transcript files in <code>.txt</code>,
-          <code>.md</code>, and <code>.docx</code> can be imported too. There
-          is no automated migration tool for Plaud libraries.
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <section>
     <div class="wrap">
       <h2>Common questions</h2>
-      <div class="grid">
-        <div class="card">
-          <h3>Is there an open-source alternative to Plaud?</h3>
-          <p>Yes, for the software half. Backchannel is an MIT-licensed, self-hosted AI meeting assistant that captures your microphone plus tab or system audio with no bot joining the call, diarizes locally, and can transcribe fully offline. There is no open-source equivalent of Plaud's recorder hardware from us: Backchannel is software you run, not a device you wear.</p>
+      <div class="faq-list">
+        <div class="faq-item">
+          <h3>Does Plaud always require a recorder?</h3>
+          <p>Plaud also offers desktop capture. Check account and device requirements for the features you plan to use.</p>
         </div>
-        <div class="card">
-          <h3>Where does Plaud actually process my recordings?</h3>
-          <p>Plaud uses its servers for transcription. With Private Cloud Sync off, Plaud says it deletes recordings, transcripts and summaries after processing. With sync on, it retains encrypted copies until you ask for deletion.</p>
+        <div class="faq-item">
+          <h3>Does disabling Plaud Cloud Sync make its AI offline?</h3>
+          <p>No. Plaud says an AI request can send audio or text for processing even when sync is off.</p>
         </div>
-        <div class="card">
-          <h3>What happened to the Limitless Pendant?</h3>
-          <p>Meta acquired Limitless and the Pendant stopped being sold on December 5, 2025. Existing owners were moved to a free Unlimited plan, but service was discontinued outright in the EU, UK, Brazil, China, Israel, South Korea, and Turkey, with users given until December 19, 2025 to export their data before permanent deletion. Pendant support is pledged through 2026.</p>
+        <div class="faq-item">
+          <h3>Can I use a Plaud recording with Backchannel?</h3>
+          <p>If you can export a supported audio file, import it into a session. Backchannel does not pair with the recorder or synchronize its library.</p>
         </div>
-        <div class="card">
-          <h3>What does Plaud do better than Backchannel?</h3>
-          <p>In-person capture, decisively. Plaud sells a pocketable recorder with a claimed 20 to 30 hours of continuous recording, phone call recording, iOS and Android apps, and a large template library. Backchannel has no mobile app and no wearable, so it cannot capture a hallway conversation, a phone call, or a coffee meeting. Plaud also installs in seconds, while Backchannel needs a desktop bundle or Docker.</p>
-        </div>
-        <div class="card">
-          <h3>Can I use a Plaud recorder together with Backchannel?</h3>
-          <p>Yes, and for many people that is the right setup. Plaud's support documentation describes exporting your original audio as MP3 or WAV, and Backchannel imports .m4a, .mp3, .wav, .ogg, and .flac through the same diarization and transcription pipeline as a live call. Wear the device for in-person meetings, then run the recording through Backchannel's agents on your own hardware.</p>
-        </div>
-        <div class="card">
-          <h3>Do any AI recorders give advice during the meeting?</h3>
-          <p>Check whether the specific recorder offers live coaching, transcription or just a way to mark highlights. Backchannel's objection handler reviews the latest 90 seconds roughly every 10 seconds and can suggest a response during the meeting.</p>
+        <div class="faq-item">
+          <h3>Can Backchannel capture a phone call on its own?</h3>
+          <p>It has no dedicated phone recorder. A computer can capture only the sources its operating system and browser make available. Obtain participant consent first.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="cta-final">
-    <div class="wrap">
-      <h2>Keep the recorder. Own the software.</h2>
-      <p class="sub">Self-hosted, open source, MIT licensed. Your meetings, your hardware, your history.</p>
-      <div class="cta-row">
-        <a class="btn primary" href="https://downloads.backchannel.page/">Download for desktop</a>
-        <a class="btn ghost" href="/#quickstart">Self-host in minutes</a>
-        <a class="btn ghost" href="https://github.com/talberthoule/backchannel">View on GitHub</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="alt">
+  <section>
     <div class="wrap">
       <h2>Other comparisons</h2>
             <div class="doc-list">
         <a class="doc" href="/granola-alternative/">
           <strong>Open-source Granola alternative</strong>
-          <span>Bot-free capture, but self-hosted and real-time</span>
+          <span>Personal notes, searchable history and data retention</span>
         </a>
         <a class="doc" href="/otter-alternative/">
           <strong>Open-source Otter.ai alternative</strong>
-          <span>Self-hosted transcripts and insights without minute caps</span>
+          <span>Desktop recording, monthly minutes and live coaching</span>
         </a>
         <a class="doc" href="/open-source-meeting-assistants/">
           <strong>Open-source meeting assistants</strong>
-          <span>The self-hosted landscape, compared honestly</span>
+          <span>Six projects for live calls, personal notes and transcribing files</span>
         </a>
       </div>
     </div>

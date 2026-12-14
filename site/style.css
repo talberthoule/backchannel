@@ -1263,7 +1263,8 @@ td {
   font-variant-numeric: tabular-nums;
 }
 
-tr:last-child td {
+tr:last-child td,
+tr:last-child th[scope="row"] {
   border-bottom: none;
 }
 
@@ -1279,6 +1280,47 @@ thead th {
   letter-spacing: 0.1em;
   color: var(--muted);
   border-bottom: 1px solid var(--border);
+}
+
+.comparison-label { display: none; }
+
+@media (max-width: 660px) {
+  .comparison thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .comparison tbody,
+  .comparison tr,
+  .comparison td,
+  .comparison th[scope="row"] {
+    display: block;
+  }
+
+  .comparison tbody th {
+    background: var(--accent-soft);
+    font-size: 17px;
+  }
+
+  .comparison td {
+    padding: 12px 16px 16px;
+    border-bottom: none;
+  }
+
+  .comparison td + td {
+    padding-top: 0;
+  }
+
+  .comparison-label {
+    display: block;
+    color: var(--accent-strong);
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
 }
 
 td code {
