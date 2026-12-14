@@ -60,6 +60,20 @@ const scriptStart = html.lastIndexOf('<script>', markerAt) + '<script>'.length;
 const scriptEnd = html.indexOf('</script>', markerAt);
 const interestScript = html.slice(scriptStart, scriptEnd);
 
+test('homepage release highlights, links and metadata agree with the app version', () => {
+  const [, version] = read('../backend/app/release_notes.py').match(/^APP_VERSION = "([^"]+)"/m);
+  const path = `/releases/v${version}/`;
+  const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
+  const app = graph['@graph'].find(item => item['@type'] === 'SoftwareApplication');
+  assert.equal(app.softwareVersion, version);
+  assert.equal(app.releaseNotes, `https://backchannel.page${path}`);
+  assert.ok(read(`../site${path}index.html`).includes(`Backchannel v${version}`));
+  const hero = html.split('<section class="hero">')[1].split('</section>')[0];
+  assert.ok(hero.includes(`href="${path}"`));
+  const highlights = [...html.matchAll(/\bnew in\s+v(\d+\.\d+\.\d+)/gi)];
+  assert.deepEqual(highlights.map(match => match[1]), [version]);
+});
+
 test('public agent crew matches the shipped defaults and triggers', () => {
   const section = html.split('<section id="agents"')[1].split('</section>')[0];
   const slugs = [...section.matchAll(/<code>([^<]+)<\/code>/g)].map((match) => match[1]);

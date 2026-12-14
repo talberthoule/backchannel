@@ -273,6 +273,23 @@ nav.site-nav a.nav-cta:hover {
   align-items: center;
 }
 
+.hero:has(.hero-grid) {
+  padding-top: clamp(24px, 4vw, 48px);
+}
+
+.release-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-bottom: 12px;
+  font: 600 14px/1.4 var(--mono);
+}
+
+.release-link span {
+  font-size: 20px;
+}
+
 .hero h1 {
   margin: 0 0 24px;
   max-width: 880px;
@@ -352,7 +369,7 @@ nav.site-nav a.nav-cta:hover {
 
 @media (prefers-reduced-motion: no-preference) {
   .console .wave i {
-    animation: console-wave 1.15s ease-in-out infinite;
+    animation: console-wave 1.15s ease-in-out 3;
   }
 
   .console .wave i:nth-child(1) { animation-delay: 0s; }
@@ -367,10 +384,7 @@ nav.site-nav a.nav-cta:hover {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .console .wave i:nth-child(odd) { height: 12px; }
-  .console .wave i:nth-child(even) { height: 7px; }
-}
+.console .wave i:nth-child(odd) { height: 12px; }
 
 .console-bar .clock {
   margin-left: auto;
@@ -378,89 +392,130 @@ nav.site-nav a.nav-cta:hover {
   color: var(--console-ink);
 }
 
-.console-body {
-  padding: 18px 18px 20px;
+/* Native radio buttons keep the examples operable without scripts. All
+   three examples size the same grid row so the rest of the page stays put. */
+.examples {
   display: grid;
-  gap: 14px;
-}
-
-.console .caption {
-  min-height: 60px;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  min-width: 0;
+  padding: 0;
   margin: 0;
-  font-family: var(--mono);
-  font-size: 13.5px;
+  border: 0;
+}
+
+.examples legend,
+.examples input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.examples label {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  padding: 4px;
+  border-bottom: 2px solid var(--console-line);
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--console-muted);
-  line-height: 1.55;
+  cursor: pointer;
 }
 
-.console .caption .who {
+.examples label:hover {
+  color: var(--console-ink);
+  background: var(--console-surface);
+}
+
+.examples input:checked + label {
   color: var(--console-accent);
-  font-size: 11px;
-  margin-right: 8px;
+  border-color: currentColor;
+  background: var(--console-surface);
 }
 
-.console .caret {
-  display: inline-block;
-  width: 7px;
-  height: 14px;
-  background: var(--console-accent);
-  vertical-align: -2px;
-  margin-left: 2px;
+.examples input:focus-visible + label {
+  outline: 2px solid var(--console-ink);
+  outline-offset: -5px;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .console .caret {
-    animation: console-blink 1s steps(1) infinite;
-  }
+.console-body {
+  visibility: hidden;
+  grid-area: 2 / 1 / 3 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px 20px 8px;
+  color: var(--console-ink);
+  font-size: 15px;
+  line-height: 1.5;
+}
 
-  @keyframes console-blink {
-    50% { opacity: 0; }
-  }
+.examples input:checked + label + .console-body {
+  visibility: visible;
+}
+
+.console-body p {
+  margin: 0;
+}
+
+.console-body a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--console-accent);
+}
+
+.console-body a:focus-visible {
+  outline-color: var(--console-accent);
+}
+
+.console .who,
+.console .example-detail {
+  font: 13px/1.5 var(--mono);
+  color: var(--console-muted);
+}
+
+.console .who {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.console .example-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 6px 0;
+  width: 100%;
+  border-block: 1px solid var(--console-line);
+}
+
+.console .example-detail span,
+.insight-card code {
+  color: var(--console-accent);
 }
 
 .insight-card {
+  margin-top: auto;
+  width: 100%;
   border: 1px solid var(--console-line);
-  border-left: 2px solid var(--console-accent);
   background: var(--console-surface);
   border-radius: 10px;
   padding: 13px 16px;
-  opacity: 0;
-  transform: translateY(6px);
-  transition: opacity 300ms ease-out, transform 300ms ease-out;
-}
-
-.insight-card.on {
-  opacity: 1;
-  transform: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .insight-card {
-    opacity: 1;
-    transform: none;
-    transition: none;
-  }
 }
 
 .insight-card .tag {
-  display: inline-block;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  letter-spacing: 0.09em;
-  font-weight: 700;
+  display: block;
+  font: 600 13px/1.5 var(--mono);
   color: var(--console-accent);
-  margin-bottom: 6px;
-}
-
-.insight-card p {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.55;
-  color: var(--console-ink);
-}
-
-.insight-card p strong {
-  font-weight: 650;
+  margin-bottom: 4px;
 }
 
 /* Hero figure */
@@ -1732,9 +1787,20 @@ footer.site .wrap.footer-compare {
   }
 }
 
-/* v0.6.0 landing additions: the PII Shield exhibit, the console's shield
-   state, and the cost proof line. New classes only; nothing above is
-   repurposed, so the comparison, blog, and release pages are untouched. */
+@media (max-width: 500px) {
+  .hero-grid .cta-row {
+    display: grid;
+    gap: 8px;
+    text-align: center;
+  }
+
+  .hero-grid .quickstart-note {
+    margin: 16px 0 0;
+    text-wrap: balance;
+  }
+}
+
+/* PII Shield exhibit and cost proof line. */
 
 /* Inline token chip: how a [PERSON_1] token reads in running text. Same
    swatch as a slug in the agents table, so tokens and slugs share a voice. */
@@ -1772,6 +1838,16 @@ section h2 .token {
   height: 6px;
   border-radius: 50%;
   background: var(--console-accent);
+}
+
+@media (max-width: 360px) {
+  .console-bar .clock {
+    display: none;
+  }
+
+  .console-bar {
+    justify-content: space-between;
+  }
 }
 
 /* The preview crop is 868px wide; hold it at native size, left-aligned under

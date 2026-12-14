@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#f9fbfa" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#0c1413" media="(prefers-color-scheme: dark)" />
   <title>Backchannel - Open-source, self-hosted AI meeting assistant</title>
-  <meta name="description" content="Open-source, self-hosted AI meeting assistant: live diarized transcripts, mid-call insights, and a PII Shield that keeps names out of every model. No bot joins your call." />
+  <meta name="description" content="Self-host an open-source AI meeting assistant. Transcribe locally, ask questions about documents during a call and mask detected names with PII Shield." />
   <link rel="canonical" href="https://backchannel.page/" />
   <meta property="og:title" content="Backchannel - Open-source, self-hosted AI meeting assistant" />
-  <meta property="og:description" content="Open-source, self-hosted AI meeting assistant: live diarized transcripts, mid-call insights, and a PII Shield that keeps names out of every model. No bot joins your call." />
+  <meta property="og:description" content="Self-host an open-source AI meeting assistant. Transcribe locally, ask questions about documents during a call and mask detected names with PII Shield." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Backchannel" />
   <meta property="og:url" content="https://backchannel.page/" />
@@ -35,7 +35,7 @@
         "applicationCategory": "BusinessApplication",
         "operatingSystem": "Windows, macOS, Linux",
         "softwareVersion": "0.8.0",
-        "description": "Open-source, self-hosted AI meeting assistant: live diarized transcripts, mid-call insights, and a PII Shield that keeps names out of every model. No bot joins your call.",
+        "description": "Self-host an open-source AI meeting assistant. Transcribe locally, ask questions about documents during a call and mask detected names with PII Shield.",
         "url": "https://backchannel.page/",
         "image": "https://backchannel.page/assets/og-image.png",
         "license": "https://github.com/talberthoule/backchannel/blob/master/LICENSE",
@@ -86,7 +86,7 @@
             "name": "What does the PII Shield keep out of the model?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "People's names, company names, email addresses, phone numbers, card and national-ID numbers, IP addresses and street addresses. Each becomes a token such as [PERSON_1] the moment a transcript line, directive, document excerpt, session name or speaker name is written, so every agent, the briefing, chat and Ask work from tokens whether the model is local or in the cloud, and the database holds only tokens. Detection runs entirely on your machine. The real values live in a vault encrypted under the same master key as your provider keys and are put back only on your screen. The shield is off by default; turn it on in Admin -> Privacy."
+              "text": "PII Shield can replace detected names, companies, email addresses, phone numbers, card and ID numbers, and IP and street addresses with tokens such as [PERSON_1]. Detection runs on your machine, and the original values go into an encrypted vault. Turn the shield on in Admin > Privacy. Use Preview to check alternate spellings and add aliases for missed names."
             }
           },
           {
@@ -110,7 +110,7 @@
             "name": "Can I ask a question during the meeting?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. The call's command bar answers from the conversation as it stands -- the live transcript, the insights raised so far, strategic signals, your directives, and the summaries of attached documents. Recording continues while it answers, the answer is saved with the call and starred, and it exports alongside every other insight. You pick which model answers, including a model running on your own hardware."
+              "text": "Yes. Ask can use the live transcript, insights, strategic signals, directives and summaries of attached documents. Add a file in Documents for Ask and wait for Ready for Ask before asking about it. With Privacy First or PII Shield on, Ask uses a limited local excerpt of a supported file. Otherwise Gemini processes the upload and charges may apply. Recording continues and the answer is saved with the call."
             }
           },
           {
@@ -165,31 +165,64 @@
     <div class="wrap">
       <div class="hero-grid">
         <div>
-          <h1>Your meetings, transcribed live.<br />Your next move, <span class="accent">surfaced <span class="nowrap">mid-call</span></span> &mdash; on your own hardware.</h1>
+          <a class="release-link" href="/releases/v0.8.0/">What&rsquo;s new in v0.8.0 <span aria-hidden="true">&rarr;</span></a>
+          <h1>Your meetings, transcribed live.<br />Answers <span class="accent nowrap">mid-call.</span></h1>
           <p class="lede">
-            A self-hosted, open-source AI meeting assistant: live speaker-attributed
-            transcripts and real-time insight agents. No bot in the call, and with
-            the PII Shield on, no name in any prompt.
+            Backchannel is an open-source AI meeting assistant that runs on your
+            own hardware. Follow who said what and ask about a file someone
+            just shared. No bot joins your call.
           </p>
           <div class="cta-row">
             <a class="btn primary" href="https://downloads.backchannel.page/">Download the desktop app</a>
             <a class="btn ghost" href="#quickstart">Self-host in minutes</a>
           </div>
-          <p class="quickstart-note">14 interface languages &middot; Free desktop app for Windows, macOS &amp; Linux &middot; self-host anytime with Docker Compose &middot; works with any meeting &mdash; Zoom, Meet, Teams, or in the room &middot; MIT licensed</p>
+          <p class="quickstart-note">Free for Windows, macOS &amp; Linux &middot; 14 interface languages &middot; MIT licensed</p>
         </div>
-        <aside class="console" aria-label="Live listening console demonstration">
+        <aside class="console" aria-label="Examples from a fictional meeting">
           <div class="console-bar">
-            <span class="listening"><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span> Listening&hellip;</span>
+            <span class="listening"><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span> Example call</span>
             <span class="shield-state"><i aria-hidden="true"></i>Shield on</span>
-            <span class="clock" id="console-clock">31:00</span>
+            <span class="clock">31:00</span>
           </div>
-          <div class="console-body">
-            <p class="caption"><span class="who">OWEN &middot; INFRASTRUCTURE</span><span id="console-caption"></span><span class="caret" aria-hidden="true"></span></p>
-            <div class="insight-card" id="console-insight">
-              <span class="tag">OBJECTION &middot; RESPONSE READY</span>
-              <p><strong>Respond now:</strong> keep the fixed recovery pilot below the $90K single-source threshold while the broader supplier review continues.</p>
+          <fieldset class="examples">
+            <legend>Choose a meeting example</legend>
+            <input type="radio" name="example" id="demo-ask" aria-controls="ask-example" checked />
+            <label for="demo-ask">Live Ask</label>
+            <div class="console-body" id="ask-example">
+              <p class="caption"><span class="who">Owen</span>We need a second bid for anything at or above $90,000.</p>
+              <p class="example-detail">Pilot plan.docx <span>Ready for Ask</span></p>
+              <p class="caption"><span class="who">You</span>Do we need a second bid for this pilot?</p>
+              <div class="insight-card">
+                <span class="tag">Live Ask</span>
+                <p>No. The plan puts the pilot at <strong>$84,000</strong>. That&rsquo;s $6,000 below the threshold Owen mentioned.</p>
+              </div>
+              <a href="#ask">How to ask about a document <span aria-hidden="true">&rarr;</span></a>
             </div>
-          </div>
+            <input type="radio" name="example" id="demo-shield" aria-controls="shield-example" />
+            <label for="demo-shield">PII Shield</label>
+            <div class="console-body" id="shield-example">
+              <p class="caption"><span class="who">In the plan</span>Send the proposal to Owen Delacroix.</p>
+              <p class="caption"><span class="who">In the transcript</span>Owen Dela Croix will review it.</p>
+              <p class="example-detail">Two spellings <span>One protected name</span></p>
+              <div class="insight-card">
+                <span class="tag">What the model sees</span>
+                <p>Send the proposal to <code>[PERSON_1]</code>.<br /><code>[PERSON_1]</code> will review it.</p>
+              </div>
+              <a href="#shield">How PII Shield matches names <span aria-hidden="true">&rarr;</span></a>
+            </div>
+            <input type="radio" name="example" id="demo-speech" aria-controls="speech-example" />
+            <label for="demo-speech">Local speech</label>
+            <div class="console-body" id="speech-example">
+              <p class="example-detail">Parakeet v3 <span>Running locally</span></p>
+              <p class="caption"><span class="who">You</span>Can you review the pilot plan before the board meeting?</p>
+              <p class="caption"><span class="who">Owen</span>Yes.</p>
+              <div class="insight-card">
+                <span class="tag">Local transcription</span>
+                <p>Parakeet v3 can keep a clear <strong>&ldquo;Yes&rdquo;</strong> in the transcript, even when it&rsquo;s the entire reply.</p>
+              </div>
+              <a href="/docs/local-speech/">Find a model for your computer <span aria-hidden="true">&rarr;</span></a>
+            </div>
+          </fieldset>
         </aside>
       </div>
       <figure class="hero-shot">
@@ -208,9 +241,9 @@
 
   <section id="shield">
     <div class="wrap">
-      <span class="kicker">New in v0.6.0</span>
-      <h2>Every model gets <code class="token">[PERSON_1]</code>. Only your screen gets Owen.</h2>
-      <p class="sub">Turn on the PII Shield and names, companies, email addresses, phone numbers, card and ID numbers, IP and street addresses become tokens the moment a transcript line, directive, document excerpt, session name or speaker name is written. Every agent, the briefing, chat and Ask work from those tokens, whether the model runs on this machine or in someone's cloud. The database holds only tokens. The real values sit in a vault encrypted under the same master key that protects your provider keys, and come back only on the screen in front of you.</p>
+      <span class="kicker">PII Shield</span>
+      <h2>Two spellings, one <code class="token">[PERSON_1]</code> token</h2>
+      <p class="sub">A document says &ldquo;Owen Delacroix&rdquo; and the transcript says &ldquo;Owen Dela Croix.&rdquo; With PII Shield on, Backchannel can match both spellings on your machine and replace them with the same token before a model sees the text. Check the match in <strong>Preview</strong> and add an alias for names the transcript often gets wrong.</p>
 
       <figure class="shot pii">
         <div class="shot-strip">
@@ -243,7 +276,7 @@
           <li>
             <span class="stop-label">Sent to a model</span>
             <span class="stop-value"><code class="token">[PERSON_1]</code></span>
-            <span class="stop-note">Local or cloud, every agent, the briefing, chat and Ask receive tokens and nothing else.</span>
+            <span class="stop-note">The model reads the surrounding sentence with the token in place of the name.</span>
           </li>
           <li>
             <span class="stop-label">On your screen</span>
@@ -257,7 +290,7 @@
       <div class="feature-row shield-row">
         <div class="feature-copy">
           <h3>Audio never leaves while the shield is on</h3>
-          <p>Audio cannot be tokenized, so the shield holds transcription to a local model and switches off cloud live captions. Cloud text models stay available, because they only ever receive tokens. Uploaded documents are read on this machine and never sent as files. Privacy First decides where processing happens; the shield decides what any model, local or cloud, gets to read. Local transcription is rougher than cloud, so the optional Transcript Refiner sends the tokenized transcript to any text model to fix punctuation, casing and mishearings, and keeps a rewrite only if it carries exactly the original tokens.</p>
+          <p>PII Shield keeps transcription on your machine, switches off cloud live captions and reads supported documents locally. A cloud text model can still receive the surrounding text with detected identifiers replaced by tokens. Turn on <strong>Privacy First</strong> as well to restrict analysis to local and private-network services.</p>
         </div>
         <div class="feature-visual">
           <picture>
@@ -274,8 +307,8 @@
           <p>Pattern checks for structured identifiers, the session's own speaker roster, a protected-terms list you keep, and a small on-device name model (about 110 MB, downloaded once). No detection ever involves a cloud call.</p>
         </div>
         <div>
-          <h3>Checkable, not claimed</h3>
-          <p>Record outbound prompts logs every prompt exactly as it left for a model, badged &ldquo;tokens only&rdquo; or &ldquo;blocked&rdquo;. While the shield is on, a prompt still carrying a vault value is refused before it is sent.</p>
+          <h3>Check what a model receives</h3>
+          <p>Turn on <strong>Record outbound prompts</strong> to review what Backchannel sends. With the shield on, Backchannel blocks prompts that still contain a known vault value.</p>
         </div>
         <div>
           <h3>Exports and the audit trail</h3>
@@ -314,8 +347,8 @@
 
       <div class="feature-row">
         <div class="feature-copy">
-          <h3>Live diarized transcription</h3>
-          <p>Silero VAD and WeSpeaker ResNet152 speaker embeddings attribute every line to a speaker, with interim text streaming seconds ahead of the final transcript. Microphone and tab/system audio are captured as separate tracks, so remote participants get their own identities.</p>
+          <h3>Keep the short replies, too</h3>
+          <p>Follow a live transcript with a speaker label on each line. Local transcription gives speakers more time to pause between phrases, and models like Parakeet v3 can keep a clear &ldquo;yes&rdquo; or &ldquo;no.&rdquo; Whisper Base keeps its stricter filter.</p>
         </div>
         <div class="feature-visual">
           <picture>
@@ -376,8 +409,8 @@
 
   <section id="ask" class="alt">
     <div class="wrap">
-      <h2>Ask the call a question while it is still running</h2>
-      <p class="sub">Twenty minutes ago someone named a number and you did not write it down. Type the question into the bar under the transcript and the answer comes back from the conversation as it stands &mdash; without stopping the recording, opening a second tool, or waiting for the post-call briefing. The answer is saved with the call, starred, and exported alongside every other insight.</p>
+      <h2>Ask about the file that just arrived</h2>
+      <p class="sub">Did the proposal come in under the limit someone mentioned earlier? Open <strong>Documents for Ask</strong> during the call, add the file and wait for <strong>Ready for Ask</strong>. Your next question can draw on the document summary and the live transcript while recording continues.</p>
       <figure class="shot wide">
         <div class="shot-strip">
           <picture>
@@ -409,8 +442,8 @@
           <p>The model that answers is picked in the bar itself &mdash; Google, OpenAI, or a model on your own hardware. Nothing is selected on your behalf.</p>
         </div>
         <div>
-          <h3>Grounded in the room</h3>
-          <p>Answers draw on the live transcript, the insights raised so far, strategic signals, your directives, and the summaries of documents you attached.</p>
+          <h3>What happens to the file?</h3>
+          <p>With Privacy First or PII Shield on, Ask uses a limited local excerpt of a text, Markdown or DOCX file. Otherwise, Gemini processes the upload and charges may apply. <a href="/docs/agents/#ask-about-a-document-during-a-call">Read about document handling</a>.</p>
         </div>
       </div>
     </div>
@@ -755,7 +788,7 @@ docker compose up --build
         </div>
         <div class="faq-item">
           <h3>What does the PII Shield keep out of the model?</h3>
-          <p>People's names, company names, email addresses, phone numbers, card and national-ID numbers, IP addresses and street addresses. Each becomes a token such as <code class="token">[PERSON_1]</code> the moment a transcript line, directive, document excerpt, session name or speaker name is written, so every agent, the briefing, chat and Ask work from tokens whether the model is local or in the cloud, and the database holds only tokens. Detection runs entirely on your machine. The real values live in a vault encrypted under the same master key as your provider keys and are put back only on your screen. The shield is off by default; turn it on in Admin -&gt; Privacy.</p>
+          <p>PII Shield can replace detected names, companies, email addresses, phone numbers, card and ID numbers, and IP and street addresses with tokens such as <code class="token">[PERSON_1]</code>. Detection runs on your machine, and the original values go into an encrypted vault. Turn the shield on in Admin &gt; Privacy. Use Preview to check alternate spellings and add aliases for missed names.</p>
         </div>
         <div class="faq-item">
           <h3>Does it work with Zoom, Google Meet, Teams, and in-person meetings?</h3>
@@ -767,7 +800,7 @@ docker compose up --build
         </div>
         <div class="faq-item">
           <h3>Can I ask a question during the meeting?</h3>
-          <p>Yes. The call's command bar answers from the conversation as it stands &mdash; the live transcript, the insights raised so far, strategic signals, your directives, and the summaries of attached documents. Recording continues while it answers, the answer is saved with the call and starred, and it exports alongside every other insight. You pick which model answers, including a model running on your own hardware.</p>
+          <p>Yes. Ask can use the live transcript, insights, strategic signals, directives and summaries of attached documents. Add a file in Documents for Ask and wait for Ready for Ask before asking about it. With Privacy First or PII Shield on, Ask uses a limited local excerpt of a supported file. Otherwise Gemini processes the upload and charges may apply. Recording continues and the answer is saved with the call.</p>
         </div>
         <div class="faq-item">
           <h3>Do I need a GPU?</h3>
@@ -875,48 +908,6 @@ docker compose up --build
 </footer>
 
 <script src="/lightbox.js" defer></script>
-
-<script>
-  // Live listening console in the hero: types a real objection from the demo
-  // call, then reveals the handler's response card, on a loop. Typing progress
-  // is wall-clock based so background-tab timer throttling can't stretch it.
-  // Reduced motion gets the completed state with no animation.
-  (function () {
-    var target = document.getElementById("console-caption");
-    var card = document.getElementById("console-insight");
-    var clock = document.getElementById("console-clock");
-    if (!target || !card || !clock) return;
-    var line = "You are not yet an approved services supplier, although we can buy the recovery software through our reseller agreement.";
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      target.textContent = line;
-      card.classList.add("on");
-      return;
-    }
-    var t = 1860; // the fictional objection lands 31 minutes into the call
-    setInterval(function () {
-      t += 1;
-      var m = String(Math.floor(t / 60));
-      var s = String(t % 60);
-      clock.textContent = (m.length < 2 ? "0" + m : m) + ":" + (s.length < 2 ? "0" + s : s);
-    }, 1000);
-    var CHARS_PER_SEC = 58;
-    function run() {
-      var start = performance.now();
-      target.textContent = "";
-      card.classList.remove("on");
-      var timer = setInterval(function () {
-        var i = Math.floor(((performance.now() - start) / 1000) * CHARS_PER_SEC);
-        target.textContent = line.slice(0, i);
-        if (i >= line.length) {
-          clearInterval(timer);
-          setTimeout(function () { card.classList.add("on"); }, 500);
-          setTimeout(run, 9000);
-        }
-      }, 34);
-    }
-    run();
-  })();
-</script>
 
 <script>
   // One unauthenticated GitHub API call (60 req/hr/IP) adds a star count to
