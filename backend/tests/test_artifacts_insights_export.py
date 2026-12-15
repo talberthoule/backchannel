@@ -492,20 +492,61 @@ class RevealedBriefingTests(IsolatedAsyncioTestCase):
         self.assertNotIn("Sarah Connor", html)
 
     async def test_every_token_reaches_the_page_in_a_revealable_form(self):
-        async def fake_reveal(_db, _session_id, text, route=""):
-            self.assertEqual("summary-export", route)
-            for token, value in (
-                ("[PERSON_1]", "Sarah Connor"),
-                ("[PERSON_2]", "Dana Client"),
-                ("[ORG_1]", "Cyberdyne"),
-            ):
-                self.assertIn(token, text, f"{token} did not survive rendering")
-                text = text.replace(token, value)
-            return text
-
-        with patch.object(artifacts.shield, "reveal_text", new=AsyncMock(side_effect=fake_reveal)):
+        mapping = {"[PERSON_1]": "Sarah Connor", "[PERSON_2]": "Dana Client", "[ORG_1]": "Cyberdyne"}
+        with (
+            patch.object(artifacts.vault, "reveal_map", AsyncMock(return_value=mapping)),
+            patch.object(artifacts.shield, "record_reveal", AsyncMock()) as audit,
+        ):
             html, _, _ = await _html(self._db(), _synthesis(), reveal=True)
 
         self.assertIn("Sarah Connor", html)
         self.assertIn("Dana Client", html)
         self.assertNotIn("[PERSON_", html)
+
+
+        audit.assert_awaited_once()
+        self.assertEqual("summary-export", audit.await_args.args[1])
+
+    async def test_html_escapes_vault_text_once_in_both_renderers(self):
+        mapping = {"[PERSON_1]": """<Example & "Team" 'A'>"""}
+        for summary in (_synthesis(), None):
+            with (
+                patch.object(artifacts.vault, "reveal_map", AsyncMock(return_value=mapping)),
+                patch.object(artifacts.shield, "record_reveal", AsyncMock()) as audit,
+            ):
+                html, response, _ = await _html(self._db(), summary, reveal=True)
+            self.assertIn("&lt;Example &amp; &quot;Team&quot; &#x27;A&#x27;&gt;", html)
+            self.assertNotIn("<Example", html)
+            self.assertIn("sandbox", response.headers["content-security-policy"])
+            audit.assert_awaited_once()
+
+
+class SafeExportTests(IsolatedAsyncioTestCase):
+    async def test_all_attachments_use_bounded_ascii_names(self):
+        session = _session('../"name;\\line\r\n' + '名' * 4 + 'b' * 105)
+        transcript = await artifacts.export_transcript(uuid.uuid4(), db=_Db([], session=session))
+        _, workbook = await _workbook(_Db([], session=session))
+        _, html, _ = await _html(_SummaryDb(session), None)
+        for response in (transcript, workbook, html):
+            self.assertRegex(response.headers["content-disposition"],
+                             r'^attachment; filename="(transcript|insights|summary)-name_line_b{70}\.(txt|xlsx|html)"$')
+        self.assertEqual("session", artifacts._download_stem('...名...'))
+
+    async def test_spreadsheet_cells_are_literal_text_even_after_reveal(self):
+        values = ["=example", "  +example", "-example", "@example", "\tfirst", " \rsecond"]
+        questions = [_question(value, item_type="action_item") for value in values]
+        questions.append(_question("[ORG_1]", item_type="opportunity", offering_match="=match"))
+        db = _Db(questions, [_speaker("=name", role="@role")], _session("+title"))
+        with (
+            patch.object(artifacts.vault, "reveal_map", AsyncMock(return_value={"[ORG_1]": "=org"})),
+            patch.object(artifacts.shield, "record_reveal", AsyncMock()),
+        ):
+            wb, _ = await _workbook(db, reveal=True)
+        for ws in wb:
+            self.assertNotIn("f", [c.data_type for row in ws for c in row])
+        self.assertIn("'+title", _cells(wb["Summary"]))
+        self.assertIn("'=name", _cells(wb["Summary"]))
+        self.assertIn("'=org", _cells(wb["Opportunities"]))
+        self.assertIn("'=example", _cells(wb["Action Items"]))
+        self.assertEqual(["'" + v for v in values], [c.value for c in wb["Insights"]["C"][1:-1]])
+        self.assertEqual("n", wb["Insights"]["F2"].data_type)

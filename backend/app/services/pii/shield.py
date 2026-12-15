@@ -11,6 +11,7 @@ machine.
 from __future__ import annotations
 
 import asyncio
+from html import escape
 import json
 import logging
 import time
@@ -338,7 +339,7 @@ async def preview(db: AsyncSession, text: str, session_id: uuid.UUID | None = No
 
 # ── Decode path ───────────────────────────────────────────────────────────
 
-def substitute(text: str, mapping: dict[str, str]) -> tuple[str, int]:
+def substitute(text: str, mapping: dict[str, str], *, escape_html: bool = False) -> tuple[str, int]:
     """Replace every token in ``text`` that ``mapping`` knows. Pure."""
     if not text or not mapping:
         return text, 0
@@ -351,7 +352,7 @@ def substitute(text: str, mapping: dict[str, str]) -> tuple[str, int]:
         value = mapping.get(vault.make_token(category, ordinal))
         if value:
             count += 1
-            return value
+            return escape(value, quote=True) if escape_html else value
         return match.group(0)
 
     return TOKEN_PATTERN.sub(replace, text), count
@@ -364,12 +365,13 @@ async def reveal_text(
     *,
     route: str = "",
     audit: bool = True,
+    escape_html: bool = False,
 ) -> str:
     """Substitute the session's real values back into ``text``. UI only."""
     if not text or not has_tokens(text):
         return text or ""
     mapping = await vault.reveal_map(db, session_id)
-    revealed, count = substitute(text, mapping)
+    revealed, count = substitute(text, mapping, escape_html=escape_html)
     if count and audit:
         await record_reveal(session_id, route, count)
     return revealed

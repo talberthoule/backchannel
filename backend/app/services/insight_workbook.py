@@ -20,6 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.formatting.rule import DataBarRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
@@ -74,6 +75,24 @@ class Participant:
     side: str
 
 
+def write_values(ws: Worksheet, row: int, values: list):
+    """Write literal text on every sheet, preserving numbers and booleans."""
+    cells = []
+    for column, value in enumerate(values, 1):
+        cell = ws.cell(row=row, column=column)
+        if isinstance(value, str):
+            value = ILLEGAL_CHARACTERS_RE.sub("", value)
+            leading = value[:len(value) - len(value.lstrip())]
+            if value.lstrip().startswith(("=", "+", "-", "@")) or any(c in leading for c in "\t\r\n"):
+                value = "'" + value
+            cell.value = value
+            cell.data_type = "s"
+        else:
+            cell.value = value
+        cells.append(cell)
+    return cells
+
+
 def _write(
     ws: Worksheet,
     row: int,
@@ -88,8 +107,7 @@ def _write(
     top: str = "top",
 ) -> int:
     """Write one row and return the next row index."""
-    for offset, value in enumerate(values):
-        cell = ws.cell(row=row, column=offset + 1, value=value)
+    for cell in write_values(ws, row, values):
         cell.font = Font(name="Calibri", size=size, bold=bold, color=color)
         cell.alignment = Alignment(vertical=top, wrap_text=wrap)
         if fill:

@@ -1,4 +1,5 @@
 import os
+import re
 import tempfile
 import uuid
 
@@ -14,6 +15,11 @@ from app.services.briefing_synthesis import get_session_synthesis
 from sqlalchemy import select
 
 router = APIRouter(prefix="/api/sessions/{session_id}/artifacts", tags=["artifacts"])
+
+
+def _download_stem(name: str | None) -> str:
+    """Bound the ASCII filename component independently of the displayed title."""
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", name or "").strip("._-")[:80] or "session"
 
 
 async def _stream_and_cleanup(file_path: str, media_type: str, filename: str):
@@ -80,7 +86,7 @@ async def export_transcript(session_id: uuid.UUID, reveal: bool = False, db: Asy
     if reveal:
         text = await shield.reveal_text(db, session_id, text, route="transcript-export")
     content = text.encode("utf-8")
-    filename = f"transcript-{session.name.replace(' ', '_')}.txt"
+    filename = f"transcript-{_download_stem(session.name)}.txt"
 
     return StreamingResponse(
         _stream_bytes(content),
@@ -206,8 +212,8 @@ async def export_insights(
         "objection": "Objection",
     }
 
-    for q in questions:
-        ws.append([
+    for row, q in enumerate(questions, start=2):
+        insight_workbook.write_values(ws, row, [
             type_labels.get(q.item_type, (q.item_type or "question").replace("_", " ").title()),
             q.lens_label or "",
             _apply_speaker_names(q.question),
@@ -293,7 +299,7 @@ async def export_insights(
     wb.save(buf)
     content = buf.getvalue()
 
-    filename = f"insights-{session.name.replace(' ', '_')}.xlsx"
+    filename = f"insights-{_download_stem(session.name)}.xlsx"
 
     return StreamingResponse(
         _stream_bytes(content),
@@ -330,14 +336,22 @@ async def export_summary(session_id: uuid.UUID, reveal: bool = False, db: AsyncS
         # token reaches the page as literal text -- a token carries no
         # HTML-special characters, so escaping leaves it intact -- and without
         # this flag nothing here has ever seen a value to leak.
-        html = await shield.reveal_text(db, session_id, html, route="summary-export")
+        # Escape only the newly substituted text. Existing markup and
+        # already-escaped fields must survive unchanged.
+        html = await shield.reveal_text(
+            db, session_id, html, route="summary-export", escape_html=True
+        )
     content = html.encode("utf-8")
-    filename = f"{prefix}-{session.name.replace(' ', '_')}.html"
+    filename = f"{prefix}-{_download_stem(session.name)}.html"
 
     return StreamingResponse(
         _stream_bytes(content),
         media_type="text/html; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        },
     )
 
 

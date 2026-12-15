@@ -394,6 +394,7 @@ test("completion notes use the accent tokens and announce as status; the export 
   assert.doesNotMatch(markup, /bg-green-50/);
   assert.match(markup, /aria-haspopup="menu" aria-expanded="false" aria-controls="post-call-export-menu"/);
   assert.match(markup, /id="post-call-export-menu" role="menu"/);
+  assert.equal((markup.match(/<a [^>]*role="menuitem"[^>]* download=""/g) || []).length, 3);
   assert.equal((markup.match(/role="menuitem" tabindex="-1"/g) || []).length, 3);
   assert.match(markup, /transition-opacity/);
   assert.doesNotMatch(markup, /transition-all[^"]*z-10/);

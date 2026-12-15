@@ -67,8 +67,9 @@ export default function ExportMenu({ sessionId, shielded = false }: { sessionId:
         <a
           role="menuitem"
           tabIndex={open ? 0 : -1}
+          download
           onClick={() => setOpen(false)}
-          href={`/api/sessions/${sessionId}/artifacts/summary-export${query}`}
+          href={`/api/sessions/${encodeURIComponent(sessionId)}/artifacts/summary-export${query}`}
           className={`rounded-t-lg ${itemClass}`}
         >
           {t("export.fullSummary")}
@@ -76,8 +77,9 @@ export default function ExportMenu({ sessionId, shielded = false }: { sessionId:
         <a
           role="menuitem"
           tabIndex={open ? 0 : -1}
+          download
           onClick={() => setOpen(false)}
-          href={`/api/sessions/${sessionId}/artifacts/questions-export${query}`}
+          href={`/api/sessions/${encodeURIComponent(sessionId)}/artifacts/questions-export${query}`}
           className={itemClass}
         >
           {t("export.insightsExcel")}
@@ -85,8 +87,9 @@ export default function ExportMenu({ sessionId, shielded = false }: { sessionId:
         <a
           role="menuitem"
           tabIndex={open ? 0 : -1}
+          download
           onClick={() => setOpen(false)}
-          href={`/api/sessions/${sessionId}/artifacts/transcript-export${query}`}
+          href={`/api/sessions/${encodeURIComponent(sessionId)}/artifacts/transcript-export${query}`}
           className={`${shielded ? "" : "rounded-b-lg "}${itemClass}`}
         >
           {t("export.transcriptTxt")}
