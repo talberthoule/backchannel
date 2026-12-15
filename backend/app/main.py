@@ -13,6 +13,7 @@ from app.release_notes import APP_VERSION
 from app.routers import agents, analyze, artifacts, ask, chat, credentials, retranscribe, diagnostics, directives, documents, endpoints, groups, imports, integrations, knowledge, meta, model_downloads, models, offerings, pii_shield, privacy, questions, sessions, speakers, synthesis, transcripts, updates
 from app.services.pii.egress import PiiEgressBlocked
 from app.services.pii.reveal_middleware import PiiRevealMiddleware
+from app.services.uploads import MultipartLimitMiddleware
 from app.services.privacy import LocalOnlyModeError
 from app.services.llm import LLMModelNotSelected
 from app.services.audio_store import cleanup_orphan_track_audio
@@ -407,6 +408,7 @@ app.add_middleware(
 updates.configure_app(app)
 # Session-scoped JSON responses get their protected values substituted back
 # for the person at this machine; every reveal is audited.
+app.add_middleware(MultipartLimitMiddleware)
 app.add_middleware(PiiRevealMiddleware)
 # Outermost: a request with a foreign Host (DNS rebinding) or a foreign
 # Origin on a state-changing method never reaches a router.

@@ -254,6 +254,12 @@ recordings can be fetched from
 
 ## Audio file import
 
+Audio imports accept up to 250 MiB and two hours of decoded audio. The
+Docker proxy also counts form headers toward its 250 MiB request limit.
+Split longer recordings before importing them. Backchannel stages the
+upload in a temporary directory and removes it when the import job ends.
+The saved session recording follows your audio retention settings.
+
 For new file imports only, an installed NeMo-Speech.cpp helper can label
 speakers using Nemotron 3. [Setup and limitations](local-speech.md#optional-speaker-labels-for-imported-files)
 include overlapping voices and short contributions. Leave the helper unset

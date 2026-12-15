@@ -1,4 +1,5 @@
 import asyncio
+import io
 import threading
 import unittest
 import uuid
@@ -12,8 +13,8 @@ from app.routers.imports import _diarize_pcm, _transcribe_audio_diarized, import
 class FakeUpload:
     filename = "recording.wav"
 
-    async def read(self):
-        return b"audio"
+    def __init__(self):
+        self.file = io.BytesIO(b"audio")
 
 
 class AudioImportRuntimeBoundaryTests(unittest.TestCase):
@@ -37,6 +38,7 @@ class AudioImportRuntimeBoundaryTests(unittest.TestCase):
         self.assertEqual("local-whisper-base", result["model_id"])
         self.assertEqual(1, len(background_tasks.tasks))
         transcribe.assert_not_awaited()
+        background_tasks.tasks[0].args[2].cleanup()
 
     def test_only_audio_import_endpoint_disables_sortformer_probe(self):
         session_id = uuid.uuid4()
@@ -65,8 +67,9 @@ class AudioImportRuntimeBoundaryTests(unittest.TestCase):
             with patch("app.routers.imports.async_session", return_value=SessionContext()):
                 asyncio.run(background_tasks())
 
+        self.assertFalse(transcribe.await_args.args[0].exists())
         transcribe.assert_awaited_once_with(
-            b"audio",
+            ANY,
             "wav",
             session_id,
             ANY,

@@ -11,6 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.services.uploads import read_document
 from app.models import AgentConfig, KnowledgeRecord, KnowledgeSource
 from app.schemas import (
     KnowledgeRecordCreate,
@@ -188,7 +189,7 @@ async def import_records(
     source = await _get_source_or_404(source_id, db)
     _require_user_source(source)
 
-    content = await file.read()
+    content = await read_document(file)
     filename = (file.filename or "").lower()
 
     rows: list[dict] = []
@@ -248,7 +249,7 @@ async def upload_knowledge_file(
     source = await _get_source_or_404(source_id, db)
     _require_user_source(source)
 
-    content = await file.read()
+    content = await read_document(file)
     filename = file.filename or "upload"
     ext = file_extension(filename)
 

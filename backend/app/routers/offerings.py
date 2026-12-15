@@ -10,6 +10,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.services.uploads import read_document
 from app.models import Offering
 from app.schemas import OfferingCreate, OfferingOut, OfferingUpdate
 
@@ -108,7 +109,7 @@ async def import_offerings(file: UploadFile = File(...), db: AsyncSession = Depe
     Expected columns: vendor, product_name, category, subcategory, description, use_cases, note, tags.
     Legacy column names (discipline, delivery_model, practice) are accepted as aliases.
     """
-    content = await file.read()
+    content = await read_document(file)
     filename = (file.filename or "").lower()
 
     rows: list[dict] = []

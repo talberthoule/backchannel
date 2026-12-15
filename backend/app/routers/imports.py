@@ -3,6 +3,8 @@ import logging
 import re
 import uuid
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from collections.abc import Callable
 from datetime import datetime, timezone
 
@@ -19,6 +21,7 @@ from app.services.audio_store import SegmentAudioWriter
 from app.services.batch_transcriber import TranscriptionError
 from app.services.file_parsing import parse_docx, parse_markdown, parse_text
 from app.services.audio_utils import convert_to_pcm16
+from app.services.uploads import IMPORT_SECONDS, read_document, stage_audio
 from app.services.local_transcriber import create_transcriber
 from app.services.diarizer_factory import create_diarizer
 from app.services.diarizer_runtime import DiarizerRuntimeConfig, get_diarizer_runtime_config
@@ -199,7 +202,7 @@ async def _persist_diarized_segments(
 
 
 async def _transcribe_audio_diarized(
-    file_bytes: bytes,
+    file_bytes: bytes | Path,
     source_format: str,
     session_id: uuid.UUID,
     db: AsyncSession,
@@ -216,7 +219,14 @@ async def _transcribe_audio_diarized(
 ) -> int:
     """Transcribe audio using diarization pipeline. Returns count of entries created."""
     # Convert to PCM16 16kHz mono
-    pcm_data = await asyncio.to_thread(convert_to_pcm16, file_bytes, source_format)
+    if isinstance(file_bytes, Path):
+        pcm_data = await asyncio.to_thread(
+            convert_to_pcm16, file_bytes, source_format, max_seconds=IMPORT_SECONDS
+        )
+        if len(pcm_data) > IMPORT_SECONDS * 32000:
+            raise ValueError("Audio exceeds two hours. Split the recording and import each part.")
+    else:
+        pcm_data = await asyncio.to_thread(convert_to_pcm16, file_bytes, source_format)
 
     if persist_audio:
         await _persist_import_audio(pcm_data, session_id, db)
@@ -324,8 +334,15 @@ async def _transcribe_split_audio_diarized(
 async def _run_audio_import_job(
     session_id: uuid.UUID,
     job_id: uuid.UUID,
-    content: bytes,
+    directory: TemporaryDirectory,
     source_format: str,
+) -> None:
+    with directory as folder:
+        await _process_audio_import(session_id, job_id, Path(folder) / "audio", source_format)
+
+
+async def _process_audio_import(
+    session_id: uuid.UUID, job_id: uuid.UUID, content: Path, source_format: str,
 ) -> None:
     job = transcription_jobs.get_job(session_id, kind="audio_import", job_id=job_id)
     if not job:
@@ -374,7 +391,7 @@ async def import_transcript(
     if ext not in (".txt", ".md", ".docx"):
         raise HTTPException(400, f"Unsupported format: {ext}. Use .txt, .md, or .docx")
 
-    content = await file.read()
+    content = await read_document(file)
 
     if ext == ".docx":
         segments = _parse_docx(content)
@@ -411,9 +428,9 @@ async def import_audio(
     if ext not in (".m4a", ".mp3", ".wav", ".ogg", ".flac"):
         raise HTTPException(400, f"Unsupported audio format: {ext}")
 
-    content = await file.read()
     source_format = ext.lstrip(".")
     config = await get_transcription_runtime_config(db)
+    directory = await stage_audio(file)
     try:
         job = transcription_jobs.create_job(
             session_id,
@@ -422,15 +439,13 @@ async def import_audio(
             1,
             filename=filename,
         )
+        background_tasks.add_task(_run_audio_import_job, session_id, job.id, directory, source_format)
     except transcription_jobs.JobAlreadyRunning as exc:
+        directory.cleanup()
         raise HTTPException(409, str(exc)) from exc
-    background_tasks.add_task(
-        _run_audio_import_job,
-        session_id,
-        job.id,
-        content,
-        source_format,
-    )
+    except BaseException:
+        directory.cleanup()
+        raise
     return job.snapshot()
 
 

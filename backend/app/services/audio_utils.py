@@ -1,6 +1,8 @@
 """Shared audio utility functions."""
 
+import io
 import struct
+from pathlib import Path
 from math import ceil
 
 import numpy as np
@@ -53,14 +55,36 @@ def resolve_ffmpeg() -> str | None:
     return shutil.which("ffmpeg")
 
 
+def _decode_blocks(source, max_seconds: float | None) -> bytes:
+    """Mix and resample one second at a time, independent of header duration."""
+    sr = source.samplerate
+    if not 1 <= source.channels <= 16 or not 1000 <= sr <= 384000:
+        raise ValueError("Unsupported channel count or sample rate.")
+    limit = int(max_seconds * 16000) + 1 if max_seconds is not None else None
+    output = io.BytesIO()
+    while limit is None or output.tell() < limit * 2:
+        frames = sr
+        if limit is not None:
+            frames = min(sr, ceil((limit - output.tell() // 2) * sr / 16000))
+        block = source.read(frames=frames, dtype="int16", always_2d=True)
+        if not len(block):
+            break
+        mono = block.mean(axis=1).astype(np.int16) if source.channels > 1 else block[:, 0]
+        if sr != 16000:
+            count = int(len(mono) * 16000 / sr)
+            indices = np.arange(count) * (sr / 16000)
+            mono = np.interp(indices, np.arange(len(mono)), mono).astype(np.int16)
+        output.write(mono.tobytes())
+    return output.getvalue() if limit is None else output.getvalue()[:limit * 2]
+
+
 def convert_to_pcm16(
-    file_bytes: bytes,
+    file_bytes: bytes | Path,
     source_format: str,
     *,
     max_seconds: float | None = None,
 ) -> bytes:
-    """Convert audio file bytes to PCM16 16kHz mono using soundfile/ffmpeg."""
-    import io
+    """Decode in-memory audio or a staged file to PCM16 16 kHz mono."""
     import os
     import subprocess
     import tempfile
@@ -68,23 +92,8 @@ def convert_to_pcm16(
     # Try soundfile first (handles WAV, FLAC, OGG)
     try:
         import soundfile as sf
-        with sf.SoundFile(io.BytesIO(file_bytes)) as source:
-            sr = source.samplerate
-            target_samples = int(max_seconds * 16000) + 1 if max_seconds is not None else None
-            source_frames = ceil(target_samples * sr / 16000) if target_samples is not None else -1
-            data = source.read(frames=source_frames, dtype="int16", always_2d=True)
-        # Mix to mono
-        if data.shape[1] > 1:
-            data = data.mean(axis=1).astype(np.int16)
-        else:
-            data = data[:, 0]
-        # Resample to 16kHz if needed
-        if sr != 16000:
-            # Simple linear resample
-            indices = np.linspace(0, len(data) - 1, int(len(data) * 16000 / sr))
-            data = np.interp(indices, np.arange(len(data)), data.astype(np.float32))
-            data = data.astype(np.int16)
-        return data.tobytes()
+        with sf.SoundFile(file_bytes if isinstance(file_bytes, Path) else io.BytesIO(file_bytes)) as source:
+            return _decode_blocks(source, max_seconds)
     except Exception:
         pass
 
@@ -104,7 +113,10 @@ def convert_to_pcm16(
         input_arg = "pipe:0"
         run_options = {"input": file_bytes}
         normalized_format = source_format.lower().lstrip(".")
-        if normalized_format in {"m4a", "mp4", "mov"}:
+        if isinstance(file_bytes, Path):
+            input_arg = str(file_bytes)
+            run_options = {}
+        elif normalized_format in {"m4a", "mp4", "mov"}:
             with tempfile.NamedTemporaryFile(
                 suffix=f".{normalized_format}",
                 delete=False,
@@ -116,7 +128,8 @@ def convert_to_pcm16(
 
         result = subprocess.run(
             [
-                ffmpeg, "-y", "-i", input_arg,
+                ffmpeg, "-y", "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file,pipe",
+                "-i", input_arg,
                 *duration_args,
                 "-ar", "16000", "-ac", "1", "-f", "s16le",
                 "pipe:1",
@@ -133,8 +146,8 @@ def convert_to_pcm16(
     except subprocess.CalledProcessError as exc:
         lines = (exc.stderr or b"").decode(errors="replace").strip().splitlines()
         detail = lines[-1] if lines else "unknown ffmpeg error"
-        if input_path:
-            detail = detail.replace(input_path, "temporary input")
+        if input_arg != "pipe:0":
+            detail = detail.replace(input_arg, "temporary input")
         raise RuntimeError(
             f"FFmpeg could not decode this {source_format} audio: {detail}"
         ) from exc

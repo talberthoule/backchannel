@@ -158,9 +158,16 @@ paying for the rows. Signals accumulate in `signal_history` with a per-signal
 
 ### Imports (`routers/imports.py`)
 
+Documents, spreadsheets, transcripts and diagnostic benchmark clips accept
+up to 20 MiB per file. Word, Excel and PowerPoint archives also have limits
+of 2,048 entries and 80 MiB total uncompressed size. Audio imports accept
+up to 250 MiB and two hours of audio. Over-limit uploads return HTTP 413.
+The audio job checks duration during decoding and reports a failed job if
+the recording is too long.
+
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/api/sessions/{id}/import/transcript` | Import `.txt`, `.md`, or `.docx` transcript |
+| POST | `/api/sessions/{id}/import/transcript` | Import a `.txt`, `.md` or `.docx` transcript up to 20 MiB |
 | POST | `/api/sessions/{id}/import/audio` | Import `.wav`, `.mp3`, `.m4a`, `.ogg`, `.flac` audio through the live pipeline |
 
 ### Analysis and re-transcription

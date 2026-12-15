@@ -19,7 +19,9 @@ from app.services.diarizer_runtime import (
     set_selected_diarizer,
     set_speaker_similarity_threshold,
 )
+from app.services.uploads import read_upload
 from app.services.local_fit import (
+    MAX_ASR_SECONDS,
     MIN_ASR_SECONDS,
     apply_recommended_intervals,
     clip_has_speech,
@@ -261,9 +263,11 @@ async def benchmark_local_asr(file: UploadFile):
     if not is_supported_benchmark_audio_filename(filename):
         raise HTTPException(400, f"Unsupported audio format: {ext}")
 
-    content = await file.read()
+    content = await read_upload(file)
     try:
-        pcm_data = convert_to_pcm16(content, ext.lstrip("."))
+        pcm_data = await asyncio.to_thread(
+            convert_to_pcm16, content, ext.lstrip("."), max_seconds=MAX_ASR_SECONDS
+        )
     except Exception as exc:
         raise HTTPException(400, f"Audio conversion failed: {exc}") from exc
     if is_asr_clip_too_short(pcm_data):
@@ -284,10 +288,12 @@ async def benchmark_sortformer(file: UploadFile, db: AsyncSession = Depends(get_
     if not is_supported_benchmark_audio_filename(filename):
         raise HTTPException(400, f"Unsupported audio format: {ext}")
 
-    content = await file.read()
+    content = await read_upload(file)
     source_format = ext.lstrip(".")
     try:
-        pcm_data = await asyncio.to_thread(convert_to_pcm16, content, source_format)
+        pcm_data = await asyncio.to_thread(
+            convert_to_pcm16, content, source_format, max_seconds=MAX_BENCHMARK_SECONDS
+        )
     except Exception as exc:
         raise HTTPException(400, f"Audio conversion failed: {exc}") from exc
     if is_benchmark_pcm_too_short(pcm_data):

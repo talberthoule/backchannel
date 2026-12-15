@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.services.uploads import read_document
 from app.models import Document
 from app.schemas import DocumentOut
 from app.services.pii import shield
@@ -60,7 +61,7 @@ async def upload_document(
     session_id: uuid.UUID, file: UploadFile, db: AsyncSession = Depends(get_db),
     prepare_for_ask: bool = False,
 ):
-    content = await file.read()
+    content = await read_document(file)
     shielded = (await shield.get_settings(db)).enabled
     if await is_local_only() or shielded:
         # With the PII Shield on, the file itself never leaves the machine:
