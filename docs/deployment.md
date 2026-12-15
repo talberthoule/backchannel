@@ -100,8 +100,10 @@ from real numbers rather than the fallback.
 
 ## GPU deployment (NVIDIA, Docker)
 
-The GPU overlay reserves NVIDIA GPUs for the backend container and enables
-GPU ONNX Runtime:
+The GPU overlay reserves NVIDIA devices for the backend and includes
+CUDA 13 and cuDNN 9 libraries for ONNX Runtime. Use a compatible NVIDIA
+driver and configure GPU access for Docker. This adds a large download
+to the first GPU build. The CPU image skips these libraries.
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
@@ -113,10 +115,21 @@ Validate that Docker can see the GPU independently of the app:
 docker run --rm --gpus all nvidia/cuda:13.0.0-base-ubuntu24.04 nvidia-smi
 ```
 
-The GPU is used for diarization (Sortformer and faster embedding inference).
-The Admin panel's diarization capability check
-(`GET /api/diagnostics/diarization`) reports whether CUDA is visible inside
-the container.
+Then check that ONNX can execute a model on the GPU. This runs synthetic
+features through the bundled speaker model and counts convolution operations
+on CUDA. It exits with an error on CPU fallback. No recording, API key or
+model download is required for this check.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml exec backend python scripts/check_onnx_gpu.py
+```
+
+The runtime check confirms CUDA is usable by compatible ONNX models.
+The default speaker pipeline, Fluid Speech Pro and Nemotron Unified ASR
+use CPU sessions. Sortformer uses PyTorch separately. Set
+`PYTORCH_INDEX_URL=cu130` before building to use CUDA wheels for
+Sortformer, then check the Admin panel's diarization diagnostics
+(`GET /api/diagnostics/diarization`).
 
 ## AMD GPU on Windows (native backend)
 
