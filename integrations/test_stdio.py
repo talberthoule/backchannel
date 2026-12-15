@@ -15,17 +15,25 @@ BASE = "/api/integrations/v1/sessions"
 
 
 class Fake(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def do_GET(self):
         self.server.requests.append((self.path, self.headers))
-        if self.server.redirect:
+        if self.path == "/api/health":
+            body = b'{"status":"ok"}'
+            self.send_response(200)
+            self.send_header("X-Backchannel-Instance", "never-send")
+        elif self.server.redirect:
             self.send_response(302)
             self.send_header("Location", "/unexpected")
-            self.end_headers()
-            return
-        self.send_response(200)
+            body = b""
+        else:
+            self.send_response(200)
+            body = b'{"version":1,"items":[]}'
         self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(b'{"version":1,"items":[]}')
+        self.wfile.write(body)
 
     def log_message(self, *args):
         pass
@@ -54,6 +62,13 @@ class StdioContract(unittest.IsolatedAsyncioTestCase):
             self.assertEqual({t.name for t in (await client.list_tools()).tools}, {"list_sessions", "read_session"})
             offline = await client.call_tool("list_sessions", {})
             self.assertIn("unavailable", offline.structured_content["error"])
+            lock.write_text(json.dumps({"port": http.server_port, "token": "other-instance"}))
+            refused = await client.call_tool("list_sessions", {})
+            self.assertIn("verify", refused.structured_content["error"])
+            self.assertEqual(len(http.requests), 1)
+            path, health = http.requests.pop()
+            self.assertEqual(path, "/api/health")
+            self.assertNotIn("Authorization", health)
             lock.write_text(json.dumps({"port": http.server_port, "token": "never-send"}))
             for reveal in (False, True):
                 for name in ("sessions", "session", "transcript", "insights", "speakers",
@@ -69,6 +84,11 @@ class StdioContract(unittest.IsolatedAsyncioTestCase):
                             path = f"{BASE}/{sid}" + ("" if name == "session" else "/" + name)
                         self.assertEqual(result.structured_content, {"version": 1, "items": []})
                         url, headers = http.requests.pop()
+                        check, health = http.requests.pop()
+                        self.assertEqual(check, "/api/health")
+                        self.assertNotIn("Authorization", health)
+                        self.assertNotIn("X-Backchannel-Instance", health)
+                        self.assertNotIn("X-Backchannel-Instance", headers)
                         self.assertEqual(url, path + "?limit=25&offset=0")
                         self.assertEqual(headers["Authorization"], "Bearer " + KEY)
                         self.assertEqual(headers.get("X-Backchannel-Reveal"), "on-device" if reveal else None)
@@ -76,6 +96,7 @@ class StdioContract(unittest.IsolatedAsyncioTestCase):
             http.redirect = True
             denied = await client.call_tool("list_sessions", {})
             self.assertIn("302", denied.structured_content["error"])
+            http.requests.pop(0)
             self.assertEqual(len(http.requests), 1)
         async with adapter(root, BACKCHANNEL_PORT=str(http.server_port)) as client:
             blocked = await client.call_tool("list_sessions", {"reveal": True})

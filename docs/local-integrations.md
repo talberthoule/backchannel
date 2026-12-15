@@ -80,8 +80,11 @@ backslashes in JSON or use forward slashes.
 For Docker add `"BACKCHANNEL_PORT": "8001"` in `env`. Use the direct,
 loopback-published backend port. The public frontend rejects this API.
 Desktop discovers the current port in `launcher.json` under the Backchannel
-data directory and ignores the updater token. A nonstandard desktop root
-needs `BACKCHANNEL_DATA_DIR` in the client environment too. A secret manager
+data directory. Before sending your grant, the adapter checks the instance
+header on a local health request and reuses that same connection. An explicit
+`BACKCHANNEL_PORT` selects the Docker connection, which has no desktop
+identity check. For a nonstandard desktop root, use `BACKCHANNEL_DATA_DIR`
+and leave the port unset. A secret manager
 can inject `BACKCHANNEL_TOKEN` instead of setting a file. Never put a token in
 a URL, prompt, command-line argument or shared configuration.
 

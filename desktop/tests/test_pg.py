@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,8 @@ class EmbeddedPostgresTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.data_dir = Path(tmp.name)
         self.pg = EmbeddedPostgres(Path("/fake/pgsql"), self.data_dir)
+        self.tool = self.data_dir / "System32" / "icacls.exe"
+        self.enterContext(mock.patch("bcdesktop.pg._windows_tools", return_value=(self.tool, "S-1-5-21-42")))
 
     def test_password_is_generated_once_and_stable(self):
         first = self.pg.password()
@@ -19,9 +22,12 @@ class EmbeddedPostgresTests(unittest.TestCase):
         self.assertGreaterEqual(len(first), 32)
 
     def test_password_file_permissions_restricted(self):
-        with mock.patch("bcdesktop.pg.os.chmod") as chmod:
+        with mock.patch("bcdesktop.private_files.os.replace", wraps=os.replace) as replace:
             self.pg.password()
-        chmod.assert_called_once_with(self.pg.pwfile, 0o600)
+        self.assertEqual(replace.call_count, 1)
+        self.assertFalse(Path(replace.call_args.args[0]).exists())
+        if os.name == "posix":
+            self.assertEqual(self.pg.pwfile.stat().st_mode & 0o777, 0o600)
 
     def test_initdb_runs_with_password_auth(self):
         with mock.patch("bcdesktop.pg.subprocess.run") as run:
@@ -41,7 +47,8 @@ class EmbeddedPostgresTests(unittest.TestCase):
             run.return_value = mock.Mock(returncode=0)
             self.pg.ensure_initdb()
         first_cmd = run.call_args_list[0].args[0]
-        self.assertEqual(first_cmd[0], "icacls")
+        self.assertEqual(first_cmd[0], str(self.tool))
+        self.assertIn("*S-1-5-21-42:(OI)(CI)F", first_cmd)
         last_cmd = run.call_args_list[-1].args[0]
         self.assertIn("initdb", str(last_cmd[0]))
 
@@ -51,7 +58,7 @@ class EmbeddedPostgresTests(unittest.TestCase):
             run.return_value = mock.Mock(returncode=0)
             self.pg.ensure_initdb()
         self.assertNotIn(
-            "icacls", [call.args[0][0] for call in run.call_args_list]
+            str(self.tool), [call.args[0][0] for call in run.call_args_list]
         )
 
     def test_initdb_skipped_when_cluster_exists(self):

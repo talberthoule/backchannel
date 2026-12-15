@@ -218,6 +218,9 @@ class MasterKeyProtectionTests(unittest.IsolatedAsyncioTestCase):
         self.secrets._master_key()
         self.assertFalse((Path(self.tmp.name) / "master.key.tmp").exists())
         self.assertTrue(self.key_file.exists())
+        self.assertFalse(list(self.key_file.parent.glob(".master-key-*")))
+        if os.name == "posix":
+            self.assertEqual(self.key_file.stat().st_mode & 0o777, 0o600)
         # The upgrade path uses the same write.
         os.environ["CREDENTIALS_MASTER_KEY_PROTECTION"] = "dpapi"
         patches = self._fake_dpapi()

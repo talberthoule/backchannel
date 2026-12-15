@@ -367,23 +367,38 @@ class LauncherHelperTests(unittest.TestCase):
         self.assertTrue(requested.is_set())
         icon.stop.assert_called_once_with()
 
+    def test_invalid_lock_fails_before_a_connection(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(launcher, "instance_is_healthy") as health:
+            for port, token in [(True, "ours"), ("8474", "ours"), (65536, "ours"), (1, ""), (1, 1)]:
+                (Path(root) / "launcher.json").write_text(json.dumps({"port": port, "token": token}))
+                self.assertIsNone(launcher.existing_instance_port(Path(root)))
+            health.assert_not_called()
+
+    def test_macos_dialog_keeps_message_in_an_argument(self):
+        message = 'Folder "notes" on drive\nMore information'
+        with patch.object(launcher.sys, "platform", "darwin"), patch("subprocess.run") as run:
+            launcher._error_dialog(message)
+        command = run.call_args.args[0]
+        self.assertEqual(command[-2:], ["--", message])
+        self.assertNotIn(message, " ".join(command[:-2]))
+
     def test_tray_check_posts_instance_token_then_opens_about(self):
-        response = Mock()
-        response.__enter__ = Mock(return_value=response)
-        response.__exit__ = Mock(return_value=False)
         with (
-            patch("launcher.urllib.request.urlopen", return_value=response) as urlopen,
+            patch("bcdesktop.loopback.http.client.HTTPConnection") as connect,
             patch.object(launcher, "browser_opener") as opener,
         ):
+            connection = connect.return_value
+            response = connection.getresponse.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = b'{"status":"ok"}'
+            response.headers = {launcher.INSTANCE_HEADER: "instance-secret"}
             launcher._check_for_updates(8474, "instance-secret")
-        request = urlopen.call_args.args[0]
-        self.assertEqual(request.method, "POST")
-        self.assertEqual(
-            {key.lower(): value for key, value in request.header_items()}.get(
-                launcher.INSTANCE_HEADER.lower()
-            ),
-            "instance-secret",
-        )
+            connect.assert_called_once_with("127.0.0.1", 8474, timeout=5)
+            self.assertEqual(connection.auto_open, 0)
+            self.assertEqual(connection.request.call_args_list, [
+                call("GET", "/api/health"),
+                call("POST", "/api/updates/check", body=b"", headers={launcher.INSTANCE_HEADER: "instance-secret"}),
+            ])
         opener.assert_called_once_with("http://localhost:8474/?view=about")
 
     def test_available_tray_label_includes_version_and_signed_note_title(self):

@@ -4,26 +4,11 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
-from urllib.error import URLError
 
 try:
     from desktop.scripts import smoke_test
 except ModuleNotFoundError:
     from scripts import smoke_test
-
-
-class _Response:
-    status = 200
-    headers = {"X-Backchannel-Instance": "ours"}
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_args):
-        return False
-
-    def read(self):
-        return b'{"status":"ok"}'
 
 
 class SmokeTestTests(unittest.TestCase):
@@ -35,10 +20,9 @@ class SmokeTestTests(unittest.TestCase):
             lock.write_text(json.dumps({"port": 8474, "token": "ours"}))
             with (
                 patch.object(
-                    smoke_test.urllib.request,
-                    "urlopen",
-                    side_effect=[URLError("starting"), _Response()],
-                ) as urlopen,
+                    smoke_test, "_local_get",
+                    side_effect=[OSError("starting"), ("other", {"status": "ok"}), ("ours", {"status": "ok"})],
+                ) as get,
                 patch.object(smoke_test.time, "sleep"),
             ):
                 self.assertEqual(
@@ -46,7 +30,7 @@ class SmokeTestTests(unittest.TestCase):
                     8474,
                 )
 
-        self.assertEqual(urlopen.call_count, 2)
+        self.assertEqual(get.call_count, 3)
 
     def test_stop_process_repeats_signal_until_launcher_observes_it(self):
         proc = Mock()

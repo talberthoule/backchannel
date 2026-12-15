@@ -28,6 +28,7 @@ import hashlib
 import logging
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -141,11 +142,14 @@ def _read_master_key_file(key_file: Path) -> tuple[bytes, bool]:
 def _atomic_write(key_file: Path, payload: bytes) -> None:
     """Write via a sibling temp file and rename, so a crash mid-write can never
     leave a truncated master.key behind for the next start to read."""
-    key_file.parent.mkdir(parents=True, exist_ok=True)
-    tmp = key_file.with_name(key_file.name + ".tmp")
-    tmp.write_bytes(payload)
-    tmp.chmod(0o600)
-    os.replace(tmp, key_file)
+    key_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(dir=key_file.parent, prefix=".master-key-")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+        os.replace(name, key_file)
+    finally:
+        Path(name).unlink(missing_ok=True)
 
 
 def _write_master_key_file(key_file: Path, key: bytes) -> None:

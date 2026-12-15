@@ -6,7 +6,9 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
+import hmac
+import http.client
+from contextlib import closing
 from pathlib import Path
 
 
@@ -32,6 +34,18 @@ def bundle_exe() -> Path:
     return exe
 
 
+def _local_get(port: int, path: str, timeout: int):
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("Invalid port")
+    with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)) as connection:
+        connection.request("GET", path)
+        with connection.getresponse() as response:
+            body = response.read(65537)
+            if response.status != 200 or len(body) > 65536:
+                raise ValueError("Unexpected local response")
+            return response.getheader("X-Backchannel-Instance", ""), json.loads(body)
+
+
 def wait_for_health(
     proc: subprocess.Popen, lock: Path, deadline: float
 ) -> int | None:
@@ -42,16 +56,12 @@ def wait_for_health(
             instance = json.loads(lock.read_text())
             port = instance["port"]
             token = instance["token"]
-            url = f"http://127.0.0.1:{port}/api/health"
-            with urllib.request.urlopen(url, timeout=5) as resp:
-                body = resp.read().decode()
-                if (
-                    resp.status == 200
-                    and "ok" in body
-                    and resp.headers.get("X-Backchannel-Instance") == token
-                ):
-                    return port
-        except (OSError, ValueError, KeyError):
+            if not isinstance(token, str) or not token:
+                raise ValueError("Invalid instance token")
+            header, body = _local_get(port, "/api/health", 5)
+            if hmac.compare_digest(header, token) and body == {"status": "ok"}:
+                return port
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
             pass
         time.sleep(1)
     return None
@@ -80,9 +90,7 @@ def check_local_asr(port: int) -> str:
     its data files. Both import fine, so only a real probe catches them.
     Returns "" when usable, otherwise the reason (ALP-376).
     """
-    url = f"http://127.0.0.1:{port}/api/diagnostics/local-asr"
-    with urllib.request.urlopen(url, timeout=30) as resp:
-        payload = json.loads(resp.read().decode())
+    _, payload = _local_get(port, "/api/diagnostics/local-asr", 30)
     if payload.get("usable"):
         return ""
     return payload.get("reason") or "unknown reason"

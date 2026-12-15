@@ -113,9 +113,12 @@ def record(entry: dict) -> None:
     """Append one outbound-prompt record. Never raises."""
     try:
         path = _log_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         _rotate_if_large(path)
-        with open(path, "a", encoding="utf-8") as handle:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+        with os.fdopen(os.open(path, flags, 0o600), "a", encoding="utf-8") as handle:
+            if hasattr(os, "fchmod"):
+                os.fchmod(handle.fileno(), 0o600)
             handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
     except OSError:
         logger.warning("Could not write the prompt log", exc_info=True)

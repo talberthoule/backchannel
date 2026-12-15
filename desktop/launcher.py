@@ -11,7 +11,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.request
 import webbrowser
 from datetime import datetime, timezone
 from pathlib import Path
@@ -53,6 +52,8 @@ _REPO_BACKEND = Path(__file__).resolve().parent.parent / "backend"
 if _REPO_BACKEND.exists():
     sys.path.insert(0, str(_REPO_BACKEND))
 
+from bcdesktop.loopback import INSTANCE_HEADER, check_for_updates, instance_is_healthy, update_status, valid_instance
+from bcdesktop.private_files import write_private
 from bcdesktop.paths import app_data_dir, free_port, resource
 from bcdesktop.pg import EmbeddedPostgres
 from updater import validate_plan
@@ -65,7 +66,6 @@ DEFAULT_APP_PORT = 8474
 WINDOWS_BROWSERS = ("msedge.exe", "chrome.exe")
 MACOS_BROWSERS = ("Microsoft Edge", "Google Chrome")
 LINUX_BROWSERS = ("microsoft-edge", "google-chrome", "chromium")
-INSTANCE_HEADER = "X-Backchannel-Instance"
 UPDATER_NAMES = {
     "win32": "BackchannelUpdater.exe",
     "darwin": "Contents/MacOS/BackchannelUpdater",
@@ -152,18 +152,6 @@ def browser_opener(url: str) -> None:
     webbrowser.open(url)
 
 
-def instance_is_healthy(port: int, token: str) -> bool:
-    try:
-        req = urllib.request.urlopen(health_url(port), timeout=2)
-        with req as resp:
-            return (
-                resp.status == 200
-                and resp.headers.get(INSTANCE_HEADER) == token
-            )
-    except Exception:
-        return False
-
-
 def existing_instance_port(data_dir: Path) -> int | None:
     """Port of a healthy already-running instance, else None."""
     lock = data_dir / LOCK_NAME
@@ -172,7 +160,7 @@ def existing_instance_port(data_dir: Path) -> int | None:
     try:
         instance = json.loads(lock.read_text())
         port = instance["port"]
-        if instance_is_healthy(port, instance["token"]):
+        if valid_instance(port, instance["token"]) and instance_is_healthy(port, instance["token"]):
             return port
     except Exception:
         pass
@@ -225,9 +213,9 @@ def _error_dialog(message: str) -> None:
 
             subprocess.run(
                 [
-                    "osascript",
-                    "-e",
-                    f'display alert "Backchannel" message "{message}"',
+                    "/usr/bin/osascript", "-e", "on run argv",
+                    "-e", 'display alert "Backchannel" message (item 1 of argv)',
+                    "-e", "end run", "--", message,
                 ],
                 check=False,
             )
@@ -305,14 +293,7 @@ def _watch_for_update(icon, data_dir: Path, requested: threading.Event, stopped:
 
 def _update_status(port: int) -> dict:
     try:
-        with urllib.request.urlopen(
-            f"http://{LOOPBACK_HOST}:{port}/api/updates", timeout=2
-        ) as response:
-            body = response.read(65_537)
-        if response.status != 200 or len(body) > 65_536:
-            return {}
-        value = json.loads(body.decode("utf-8"))
-        return value if isinstance(value, dict) else {}
+        return update_status(port)
     except Exception:
         return {}
 
@@ -337,14 +318,7 @@ def _update_menu_label(port: int) -> str:
 
 def _check_for_updates(port: int, token: str) -> None:
     try:
-        request = urllib.request.Request(
-            f"http://{LOOPBACK_HOST}:{port}/api/updates/check",
-            data=b"",
-            method="POST",
-            headers={INSTANCE_HEADER: token},
-        )
-        with urllib.request.urlopen(request, timeout=5):
-            pass
+        check_for_updates(port, token)
     except Exception:
         pass
     browser_opener(f"{app_url(port)}/?view=about")
@@ -463,7 +437,9 @@ def _launch_requested_update(requested: bool, data_dir: Path, log) -> int:
 
 def run(headless: bool = False) -> int:
     data_dir = app_data_dir()
-    data_dir.mkdir(parents=True, exist_ok=True)
+    data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "posix" and not os.environ.get("BACKCHANNEL_DATA_DIR") and not data_dir.is_symlink():
+        data_dir.chmod(0o700)
     logging.basicConfig(
         filename=str(data_dir / "backchannel.log"),
         level=logging.INFO,
@@ -560,8 +536,8 @@ def run(headless: bool = False) -> int:
     lock = data_dir / LOCK_NAME
     update_requested = False
     try:
-        lock.write_text(
-            json.dumps(
+        write_private(
+            lock, json.dumps(
                 {"port": app_port, "pid": os.getpid(), "token": instance_token}
             )
         )

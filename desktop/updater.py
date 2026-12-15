@@ -1,7 +1,6 @@
 """Standalone stdlib updater for atomically swapping desktop bundles."""
 
 import ctypes
-import hmac
 import json
 import os
 import re
@@ -9,14 +8,14 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.request
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
 
-INSTANCE_HEADER = "X-Backchannel-Instance"
+from bcdesktop.loopback import INSTANCE_HEADER, instance_is_healthy as healthy_peer
+
 VERSION = re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 PLAN_FIELDS = {
@@ -234,11 +233,25 @@ def _read_plan(path: Path) -> ApplyPlan:
 
 def _pid_running(pid: int) -> bool:
     if sys.platform == "win32":
-        handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
-        if handle:
-            ctypes.windll.kernel32.CloseHandle(handle)
-            return True
-        return False
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel.CloseHandle.restype = wintypes.BOOL
+        handle = kernel.OpenProcess(0x1000, False, pid)
+        if not handle:
+            return ctypes.get_last_error() == 5  # Access denied does not mean exited.
+        try:
+            code = wintypes.DWORD()
+            if not kernel.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return True  # Never swap files while process state is unknown.
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel.CloseHandle(handle)
     try:
         os.kill(pid, 0)
         return True
@@ -253,26 +266,7 @@ def instance_is_healthy(app_data: Path) -> bool:
         lock = json.loads((app_data / "launcher.json").read_text(encoding="utf-8"))
         if not isinstance(lock, dict) or set(lock) != {"port", "pid", "token"}:
             return False
-        port = lock["port"]
-        token = lock["token"]
-        if (
-            type(port) is not int
-            or port < 1
-            or port > 65535
-            or not isinstance(token, str)
-            or not token
-        ):
-            return False
-        with urllib.request.urlopen(
-            f"http://127.0.0.1:{port}/api/health", timeout=2
-        ) as response:
-            body = response.read(1025)
-            return (
-                response.status == 200
-                and len(body) <= 1024
-                and hmac.compare_digest(response.headers.get(INSTANCE_HEADER, ""), token)
-                and json.loads(body.decode("utf-8")) == {"status": "ok"}
-            )
+        return healthy_peer(lock["port"], lock["token"])
     except Exception:
         return False
 
@@ -420,9 +414,9 @@ def apply_update(
     if not _wait_for_health(plan, process, health, monotonic, sleep):
         return _rollback(plan, process, process_factory)
 
-    shutil.rmtree(plan.backup_dir)
     plan.plan_path.unlink(missing_ok=True)
     plan.state_path.unlink(missing_ok=True)
+    shutil.rmtree(plan.backup_dir, ignore_errors=True)
     (plan.app_data_dir / "updates" / "rollback.json").unlink(missing_ok=True)
     shutil.rmtree(plan.app_data_dir / "updates" / plan.version, ignore_errors=True)
     try:

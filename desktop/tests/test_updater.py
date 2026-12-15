@@ -150,6 +150,47 @@ class UpdaterTests(unittest.TestCase):
         )
         health.assert_called_once_with(self.app_data)
 
+    def test_update_finalized_before_best_effort_backup_cleanup(self):
+        process = Mock()
+        process.poll.return_value = None
+        backup = Path(self.plan["backup_dir"])
+        remove = updater.shutil.rmtree
+
+        def cleanup(path, **kwargs):
+            if Path(path) == backup:
+                self.assertFalse(self.plan_path.exists())
+                self.assertFalse(self.state.exists())
+                self.assertTrue(kwargs.get("ignore_errors"))
+                return
+            return remove(path, **kwargs)
+
+        with patch.object(updater.shutil, "rmtree", side_effect=cleanup):
+            result = apply_update(
+                self.plan_path, process_factory=Mock(return_value=process),
+                health=lambda _: True, pid_running=lambda _: False, sleep=lambda _: None,
+            )
+        self.assertEqual(result, 0)
+        self.assertTrue(backup.exists())
+
+    def test_windows_process_handles_and_exit_codes(self):
+        from ctypes import wintypes
+        kernel = Mock()
+        handle = (1 << 36) + 9
+        kernel.OpenProcess.return_value = handle
+        with patch.object(updater.sys, "platform", "win32"), patch.object(
+            updater.ctypes, "WinDLL", create=True, return_value=kernel
+        ):
+            for code in (259, 0):
+                def get_code(actual, output):
+                    self.assertEqual(actual, handle)
+                    updater.ctypes.cast(output, updater.ctypes.POINTER(wintypes.DWORD)).contents.value = code
+                    return True
+
+                kernel.GetExitCodeProcess.side_effect = get_code
+                self.assertEqual(updater._pid_running(10), code == 259)
+                kernel.CloseHandle.assert_called_with(handle)
+                self.assertIs(kernel.OpenProcess.restype, wintypes.HANDLE)
+
     def test_main_leaves_the_install_tree_before_applying(self):
         previous = Path.cwd()
         try:

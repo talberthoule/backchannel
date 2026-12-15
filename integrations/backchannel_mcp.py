@@ -3,6 +3,7 @@
 # dependencies = ["mcp==2.3.0"]
 # ///
 """Local-only stdio adapter. See docs/local-integrations.md."""
+import hmac
 import http.client
 import json
 import os
@@ -33,15 +34,32 @@ def desktop_root() -> Path:
     return Path.home() / ".local/share/backchannel"
 
 
-def port() -> int:
+def destination() -> tuple[int, str | None]:
+    expected = None
     if override := os.environ.get("BACKCHANNEL_PORT"):
         value = int(override)
     else:
         lock = desktop_root() / "launcher.json"
-        value = json.loads(lock.read_text(encoding="utf-8"))["port"]
+        instance = json.loads(lock.read_text(encoding="utf-8"))
+        value, expected = instance["port"], instance["token"]
+        if not isinstance(expected, str) or not re.fullmatch(r"[!-~]{1,256}", expected):
+            raise ValueError("Invalid instance")
     if type(value) is not int or not 1 <= value <= 65535:
         raise ValueError("Invalid port")
-    return value
+    return value, expected
+
+
+def verified(connection: http.client.HTTPConnection, expected: str) -> bool:
+    # Never transmit the launcher token. The desktop server identifies itself.
+    connection.request("GET", "/api/health")
+    with connection.getresponse() as response:
+        body = response.read(1025)
+        return (
+            response.status == 200 and len(body) <= 1024
+            and hmac.compare_digest(response.getheader("X-Backchannel-Instance", ""), expected)
+            and json.loads(body) == {"status": "ok"}
+            and connection.sock is not None
+        )
 
 
 def token() -> str:
@@ -67,8 +85,14 @@ def fetch(path: str, limit: int, offset: int, reveal: bool, search: str = "") ->
             return {"error": "Reveal disabled. Only explicitly configured on-device clients can request it."}
         headers["X-Backchannel-Reveal"] = "on-device"
     try:
-        connection = http.client.HTTPConnection("127.0.0.1", port(), timeout=15)
+        port, expected = destination()
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
         try:
+            if expected is not None:
+                if not verified(connection, expected):
+                    return {"error": "Could not verify the desktop instance. Restart Backchannel."}
+                # A closed socket must not auto-reconnect to a different process.
+                connection.auto_open = 0
             url = f"/api/integrations/v1/sessions{path}?limit={limit}&offset={offset}"
             connection.request("GET", url, headers=headers)
             response = connection.getresponse()

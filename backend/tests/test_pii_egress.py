@@ -161,6 +161,8 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
             for i in range(3):
                 await egress.guard(f"prompt {i}", model_id="m", source="s")
         self.assertEqual([e["prompt"] for e in egress.recent(2)], ["prompt 2", "prompt 1"])
+        if os.name == "posix":
+            self.assertEqual(egress._log_path().stat().st_mode & 0o777, 0o600)
         self.assertEqual(egress.clear(), 1)
         self.assertEqual(egress.recent(), [])
 
