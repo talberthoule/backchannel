@@ -187,6 +187,23 @@ Median generation was 549 ms. This task omitted response drafting and
 most of the context. Compare both tasks on the target phone with new
 ordinary questions and resolved objections before choosing a model.
 
+## December 15 cleanup and playback retest
+
+The Windows host rebuilt debug version 0.1 offline and ran the two APKs on a
+disposable Android 13 (API 33, x86_64) AOSP emulator. Neither APK requested
+internet access. The separate 660 Hz player produced 382,976 frames with
+peak 4,000. The 440 Hz probe produced 384,000 with peak 5,000. In the middle
+second each recording had zero measured amplitude at the other frequency.
+The two opt-out controls produced 384,000 and 382,976 silent frames,
+respectively. No calls or private inputs were involved.
+
+Artemis placed a nonempty directory at one synthetic input path and empty
+files at the other two. The first erase attempt displayed a warning and
+left only the obstructed directory. After removing its child, Artemis
+retried, verified the empty files directory and uninstalled both APKs.
+This exercises failure and retry on the debug probe. It gives no evidence
+about remote speech from a conferencing client.
+
 ## Recommendation
 
 | Path | Decision |

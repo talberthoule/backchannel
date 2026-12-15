@@ -153,10 +153,21 @@ async def check_nano(driver, nano_only):
 
 
 async def erase(driver):
+    # All fixture paths belong to this freshly installed emulator-only probe.
+    # A nonempty directory makes one deletion fail without changing permissions.
+    await driver.execute_shell(f"run-as {APP} mkdir files/1.txt files/1.txt/child")
+    await driver.execute_shell(f"run-as {APP} touch files/2.txt files/3.txt")
+    await tap(driver, "Erase local probe data")
+    await find(driver, r"Erase incomplete\. Retry or clear app storage\.")
+    listing = f"run-as {APP} ls -A files"
+    if (await driver.execute_shell(listing)).strip() != "1.txt":
+        raise RuntimeError("Erasure did not isolate the blocked fixture")
+    await driver.execute_shell(f"run-as {APP} rmdir files/1.txt/child")
     await tap(driver, "Erase local probe data")
     await find(driver, "Ready")
-    if (await driver.execute_shell(f"run-as {APP} ls files")).strip():
+    if (await driver.execute_shell(listing)).strip():
         raise RuntimeError("Probe files remained after erasure")
+    print("Verified incomplete erasure warning, retry and empty probe directory", flush=True)
 
 
 async def install(driver, serial, apk, player, cleanup):

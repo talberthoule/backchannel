@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.*
 import kotlinx.coroutines.*
 import java.io.File
+import java.nio.file.Files
 
 class MainActivity : Activity() {
     private val scope = MainScope()
@@ -19,7 +20,13 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var list: LinearLayout
     private var target: String? = null
-    private var nanoJob: Job? = null
+    // Rotation cancels the old scope, but an IO write can still be unwinding.
+    // All activity instances check the same job until that work has finished.
+    private companion object {
+        var nanoJob: Job? = null
+    }
+
+    private fun writing() = Playback.busy || nanoJob?.isCompleted == false
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -59,12 +66,29 @@ class MainActivity : Activity() {
             button("Test three private transcripts") { probe(true) }
         }
         button("Erase local probe data") {
-            if (Playback.busy || nanoJob?.isActive == true) return@button
-            for (name in listOf("probe.wav", "nano.jsonl", "features.json", "1.txt", "2.txt", "3.txt")) {
-                File(filesDir, name).delete()
+            if (writing()) {
+                results.edit().putString("status", "Probe busy. Retry erasure when it stops.").apply()
+            } else {
+                eraseProbeData()
             }
-            results.edit().clear().apply()
+        }
+    }
+
+    private fun eraseProbeData() {
+        var complete = true
+        // Try every known path even when one is locked. Never follow a directory
+        // recursively or include a name, transcript or exception in the status.
+        for (name in listOf("probe.wav", "nano.jsonl", "features.json", "1.txt", "2.txt", "3.txt")) {
+            try {
+                Files.deleteIfExists(File(filesDir, name).toPath())
+            } catch (_: Exception) {
+                complete = false
+            }
+        }
+        if (results.edit().clear().commit() && complete) {
             recreate()
+        } else {
+            results.edit().putString("status", "Erase incomplete. Retry or clear app storage.").apply()
         }
     }
 
@@ -106,7 +130,7 @@ class MainActivity : Activity() {
     }
 
     private fun consent(mode: String) {
-        if (Playback.busy || nanoJob?.isActive == true) return
+        if (writing()) return
         target = mode
         val needed = mutableListOf(RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33) needed += POST_NOTIFICATIONS
@@ -137,7 +161,7 @@ class MainActivity : Activity() {
     }
 
     private fun probe(real: Boolean) {
-        if (Playback.busy || nanoJob?.isActive == true) return
+        if (writing()) return
         results.edit().putString("status", "Checking Nano availability").apply()
         nanoJob = scope.launch {
             val report = withContext(Dispatchers.IO) { nanoProbe(applicationContext, real) }

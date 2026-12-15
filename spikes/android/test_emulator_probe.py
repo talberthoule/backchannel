@@ -71,7 +71,10 @@ class NanoDiagnostics(unittest.IsolatedAsyncioTestCase):
                 speech_basic="available", speech_advanced="unavailable", conversation_summary="unavailable",
                 structured_output="error")),
         }
-        device.execute_shell.side_effect = lambda cmd: responses.get(cmd, "")
+        listings = iter(["1.txt", ""])
+        device.execute_shell.side_effect = lambda cmd: (
+            next(listings) if cmd.endswith("ls -A files") else responses.get(cmd, "")
+        )
         with (
             patch.object(probe, "AndroidAdbDriver", return_value=device),
             patch.object(probe, "AdbClient"),
@@ -79,18 +82,32 @@ class NanoDiagnostics(unittest.IsolatedAsyncioTestCase):
             patch.object(probe.asyncio, "sleep") as sleep,
             patch.object(probe, "tap") as tap,
             patch.object(probe, "find", side_effect=[{"text": "Nano unavailable"},
-                                                   {"text": "Nano requires download"}, {}]),
+                                                   {"text": "Nano requires download"}, {}, {}]),
         ):
             await probe.probe("emulator-5580", "probe.apk", None)
         sleep.assert_awaited_once_with(45)
         self.assertEqual(device.launch_app.await_count, 2)
         self.assertEqual(tap.await_args_list, [call(device, "Test Nano"), call(device, "Test Nano"),
+                                              call(device, "Erase local probe data"),
                                               call(device, "Erase local probe data")])
         self.assertEqual(run.call_args_list, [
             call(["adb", "-s", "emulator-5580", "install", "probe.apk"], check=True),
             call(["adb", "-s", "emulator-5580", "uninstall", probe.APP], check=True),
         ])
         device.disconnect.assert_awaited_once()
+
+    async def test_erase_rejects_unexpected_leftovers_without_disclosing_names(self):
+        for listings in [["other"], ["1.txt", "other"]]:
+            device = AsyncMock()
+            remaining = iter(listings)
+            device.execute_shell.side_effect = lambda cmd: next(remaining) if cmd.endswith("ls -A files") else ""
+            with (
+                patch.object(probe, "tap"),
+                patch.object(probe, "find"),
+                self.assertRaises(RuntimeError) as failure,
+            ):
+                await probe.erase(device)
+            self.assertNotIn("other", str(failure.exception))
 
     async def test_inconclusive_status_fails(self):
         with (

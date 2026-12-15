@@ -116,5 +116,15 @@ For fictional inputs it also checks objection detection and whether the
 single expected objection is attributed to the buyer (S2). A syntactically valid response
 does not prove useful advice. No cloud fallback is configured.
 
-Use **Erase local probe data**, then uninstall the debug package. A debug
-build permits local ADB access. Treat the host and device as trusted.
+Use **Erase local probe data** after testing. Wait for **Ready**. If a probe
+is busy, stop it or let it finish, then retry. If erasure is incomplete, retry
+or clear the app's storage in Android Settings. Uninstall the debug package
+when finished. A debug build permits local ADB access. Treat the host and
+device as trusted.
+
+On a fresh emulator, both automation modes deliberately make one synthetic
+input path a nonempty directory. Artemis checks the warning, verifies that
+the other files were removed, removes the test obstruction and retries. It
+checks for an empty app files directory before uninstalling. This check
+covers deletion of the probe files only. It cannot establish physical
+erasure from flash storage.

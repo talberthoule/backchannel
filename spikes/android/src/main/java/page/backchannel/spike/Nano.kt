@@ -8,6 +8,7 @@ import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
 import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -38,8 +39,9 @@ private fun validItems(body: String): ResponseCheck? = runCatching {
 
 suspend fun nanoProbe(context: Context, real: Boolean): String {
     val report = File(context.filesDir, "nano.jsonl")
-    report.delete()
     try {
+        Files.deleteIfExists(report.toPath())
+        Files.deleteIfExists(File(context.filesDir, "features.json").toPath())
         val model = Generation.getClient()
         try {
             if (!real) recordFeatures(context, model)

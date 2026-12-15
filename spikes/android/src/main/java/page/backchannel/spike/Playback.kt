@@ -8,6 +8,7 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.*
 import java.io.File
+import java.nio.file.Files
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
@@ -91,7 +92,7 @@ class Playback : Service() {
 
     private fun capture(session: MediaProjection, target: String, uid: Int) {
         val file = File(filesDir, "probe.wav")
-        file.delete()
+        Files.deleteIfExists(file.toPath())
         val source = AudioPlaybackCaptureConfiguration.Builder(session)
             .addMatchingUid(uid)
             .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
