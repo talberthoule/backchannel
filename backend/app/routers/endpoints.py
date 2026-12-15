@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.provider_runtime import invalidate as invalidate_provider_cache
 from app.database import get_db
 from app.services.custom_endpoints import (
     EndpointError,
@@ -94,6 +95,7 @@ async def add(body: EndpointIn, db: AsyncSession = Depends(get_db)):
     except MasterKeyUnavailable as exc:
         raise HTTPException(status_code=503, detail=master_key_recovery_message(exc)) from exc
     await db.commit()
+    await invalidate_provider_cache()
     await db.refresh(endpoint)
     return to_dict(endpoint)
 
@@ -117,6 +119,7 @@ async def edit(endpoint_id: str, body: EndpointPatch, db: AsyncSession = Depends
     except MasterKeyUnavailable as exc:
         raise HTTPException(status_code=503, detail=master_key_recovery_message(exc)) from exc
     await db.commit()
+    await invalidate_provider_cache()
     await db.refresh(endpoint)
     return to_dict(endpoint)
 
@@ -128,6 +131,7 @@ async def remove(endpoint_id: str, db: AsyncSession = Depends(get_db)):
     endpoint = await _require(db, endpoint_id)
     await delete_endpoint(db, endpoint)
     await db.commit()
+    await invalidate_provider_cache()
 
 
 async def _check_probe(db: AsyncSession, url: str) -> None:

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.provider_runtime import invalidate as invalidate_provider_cache
 from app.database import get_db
 from app.services.custom_endpoints import endpoint_models
 from app.services.privacy import get_local_only, privacy_impact, set_local_only
@@ -36,4 +37,5 @@ async def update_privacy_config(update: PrivacyUpdate, db: AsyncSession = Depend
     # runtime coerces it to a local model, and turning the flag off restores it.
     await set_local_only(db, update.local_only)
     await db.commit()
+    await invalidate_provider_cache()
     return await _config_payload(db)

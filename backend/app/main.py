@@ -376,7 +376,10 @@ async def lifespan(app: FastAPI):
 
     # Verify untested provider API keys in the background so model
     # availability reflects real connection status, not just key presence.
+    from app.services import provider_runtime
     from app.services.provider_health import verify_untested_provider_keys
+
+    provider_runtime.start()
     verify_task = asyncio.create_task(verify_untested_provider_keys())
     update_task = updates.start_background_check()
     # With the PII Shield on, have the on-device NER model ready before the
@@ -389,11 +392,15 @@ async def lifespan(app: FastAPI):
 
     ner_task = asyncio.create_task(_warm_up_ner())
 
-    yield
-    verify_task.cancel()
-    ner_task.cancel()
-    updates.stop_background_check(update_task)
-    await engine.dispose()
+    try:
+        yield
+    finally:
+        verify_task.cancel()
+        ner_task.cancel()
+        updates.stop_background_check(update_task)
+        await asyncio.gather(verify_task, ner_task, return_exceptions=True)
+        await provider_runtime.invalidate(shutdown=True)
+        await engine.dispose()
 
 
 app = FastAPI(title="Backchannel", version=APP_VERSION, lifespan=lifespan)

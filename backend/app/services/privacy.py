@@ -117,8 +117,13 @@ async def is_local_only() -> bool:
     """Read the flag with a standalone session (for call sites without a db)."""
     from app.database import async_session
 
-    async with async_session() as db:
-        return await get_local_only(db)
+    from app.services.provider_runtime import cached
+
+    async def read():
+        async with async_session() as db:
+            return await get_local_only(db)
+
+    return await cached(("privacy", None), read, restrictive_only=True)
 
 
 def privacy_impact(on_prem_text_models: list[dict] | None = None) -> dict:

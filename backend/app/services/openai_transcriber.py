@@ -33,6 +33,7 @@ from app.services.batch_transcriber import (
     filter_transcript_text,
     require_cloud_audio,
 )
+from app.services.provider_runtime import http_client
 from app.services.secrets import resolve_provider_key
 from app.services.token_usage import record_token_usage
 from app.services.transcription_language import language_code_or_none, prompt_language_hint
@@ -80,7 +81,7 @@ class OpenAITranscriber:
         await require_cloud_audio()
         if self._client is not None:
             return await self._client.post(OPENAI_TRANSCRIPTIONS_URL, **kwargs)
-        async with httpx.AsyncClient(timeout=120) as client:
+        async with http_client("openai-audio", 120, lambda: httpx.AsyncClient(timeout=120)) as client:
             return await client.post(OPENAI_TRANSCRIPTIONS_URL, **kwargs)
 
     async def transcribe_segment(self, pcm_bytes: bytes) -> str | None:
@@ -185,7 +186,7 @@ class OpenAIChatTranscriber:
         await require_cloud_audio()
         if self._client is not None:
             return await self._client.post(OPENAI_CHAT_COMPLETIONS_URL, **kwargs)
-        async with httpx.AsyncClient(timeout=120) as client:
+        async with http_client("openai-audio", 120, lambda: httpx.AsyncClient(timeout=120)) as client:
             return await client.post(OPENAI_CHAT_COMPLETIONS_URL, **kwargs)
 
     async def transcribe_segment(self, pcm_bytes: bytes) -> str | None:

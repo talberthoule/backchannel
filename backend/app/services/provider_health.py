@@ -46,8 +46,10 @@ async def run_connection_test(provider: str, key: str, base_url: str = "") -> tu
         if provider == "google":
             from google import genai
 
-            client = genai.Client(api_key=key)
-            await client.aio.models.list(config={"page_size": 1})
+            from app.services.provider_runtime import google_client
+
+            async with google_client(genai.Client, key) as client:
+                await client.aio.models.list(config={"page_size": 1})
         else:
             url = validate_base_url(normalize_base_url(base_url) or fallback_base_url())
             async with endpoint_client(url, timeout=15) as client:

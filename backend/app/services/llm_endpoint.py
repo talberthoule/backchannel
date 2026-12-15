@@ -22,7 +22,7 @@ OPENAI_COMPATIBLE_MODEL_ID environment variables.
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 from sqlalchemy import update
@@ -69,7 +69,7 @@ class OpenAIEndpoint:
     model: str
     # Key for this specific endpoint. None means "use the provider-wide key",
     # which is what every hosted model and the legacy single endpoint do.
-    api_key: str | None = None
+    api_key: str | None = field(default=None, repr=False)
 
 
 def is_openai_shaped(provider: str) -> bool:

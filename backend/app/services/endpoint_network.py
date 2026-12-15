@@ -9,6 +9,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app.services.provider_runtime import http_client
+
 
 class EndpointError(ValueError):
     """Invalid endpoint definition or unavailable saved endpoint."""
@@ -142,9 +144,9 @@ def _tls_context():
     return httpx.create_ssl_context(trust_env=False)
 
 
-def endpoint_client(base_url: str, *, timeout: float) -> httpx.AsyncClient:
-    validate_base_url(base_url)
-    return httpx.AsyncClient(
+def endpoint_client(base_url: str, *, timeout: float):
+    url = validate_base_url(base_url)
+    return http_client(url, timeout, lambda: httpx.AsyncClient(
         transport=_EndpointTransport(verify=_tls_context(), trust_env=False),
         timeout=timeout, trust_env=False, follow_redirects=False,
-    )
+    ))

@@ -4,6 +4,7 @@ Speaker identification is handled upstream by SpeakerDiarizer.
 """
 
 import logging
+from contextlib import asynccontextmanager
 import re
 
 import numpy as np
@@ -13,6 +14,7 @@ from google.genai import types
 from app.config import settings
 from app.services.audio_utils import make_wav_header
 from app.services.secrets import resolve_provider_key
+from app.services.provider_runtime import google_client
 from app.services.token_usage import record_token_usage
 from app.services.transcription_language import gemini_transcribe_locales, prompt_language_hint
 
@@ -211,12 +213,14 @@ class BatchTranscriber:
         self._language = language
         self._prompt = TRANSCRIBE_PROMPT + prompt_language_hint(language)
 
+    @asynccontextmanager
     async def _get_client(self):
-        # Lazy so the workspace-stored key (Admin -> Connections) is picked up.
-        if self._client is None:
-            key = await resolve_provider_key("google")
-            self._client = genai.Client(api_key=key)
-        return self._client
+        if self._client is not None:
+            yield self._client
+            return
+        key = await resolve_provider_key("google")
+        async with google_client(genai.Client, key) as client:
+            yield client
 
     def _request(self, wav_data: bytes) -> dict:
         audio = types.Part(inline_data=types.Blob(data=wav_data, mime_type="audio/wav"))
@@ -249,12 +253,12 @@ class BatchTranscriber:
         wav_data = wav_header + pcm_bytes
 
         try:
-            client = await self._get_client()
-            await require_cloud_audio()
-            response = await client.aio.models.generate_content(
-                model=self._model_id,
-                **self._request(wav_data),
-            )
+            async with self._get_client() as client:
+                await require_cloud_audio()
+                response = await client.aio.models.generate_content(
+                    model=self._model_id,
+                    **self._request(wav_data),
+                )
             await record_token_usage(
                 self._session_id,
                 "batch_transcriber",

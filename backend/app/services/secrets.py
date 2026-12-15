@@ -341,8 +341,13 @@ async def resolve_provider_key(provider: str) -> str:
     """get_provider_key with its own short-lived DB session."""
     from app.database import async_session
 
-    async with async_session() as db:
-        return await get_provider_key(db, provider)
+    from app.services.provider_runtime import cached
+
+    async def read():
+        async with async_session() as db:
+            return await get_provider_key(db, provider)
+
+    return await cached(("key", provider), read)
 
 
 def mask_key(value: str) -> str:

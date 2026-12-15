@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.provider_runtime import invalidate as invalidate_provider_cache
 from app.database import get_db
 from app.services.endpoint_network import EndpointError, validate_base_url
 from app.services.privacy_state import get_local_only
@@ -79,6 +80,7 @@ async def update_text_endpoint(body: TextEndpointIn, db: AsyncSession = Depends(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     await db.commit()
+    await invalidate_provider_cache()
     return config
 
 
@@ -96,6 +98,7 @@ async def save_credential(provider: str, body: CredentialIn, db: AsyncSession = 
         # replaced; say so, with the file to remove, instead of a bare 500.
         raise HTTPException(status_code=503, detail=master_key_recovery_message(exc)) from exc
     await db.commit()
+    await invalidate_provider_cache()
     ok, message = await run_connection_test(provider, key, url)
     await record_test_outcome(db, provider, key, ok)
     info = await get_provider_status(db, provider)
@@ -108,6 +111,7 @@ async def delete_credential(provider: str, db: AsyncSession = Depends(get_db)):
     _check_provider(provider)
     await set_secret(db, f"credentials.{provider}.api_key", "")
     await clear_test_outcome(db, provider)
+    await invalidate_provider_cache()
 
 
 @router.post("/{provider}/test")

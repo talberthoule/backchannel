@@ -15,7 +15,7 @@ route an id to the OpenAI-compatible dialect without touching the database.
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 import httpx
@@ -46,7 +46,7 @@ class EndpointTarget:
     name: str
     base_url: str
     model: str
-    api_key: str
+    api_key: str = field(repr=False)
     on_prem: bool
     enabled: bool
 
@@ -411,5 +411,10 @@ async def resolve_target_standalone(model_id: str) -> EndpointTarget | None:
     """resolve_target() with its own short-lived session, for callers without a db."""
     from app.database import async_session
 
-    async with async_session() as db:
-        return await resolve_target(db, model_id)
+    from app.services.provider_runtime import cached
+
+    async def read():
+        async with async_session() as db:
+            return await resolve_target(db, model_id)
+
+    return await cached(("endpoint", model_id), read)

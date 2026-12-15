@@ -12,7 +12,7 @@ an agent target a local Ollama, LM Studio, vLLM, or LiteLLM server.
 
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import httpx
 from google import genai
@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 from app.config import MODEL_REGISTRY, current_model_id, settings
 from app.services.custom_endpoints import parse_model_id
-from app.services.endpoint_network import endpoint_client, validate_base_url
+from app.services.endpoint_network import EndpointError, endpoint_client, validate_base_url
 from app.services.llm_endpoint import (
     OPENAI_COMPATIBLE_PROVIDER,
     OpenAIEndpoint,
@@ -32,6 +32,7 @@ from app.services.llm_endpoint import (
 )
 from app.services.pii import egress as pii_egress
 from app.services.privacy import LocalOnlyModeError, allows_local_only, is_local_only
+from app.services.provider_runtime import google_client
 from app.services.secrets import resolve_provider_key
 from app.services.token_usage import record_token_usage
 
@@ -161,7 +162,7 @@ async def _resolve_key(provider: str) -> str:
 @dataclass(frozen=True)
 class _CallTarget:
     provider: str
-    key: str
+    key: str = field(repr=False)
     endpoint: OpenAIEndpoint | None  # None for Google
 
 
@@ -183,12 +184,18 @@ async def _prepare_call(model_id: str, feature: str, source: str = "") -> _CallT
     if provider in {"unknown", "local"}:
         raise ValueError("Choose a registered text model in Admin -> Agents.")
     local_only = await is_local_only()
-    if local_only and not await allows_local_only(model_id):
+    if local_only and not parse_model_id(model_id) and not await allows_local_only(model_id):
         raise LocalOnlyModeError(feature, model_id, source)
-    endpoint = await resolve_endpoint(provider, model_id) if is_openai_shaped(provider) else None
-    if endpoint:
-        # Recheck the actual row in case its URL changed after admission.
-        validate_base_url(endpoint.base_url, local_only=local_only)
+    # Resolve a named endpoint exactly once. Its checked URL is the one
+    # used on the wire, including when Privacy First restricts the network.
+    try:
+        endpoint = await resolve_endpoint(provider, model_id) if is_openai_shaped(provider) else None
+        if endpoint:
+            validate_base_url(endpoint.base_url, local_only=local_only)
+    except EndpointError as exc:
+        if local_only:
+            raise LocalOnlyModeError(feature, model_id, source) from exc
+        raise
     key = endpoint.api_key if endpoint and endpoint.api_key is not None else await _resolve_key(provider)
     if not key and requires_api_key(provider):
         raise LLMKeyMissing(provider)
@@ -201,12 +208,12 @@ async def _call_google(model_id: str, prompt: str, system: str | None, temperatu
         config_kwargs["system_instruction"] = system
     if temperature is not None and not model_id.startswith("gemini-4-"):
         config_kwargs["temperature"] = temperature
-    client = genai.Client(api_key=key)
-    response = await client.aio.models.generate_content(
-        model=model_id,
-        contents=prompt,
-        config=types.GenerateContentConfig(**config_kwargs) if config_kwargs else None,
-    )
+    async with google_client(genai.Client, key) as client:
+        response = await client.aio.models.generate_content(
+            model=model_id,
+            contents=prompt,
+            config=types.GenerateContentConfig(**config_kwargs) if config_kwargs else None,
+        )
     return response.text or "", getattr(response, "usage_metadata", None)
 
 
@@ -379,8 +386,13 @@ async def _google_json(
     source: str,
     system: str | None = None,
 ):
-    client = genai.Client(api_key=key)
+    async with google_client(genai.Client, key) as client:
+        return await _generate_google_json(
+            client, model_id, prompt, response_schema, schema_hint, session_id, source, system,
+        )
 
+
+async def _generate_google_json(client, model_id, prompt, response_schema, schema_hint, session_id, source, system):
     def generation_limits(retry=False):
         limits = _google_retry_generation_limits() if retry else _google_generation_limits()
         if model_id.startswith("gemini-4-"):
