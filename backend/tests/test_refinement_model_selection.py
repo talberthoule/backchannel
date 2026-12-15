@@ -97,7 +97,7 @@ class SpeakerContextEnhancerModelTests(unittest.IsolatedAsyncioTestCase):
                 ]
             ),
         )
-        apply_db = SimpleNamespace(get=AsyncMock(return_value=question))
+        apply_db = SimpleNamespace(execute=AsyncMock(return_value=_ListResult([question])))
 
         with (
             patch(

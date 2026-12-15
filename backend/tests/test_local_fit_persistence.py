@@ -145,9 +145,10 @@ class FitResultPersistenceTests(unittest.IsolatedAsyncioTestCase):
             "endpoint_fingerprint": "http://new/v1|on_prem=true",
         }]
         with mock.patch.object(
-            local_fit, "budgets_for_model", mock.AsyncMock(return_value={})
-        ):
+            local_fit, "_interval_agent_rows", mock.AsyncMock(return_value={})
+        ) as intervals:
             loaded = await local_fit.load_local_fit_result(self.db)
+        intervals.assert_awaited_once_with(self.db)
         self.assertEqual("current", loaded["validity"]["status"])
         self.assertEqual("superseded", loaded["text_models"][0]["validity"]["status"])
 

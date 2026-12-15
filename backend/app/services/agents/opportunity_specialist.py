@@ -188,15 +188,20 @@ async def run_opportunity_specialist_cycle(
     if not mappings:
         return []
 
-    return await _apply_mappings(unmapped, mappings)
+    return await _apply_mappings(session_id, unmapped, mappings)
 
 
-async def _apply_mappings(unmapped: list[Question], mappings: list) -> list[dict]:
+async def _apply_mappings(session_id, unmapped: list[Question], mappings: list) -> list[dict]:
     applied = []
-    q_map = {str(q.id): q for q in unmapped}
+    requested = {
+        m["id"] for m in mappings if isinstance(m, dict) and isinstance(m.get("id"), str)
+    }
     now = datetime.now(timezone.utc)
 
     async with async_session() as db:
+        from app.services.insight_refiner import editable_questions
+
+        q_map = await editable_questions(db, session_id, [q.id for q in unmapped if str(q.id) in requested])
         for mapping in mappings:
             if not isinstance(mapping, dict):
                 continue
@@ -209,8 +214,8 @@ async def _apply_mappings(unmapped: list[Question], mappings: list) -> list[dict
             if not isinstance(offering_match, str) or not offering_match.strip():
                 continue
 
-            q = await db.get(Question, uuid.UUID(target_id))
-            if q and not q.dismissed and not q.offering_match:
+            q = q_map[target_id]
+            if q.item_type == "opportunity" and not q.dismissed and not q.offering_match:
                 q.offering_match = offering_match.strip()
                 q.updated_at = now
                 q.revision_count += 1

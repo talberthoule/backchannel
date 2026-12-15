@@ -524,7 +524,10 @@ async def current_intervals(db: AsyncSession) -> dict[str, int]:
 async def budgets_for_model(db: AsyncSession, model_id: str) -> dict[str, int]:
     """Per-model cycle budget for each interval agent: the model-specific value,
     else the agent's global interval, else the seeded default."""
-    by_slug = await _interval_agent_rows(db)
+    return _budgets(await _interval_agent_rows(db), model_id)
+
+
+def _budgets(by_slug, model_id: str) -> dict[str, int]:
     budgets: dict[str, int] = {}
     for role in _INTERVAL_ROLES:
         row = by_slug.get(role.slug)
@@ -643,11 +646,12 @@ async def run_local_fit(
     measured_at = datetime.now(timezone.utc)
     systems = await role_system_prompts(db)
     text_models: list[dict] = []
+    intervals = await _interval_agent_rows(db) if models else {}
     for model in models:
         fit = await benchmark_text_model(
             model["id"], model["name"], system_prompts=systems, generate=generate
         )
-        budgets = await budgets_for_model(db, model["id"])
+        budgets = _budgets(intervals, model["id"])
         fit.roles = score_text_model(fit, budgets, contention)
         measurement = fit.to_dict()
         measurement.update(
@@ -761,6 +765,7 @@ async def load_local_fit_result(db: AsyncSession) -> dict | None:
             "contention": DEFAULT_CONTENTION,
             "asr": None,
         }
+    intervals = await _interval_agent_rows(db) if stored.get("text_models") else {}
     for measurement in stored.get("text_models") or []:
         current = current_by_id.get(measurement.get("model_id"))
         measurement["validity"] = assess_fit_record(
@@ -775,7 +780,7 @@ async def load_local_fit_result(db: AsyncSession) -> dict | None:
             ),
             current_host=host,
         )
-        budgets = await budgets_for_model(db, measurement.get("model_id", ""))
+        budgets = _budgets(intervals, measurement.get("model_id", ""))
         for role in measurement.get("roles") or []:
             role["budget_seconds"] = budgets.get(
                 role.get("slug"), role.get("budget_seconds", 0)

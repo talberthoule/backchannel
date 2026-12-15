@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from sqlalchemy import select, func
+from sqlalchemy import select, func, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -113,33 +113,26 @@ async def import_offerings(file: UploadFile = File(...), db: AsyncSession = Depe
 
     rows = await asyncio.to_thread(parse_table, content, filename)
 
-    created = 0
-    skipped = 0
+    unique = {}
     for row in rows:
         normalized = _normalize_offering_import_row(row)
-        vendor = normalized["vendor"]
-        product_name = normalized["product_name"]
-        if not vendor or not product_name:
-            skipped += 1
-            continue
+        key = normalized["vendor"], normalized["product_name"]
+        if all(key):
+            unique.setdefault(key, normalized)
 
-        # Check for duplicate
+    keys = list(unique)
+    for offset in range(0, len(keys), 400):
         existing = await db.execute(
-            select(Offering).where(
-                Offering.vendor == vendor,
-                Offering.product_name == product_name,
+            select(Offering.vendor, Offering.product_name).where(
+                tuple_(Offering.vendor, Offering.product_name).in_(keys[offset:offset + 400])
             )
         )
-        if existing.scalar_one_or_none():
-            skipped += 1
-            continue
-
-        offering = Offering(**normalized)
-        db.add(offering)
-        created += 1
-
+        for found in existing:
+            unique.pop(tuple(found), None)
+    for row in unique.values():
+        db.add(Offering(**row))
     await db.commit()
-    return {"created": created, "skipped": skipped, "total_rows": len(rows)}
+    return {"created": len(unique), "skipped": len(rows) - len(unique), "total_rows": len(rows)}
 
 
 def _normalize_offering_import_row(row: dict) -> dict[str, str]:

@@ -102,15 +102,31 @@ class PiiRevealMiddleware:
             return raw
         async with async_session() as db:
             if is_list and isinstance(payload, list):
-                out = []
-                for item in payload:
-                    item_id = item.get("id") if isinstance(item, dict) else None
-                    try:
-                        sid = uuid.UUID(str(item_id)) if item_id else None
-                    except ValueError:
-                        sid = None
-                    out.append(await shield.reveal_payload(db, sid, item, route=route) if sid else item)
-                payload = out
+                counts = await _reveal_list(db, payload)
             elif session_id is not None:
                 payload = await shield.reveal_payload(db, session_id, payload, route=route)
+        if is_list and isinstance(payload, list):
+            await shield.record_reveals(counts, route)
         return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+
+async def _reveal_list(db, payload):
+    targets = {}
+    requested = set()
+    for index, item in enumerate(payload):
+        if not isinstance(item, dict):
+            continue
+        try:
+            sid = uuid.UUID(str(item.get("id")))
+        except ValueError:
+            continue
+        for token in vault.tokens_in(item):
+            targets[index] = sid
+            requested.add((sid, token))
+    mappings = await vault.list_reveal_maps(db, requested)
+    counts = {}
+    for index, sid in targets.items():
+        payload[index], count = shield.substitute_payload(payload[index], mappings[sid])
+        if count:
+            counts[sid] = counts.get(sid, 0) + count
+    return counts

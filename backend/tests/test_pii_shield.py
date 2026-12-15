@@ -306,8 +306,9 @@ class EgressTests(unittest.IsolatedAsyncioTestCase):
 
         sent = []
         with patch("app.database.async_session", lambda: _AsyncCtx(_fake_db())), \
-             patch.object(shield, "record_reveal", AsyncMock()):
+             patch.object(shield, "record_reveals", AsyncMock()) as audit:
             await PiiRevealMiddleware(app)({"type": "http", "path": "/api/sessions", "method": "GET"}, None, lambda m: _collect(sent, m))
+        audit.assert_awaited_once_with({a: 1, b: 1}, "/api/sessions")
         out = json.loads(b"".join(m["body"] for m in sent if m["type"] == "http.response.body"))
         self.assertEqual([s["name"] for s in out], ["Sarah Connor", "Bill Brown"])
 

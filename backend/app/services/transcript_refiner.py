@@ -23,7 +23,7 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Speaker, TranscriptEntry
@@ -171,16 +171,20 @@ async def refine_session(
     session. ``limit`` caps the number of entries considered (a live cycle
     works on a recent window; a post-import pass takes them all).
     """
-    rows = (
-        await db.execute(
-            select(TranscriptEntry)
-            .where(TranscriptEntry.session_id == session_id)
-            .order_by(TranscriptEntry.sequence)
-        )
-    ).scalars().all()
+    query = select(TranscriptEntry).where(TranscriptEntry.session_id == session_id)
+    if limit is None:
+        rows = (await db.execute(query.order_by(TranscriptEntry.sequence))).scalars().all()
+    else:
+        if limit <= 0:
+            return []
+        # Limit before fetching text. A live pass needs only pending speech and
+        # up to four prior lines of context per batch, including refined rows.
+        cleaned = func.trim(TranscriptEntry.text, " \n\t\r")
+        latest = query.where(
+            TranscriptEntry.refined_at.is_(None), cleaned != "", ~cleaned.startswith(_MARKER_PREFIX),
+        ).order_by(TranscriptEntry.sequence.desc()).limit(limit)
+        rows = sorted((await db.execute(latest)).scalars().all(), key=lambda r: r.sequence)[-limit:]
     pending = [r for r in rows if is_refinable(r)]
-    if limit is not None:
-        pending = pending[-limit:]
     if not pending:
         return []
     index = {r.id: i for i, r in enumerate(rows)}
@@ -188,7 +192,13 @@ async def refine_session(
     for start in range(0, len(pending), batch_size):
         batch = pending[start:start + batch_size]
         first = index[batch[0].id]
-        context = rows[max(0, first - CONTEXT_ENTRIES):first]
+        if limit is None:
+            context = rows[max(0, first - CONTEXT_ENTRIES):first]
+        else:
+            previous = query.where(TranscriptEntry.sequence < batch[0].sequence).order_by(
+                TranscriptEntry.sequence.desc()
+            ).limit(CONTEXT_ENTRIES)
+            context = list(reversed((await db.execute(previous)).scalars().all()))
         try:
             changed.extend(await refine_batch(db, session_id, model_id, batch, context, source=source))
         except Exception as exc:  # noqa: BLE001 - a failed batch leaves the originals standing

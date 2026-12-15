@@ -18,8 +18,11 @@ class FakeSessionContext:
     async def __aexit__(self, exc_type, exc, tb):
         return False
 
-    async def get(self, model, item_id):
-        return self.questions.get(str(item_id))
+    async def execute(self, statement):
+        from unittest.mock import Mock
+        result = Mock()
+        result.scalars.return_value.all.return_value = list(self.questions.values())
+        return result
 
     async def commit(self):
         self.commits += 1

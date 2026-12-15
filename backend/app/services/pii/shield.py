@@ -180,7 +180,17 @@ def _is_generic_speaker_name(name: str) -> bool:
 _ROSTER_CATEGORIES = (PERSON, ORG, LOCATION)
 
 
-async def session_roster(db: AsyncSession, session_id: uuid.UUID, settings: ShieldSettings) -> list[RosterEntry]:
+def _cache_roster(session_id, entries, now):
+    for sid, (added, _) in list(_roster_cache.items()):
+        if now - added >= ROSTER_TTL_SECONDS:
+            del _roster_cache[sid]
+    _roster_cache.pop(session_id, None)
+    if len(_roster_cache) >= _ROSTER_LIMIT:
+        del _roster_cache[next(iter(_roster_cache))]
+    _roster_cache[session_id] = (now, entries)
+
+
+async def session_roster(db: AsyncSession, session_id: uuid.UUID, settings: ShieldSettings, *, speakers=None) -> list[RosterEntry]:
     """Known names for this session: its speakers, the protected terms, and
     every name the session's vault already holds.
 
@@ -204,8 +214,10 @@ async def session_roster(db: AsyncSession, session_id: uuid.UUID, settings: Shie
 
     for term in settings.protected_terms:
         add(term["value"], term["category"], term.get("aliases", ()))
-    result = await db.execute(select(Speaker).where(Speaker.session_id == session_id))
-    for speaker in result.scalars().all():
+    if speakers is None:
+        result = await db.execute(select(Speaker).where(Speaker.session_id == session_id))
+        speakers = result.scalars().all()
+    for speaker in speakers:
         for name in (speaker.name, speaker.display_name):
             if name and not _is_generic_speaker_name(name):
                 add(name, PERSON)
@@ -213,13 +225,7 @@ async def session_roster(db: AsyncSession, session_id: uuid.UUID, settings: Shie
         category = token[1:token.index("_")]
         if category in _ROSTER_CATEGORIES:
             add(value, category)
-    for sid, (added, _) in list(_roster_cache.items()):
-        if now - added >= ROSTER_TTL_SECONDS:
-            del _roster_cache[sid]
-    _roster_cache.pop(session_id, None)
-    if len(_roster_cache) >= _ROSTER_LIMIT:
-        del _roster_cache[next(iter(_roster_cache))]
-    _roster_cache[session_id] = (now, entries)
+    _cache_roster(session_id, entries, now)
     return entries
 
 
@@ -248,6 +254,7 @@ async def protect_text(
     text: str | None,
     *,
     settings: ShieldSettings | None = None,
+    speakers=None,
 ) -> str:
     """Return ``text`` with every detected value replaced by its session token.
 
@@ -259,7 +266,7 @@ async def protect_text(
     settings = settings or await get_settings(db)
     if not settings.enabled:
         return text
-    roster = await session_roster(db, session_id, settings)
+    roster = await session_roster(db, session_id, settings, speakers=speakers)
     spans = await asyncio.to_thread(detect, text, roster, settings)
     if not spans:
         return text
@@ -425,15 +432,22 @@ async def reveal_payload(
 
 
 async def record_reveal(session_id: uuid.UUID | None, route: str, count: int) -> None:
-    """Append one audit row in its own transaction; never raises."""
+    await record_reveals({session_id: count}, route)
+
+
+async def record_reveals(counts, route: str) -> None:
+    """Append the per-session counts for a response in one transaction."""
+    if not counts:
+        return
     from app.database import async_session
 
     try:
         async with async_session() as db:
-            db.add(PiiRevealEvent(session_id=session_id, route=route[:160], token_count=count))
+            for session_id, count in counts.items():
+                db.add(PiiRevealEvent(session_id=session_id, route=route[:160], token_count=count))
             await db.commit()
     except Exception:  # noqa: BLE001 - the audit trail must not break the page it describes
-        logger.warning("Could not record a PII reveal event", exc_info=True)
+        logger.warning("Could not record a PII reveal event")
 
 
 async def warm_up_ner(db: AsyncSession) -> None:

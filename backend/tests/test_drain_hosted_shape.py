@@ -120,10 +120,10 @@ class ExplicitNullInsertTests(unittest.IsolatedAsyncioTestCase):
             speaker_mapping_revision_id=None,
         )
 
-        async def _get(*_a, **_k):
-            return question
+        async def _execute(*_a, **_k):
+            return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [question]))
 
-        db = SimpleNamespace(add=lambda o: None, flush=lambda: asyncio.sleep(0), get=_get)
+        db = SimpleNamespace(add=lambda o: None, flush=lambda: asyncio.sleep(0), execute=_execute)
 
         await _apply_operations_in_db(
             db,

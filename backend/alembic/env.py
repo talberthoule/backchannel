@@ -29,7 +29,7 @@ def do_run_migrations(connection):
         # speakers before 004). Use the same bootstrap as startup only on an
         # empty schema targeting head. Never stamp an existing installation.
         if (
-            context.get_revision_argument() == context.get_head_revision()
+            context.get_context().opts.get("destination_rev") in ("head", context.get_head_revision())
             and not inspect(connection).get_table_names()
         ):
             Base.metadata.create_all(connection)

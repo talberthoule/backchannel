@@ -2,15 +2,17 @@ import json
 import logging
 import re
 import uuid
+from collections import defaultdict
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import case, func, select
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import Question, Session, Speaker, TranscriptEntry
+from app.models import Question, Session, SessionSynthesis, Speaker, TranscriptEntry
 from app.services import briefing_synthesis
 from app.services.pii import shield, vault
 from app.services.custom_endpoints import endpoint_model_entry
@@ -173,20 +175,95 @@ class _ChatTokens:
             return await shield.reveal_text(db, self.sessions[0], reply, route="/api/chat")
         # Only resolve aliases supplied in this request. Never run the result
         # of one substitution through another session's vault.
+        pending = {a: pair for a, pair in self.aliases.items() if a in reply}
+        mappings = await vault.list_reveal_maps(db, set(pending.values()))
+        counts = defaultdict(int)
         values = {}
-        for sid in self.sessions:
-            pending = {a: t for a, (owner, t) in self.aliases.items() if owner == sid and a in reply}
-            if not pending:
-                continue
-            mapping = await vault.reveal_map(db, sid)
-            count = 0
-            for alias, token in pending.items():
-                if mapping.get(token):
-                    values[alias] = mapping[token]
-                    count += reply.count(alias)
-            if count:
-                await shield.record_reveal(sid, "/api/chat", count)
+        for alias, (sid, token) in pending.items():
+            if value := mappings[sid].get(token):
+                values[alias] = value
+                counts[sid] += reply.count(alias)
+        await shield.record_reveals(counts, "/api/chat")
         return re.sub(r"\[M\d+_[A-Z_]+_\d+\]", lambda m: values.get(m[0], m[0]), reply)
+
+
+async def _chat_context(db, tokens):
+    ids = tokens.sessions
+    sessions = (await db.execute(select(Session).where(Session.id.in_(ids)))).scalars().all()
+    by_id = {s.id: s for s in sessions}
+    for sid in ids:
+        if sid not in by_id:
+            raise HTTPException(404, f"Session not found: {sid}")
+
+    speakers = defaultdict(list)
+    for speaker in (await db.execute(select(Speaker).where(Speaker.session_id.in_(ids)))).scalars().all():
+        speakers[speaker.session_id].append(speaker)
+    names = {sid: {str(s.id): s.name for s in speakers[sid]} for sid in ids}
+    briefs = await db.execute(
+        select(SessionSynthesis).where(
+            SessionSynthesis.session_id.in_(ids), SessionSynthesis.mode == "post_call"
+        ).options(selectinload(SessionSynthesis.clusters))
+    )
+    briefings = {}
+    for brief in briefs.scalars().all():
+        # Owner normalization mutates the JSON view. Never flush it to storage.
+        db.expunge(brief)
+        owner_names = briefing_synthesis._speaker_owner_names(speakers[brief.session_id])
+        briefings[brief.session_id] = briefing_synthesis._normalize_synthesis_owners(brief, owner_names)
+
+    insights = defaultdict(list)
+    result = await db.execute(select(Question).where(
+        Question.session_id.in_(ids), Question.dismissed.is_(False)
+    ).order_by(Question.created_at, Question.id))
+    for question in result.scalars().all():
+        insights[question.session_id].append(question)
+    data = []
+    for sid in ids:
+        session = by_id[sid]
+        started = session.started_at or session.created_at
+        data.append({
+            "sid": sid,
+            "name": tokens.scope(sid, session.name),
+            "started_at": started.date().isoformat() if started else "unknown date",
+            "sort_key": started.isoformat() if started else "",
+            "briefing": tokens.scope(sid, _format_briefing(briefings.get(sid))),
+            "insights": tokens.scope(sid, _format_insights(insights[sid], names[sid])),
+            "lines": [],
+        })
+    data.sort(key=lambda item: item["sort_key"])
+    await _load_transcript_budget(db, data, tokens, names)
+    return data, speakers
+
+
+async def _load_transcript_budget(db, data, tokens, names):
+    remaining = CONTEXT_BUDGET_CHARS
+    for key in ("briefing", "insights"):
+        _, remaining = _layer_blocks(data, key, remaining)
+        if remaining <= 0:
+            return
+    # Match _layer_blocks' newest-meeting-first priority. Read a bounded
+    # prefix through a server-side cursor and close it as soon as it fills.
+    by_id = {item["sid"]: item for item in reversed(data)}
+    rank = case({sid: n for n, sid in enumerate(by_id)}, value=TranscriptEntry.session_id)
+    stmt = select(
+        TranscriptEntry.session_id, TranscriptEntry.speaker_id,
+        func.substr(TranscriptEntry.text, 1, remaining + 1),
+    ).where(TranscriptEntry.session_id.in_(by_id.keys())).order_by(
+        rank, TranscriptEntry.sequence, TranscriptEntry.id
+    ).execution_options(yield_per=16)
+    stream = await db.stream(stmt)
+    try:
+        async for sid, speaker_id, text in stream:
+            item = by_id[sid]
+            name = tokens.scope(sid, names[sid].get(str(speaker_id), "Unknown"))
+            line = tokens.scope(sid, text)
+            prefix = "\n" if item["lines"] else f"## {item['name']} ({item['started_at']})\n"
+            item["lines"].append((name, line))
+            remaining -= len(prefix) + len(name) + 2 + len(line)
+            if remaining < 0:
+                break
+    finally:
+        await stream.close()
 
 
 @router.post("")
@@ -197,55 +274,20 @@ async def chat(body: ChatIn, db: AsyncSession = Depends(get_db)):
         raise HTTPException(400, f"Model {body.model_id} does not support text generation")
 
     tokens = _ChatTokens(body.session_ids)
-    sessions_data = []
-    for session_id in tokens.sessions:
-        session = await db.get(Session, session_id)
-        if not session:
-            raise HTTPException(404, f"Session not found: {session_id}")
-
-        speakers_result = await db.execute(select(Speaker).where(Speaker.session_id == session_id))
-        speaker_names = {str(s.id): s.name for s in speakers_result.scalars().all()}
-
-        entries_result = await db.execute(
-            select(TranscriptEntry)
-            .where(TranscriptEntry.session_id == session_id)
-            .order_by(TranscriptEntry.sequence)
-        )
-        lines = [
-            (speaker_names.get(str(e.speaker_id), "Unknown"), e.text)
-            for e in entries_result.scalars().all()
-        ]
-
-        synthesis = await briefing_synthesis.get_session_synthesis(session_id)
-
-        insights_result = await db.execute(
-            select(Question)
-            .where(Question.session_id == session_id, Question.dismissed.is_(False))
-            .order_by(Question.created_at)
-        )
-        insights = insights_result.scalars().all()
-
-        started = session.started_at or session.created_at
-        sessions_data.append({
-            "name": tokens.scope(session_id, session.name),
-            "started_at": started.date().isoformat() if started else "unknown date",
-            "sort_key": started.isoformat() if started else "",
-            "briefing": tokens.scope(session_id, _format_briefing(synthesis)),
-            "insights": tokens.scope(session_id, _format_insights(insights, speaker_names)),
-            "lines": [(tokens.scope(session_id, name), tokens.scope(session_id, text)) for name, text in lines],
-        })
-
-    sessions_data.sort(key=lambda data: data["sort_key"])
+    sessions_data, speakers = await _chat_context(db, tokens)
     messages = [m.model_dump() for m in body.messages]
-    if (await shield.get_settings(db)).enabled:
+    policy = await shield.get_settings(db)
+    if policy.enabled:
+        await vault.preload(db, tokens.sessions)
         # Check every selected roster before the combined prompt leaves.
         # The global egress check will refuse any remaining known value.
         for sid in tokens.sessions:
             await vault.ensure_egress_values(sid, db)
             for message in messages:
-                masked = await shield.protect_text(db, sid, message["content"])
+                masked = await shield.protect_text(db, sid, message["content"], settings=policy, speakers=speakers[sid])
                 message["content"] = tokens.scope(sid, masked)
-        await db.commit()
+    # No transaction stays open while a provider composes its reply.
+    await db.commit()
     prompt = build_chat_prompt(sessions_data, messages)
 
     try:

@@ -11,10 +11,26 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
+from sqlalchemy import select
+
 from app.database import async_session
 from app.models import Question
 
 logger = logging.getLogger(__name__)
+
+async def editable_questions(db, session_id, ids):
+    """Reload only authorized rows in the writer's transaction, never operator Q&A."""
+    allowed = list(dict.fromkeys(ids))
+    questions = {}
+    for offset in range(0, len(allowed), 800):
+        rows = await db.execute(select(Question).where(
+            Question.session_id == session_id,
+            Question.item_type != "asked",
+            Question.id.in_(allowed[offset:offset + 800]),
+        ))
+        questions.update((str(q.id), q) for q in rows.scalars().all())
+    return questions
+
 
 async def _apply_operations(
     session_id: uuid.UUID,
@@ -46,7 +62,11 @@ async def _apply_operations_in_db(
     enhanced: bool = False,
 ) -> list[dict]:
     """Apply operations in the caller's transaction."""
-    q_map = {str(q.id): q for q in questions}
+    requested = {
+        op[key] for op in ops if isinstance(op, dict)
+        for key in ("id", "keep_id", "remove_id") if isinstance(op.get(key), str)
+    }
+    q_map = await editable_questions(db, session_id, [q.id for q in questions if str(q.id) in requested])
     applied = []
     now = datetime.now(timezone.utc)
     handlers = {
@@ -82,7 +102,7 @@ async def _apply_operations_in_db(
                 )
             )
         except Exception as e:
-            logger.warning(f"Failed to apply refinement op {op_type}: {e}")
+            logger.warning("Failed to apply refinement op %s (%s)", op_type, type(e).__name__)
             continue
     return applied
 
@@ -107,7 +127,7 @@ def _without_nulls(op: dict) -> dict:
 
 def _touches_dismissed_question(op: dict, q_map: dict[str, Question]) -> bool:
     ids = [op.get("id"), op.get("keep_id"), op.get("remove_id")]
-    return any(item_id in q_map and q_map[item_id].dismissed for item_id in ids)
+    return any(isinstance(item_id, str) and item_id in q_map and q_map[item_id].dismissed for item_id in ids)
 
 
 def _mark_revised(q: Question, now: datetime, enhanced: bool):
@@ -142,7 +162,7 @@ async def _apply_answer_operation(db, session_id, op, q_map, agent_source, enhan
     target_id = op.get("id")
     if target_id not in q_map:
         return []
-    q = await db.get(Question, uuid.UUID(target_id))
+    q = q_map.get(target_id)
     if not q or q.answered:
         return []
 
@@ -178,7 +198,7 @@ async def _apply_enrich_operation(db, session_id, op, q_map, agent_source, enhan
     target_id = op.get("id")
     if target_id not in q_map:
         return []
-    q = await db.get(Question, uuid.UUID(target_id))
+    q = q_map.get(target_id)
     if not q:
         return []
 
@@ -197,7 +217,7 @@ async def _apply_elevate_operation(db, session_id, op, q_map, agent_source, enha
     new_type = op.get("new_type", "")
     if target_id not in q_map or new_type not in ("question", "observation", "opportunity", "action_item"):
         return []
-    q = await db.get(Question, uuid.UUID(target_id))
+    q = q_map.get(target_id)
     if not q:
         return []
 
@@ -241,7 +261,7 @@ async def _apply_adjust_operation(db, session_id, op, q_map, agent_source, enhan
     target_id = op.get("id")
     if target_id not in q_map:
         return []
-    q = await db.get(Question, uuid.UUID(target_id))
+    q = q_map.get(target_id)
     if not q:
         return []
 
@@ -306,7 +326,7 @@ async def _apply_dismiss_operation(db, session_id, op, q_map, agent_source, enha
     target_id = op.get("id")
     if target_id not in q_map:
         return []
-    q = await db.get(Question, uuid.UUID(target_id))
+    q = q_map.get(target_id)
     if not q or q.dismissed:
         return []
 
@@ -332,8 +352,8 @@ async def _apply_merge_operation(db, session_id, op, q_map, agent_source, enhanc
         logger.warning("[insight_refiner] ignoring self-merge of %s", keep_id)
         return []
 
-    keep_q = await db.get(Question, uuid.UUID(keep_id))
-    remove_q = await db.get(Question, uuid.UUID(remove_id))
+    keep_q = q_map.get(keep_id)
+    remove_q = q_map.get(remove_id)
     if not keep_q or not remove_q:
         return []
 

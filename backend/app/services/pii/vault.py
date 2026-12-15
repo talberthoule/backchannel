@@ -30,7 +30,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 
 from cryptography.fernet import Fernet, InvalidToken
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -139,6 +139,11 @@ async def _ensure_loaded(db: AsyncSession, session_id: uuid.UUID) -> _SessionVau
         return vault
     result = await db.execute(select(PiiVaultEntry).where(PiiVaultEntry.session_id == session_id))
     rows = list(result.scalars().all())
+    _populate(session_id, vault, rows)
+    return vault
+
+
+def _populate(session_id, vault, rows):
     with _lock:
         if _active.get(session_id) is not vault:
             raise ValueError("PII Shield session changed. Nothing was sent.")
@@ -152,7 +157,65 @@ async def _ensure_loaded(db: AsyncSession, session_id: uuid.UUID) -> _SessionVau
                 vault.next_ordinal[row.category] = max(vault.next_ordinal.get(row.category, 1), row.ordinal + 1)
             vault.egress_ready = not rows
             vault.loaded = True
-    return vault
+
+
+async def preload(db, session_ids):
+    """Load missing vaults for the bounded multi-meeting chat selection."""
+    missing = {sid: v for sid in session_ids if not (v := _vault(sid)).loaded}
+    if not missing:
+        return
+    grouped = {sid: [] for sid in missing}
+    rows = await db.execute(select(PiiVaultEntry).where(PiiVaultEntry.session_id.in_(missing.keys())))
+    for row in rows.scalars().all():
+        grouped[row.session_id].append(row)
+    for sid, active in missing.items():
+        _populate(sid, active, grouped[sid])
+
+
+def tokens_in(payload):
+    if isinstance(payload, str):
+        for m in TOKEN_PATTERN.finditer(payload):
+            yield make_token(m[1] or m[3], m[2] or m[4])
+    elif isinstance(payload, dict):
+        for value in payload.values():
+            yield from tokens_in(value)
+    elif isinstance(payload, list):
+        for value in payload:
+            yield from tokens_in(value)
+
+
+async def list_reveal_maps(db, requested):
+    """Fetch only exact (owner, token) pairs visible in the response."""
+    owners = {sid: _vault(sid) for sid, _ in requested}
+    with _lock:
+        values = {sid: {} for sid in owners}
+        missing = []
+        for sid, token in requested:
+            value = owners[sid].revealed.get(token)
+            if value:
+                values[sid][token] = value
+            else:
+                missing.append((sid, token))
+    for offset in range(0, len(missing), 400):
+        rows = (await db.execute(select(
+            PiiVaultEntry.session_id, PiiVaultEntry.token, PiiVaultEntry.value_encrypted
+        ).where(tuple_(PiiVaultEntry.session_id, PiiVaultEntry.token).in_(missing[offset:offset + 400])))).all()
+        decoded = await asyncio.to_thread(_decode_list_rows, rows)
+        for sid, token, value in decoded:
+            if value:
+                values[sid][token] = value
+    with _lock:
+        for sid, mapping in values.items():
+            if _active.get(sid) is not owners[sid]:
+                mapping.clear()
+                continue
+            for token, value in mapping.items():
+                known_values.remember(sid, value, _category_of(token))
+    return values
+
+
+def _decode_list_rows(rows):
+    return [(sid, token, decrypt(blob)) for sid, token, blob in rows]
 
 
 def _restore_egress_values(canonical, spellings):
@@ -293,6 +356,15 @@ async def reveal_map(db: AsyncSession, session_id: uuid.UUID) -> dict[str, str]:
 async def entry_count(db: AsyncSession, session_id: uuid.UUID) -> int:
     vault = await _ensure_loaded(db, session_id)
     return len(vault.by_token)
+
+
+def invalidate(session_id: uuid.UUID) -> None:
+    """Reload after a rollback without removing the meeting's leak protections."""
+    with _lock:
+        _vaults.pop(session_id, None)
+        _active.pop(session_id, None)
+        for held in _writes.values():
+            held.pop(session_id, None)
 
 
 def forget(session_id: uuid.UUID | None = None) -> None:

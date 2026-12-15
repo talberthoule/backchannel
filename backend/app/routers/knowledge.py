@@ -193,29 +193,26 @@ async def import_records(
 
     rows = await asyncio.to_thread(parse_table, content, filename)
 
-    created = 0
-    skipped = 0
+    unique = {}
     for row in rows:
         normalized = normalize_record_import_row(row)
-        if not normalized["title"] or not normalized["body"]:
-            skipped += 1
-            continue
+        if normalized["title"] and normalized["body"]:
+            unique.setdefault(normalized["title"], normalized)
 
+    titles = list(unique)
+    for offset in range(0, len(titles), 800):
         existing = await db.execute(
-            select(KnowledgeRecord).where(
+            select(KnowledgeRecord.title).where(
                 KnowledgeRecord.source_id == source_id,
-                KnowledgeRecord.title == normalized["title"],
+                KnowledgeRecord.title.in_(titles[offset:offset + 800]),
             )
         )
-        if existing.scalars().first():
-            skipped += 1
-            continue
-
-        db.add(KnowledgeRecord(source_id=source_id, **normalized))
-        created += 1
-
+        for title in existing.scalars():
+            unique.pop(title, None)
+    for row in unique.values():
+        db.add(KnowledgeRecord(source_id=source_id, **row))
     await db.commit()
-    return {"created": created, "skipped": skipped, "total_rows": len(rows)}
+    return {"created": len(unique), "skipped": len(rows) - len(unique), "total_rows": len(rows)}
 
 
 @router.post("/{source_id}/files")

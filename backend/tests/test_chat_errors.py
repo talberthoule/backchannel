@@ -14,17 +14,31 @@ GOOGLE_MODEL = "gemini-3.5-flash"
 OPENAI_MODEL = "gpt-5.4-mini"
 
 
-def _db_mock():
+def _db_mock(*, brief=None, speaker=None):
     db = AsyncMock()
-    db.get.return_value = SimpleNamespace(
-        name="Session",
-        started_at=datetime(2026, 7, 1, 12, 0, 0),
-        created_at=datetime(2026, 7, 1, 12, 0, 0),
-    )
-    result = MagicMock()
-    result.scalars.return_value.all.return_value = []
-    result.scalar_one_or_none.return_value = None
-    db.execute = AsyncMock(return_value=result)
+    db.expunge = MagicMock()
+    stream = MagicMock()
+    stream.__aiter__.return_value = []
+    stream.close = AsyncMock()
+    db.stream.return_value = stream
+
+    async def execute(statement):
+        rows = []
+        table = statement.column_descriptions[0]["entity"].__tablename__
+        if table == "sessions":
+            rows = [SimpleNamespace(id=sid, name="Session", started_at=datetime(2026, 7, 1),
+                                    created_at=datetime(2026, 7, 1))
+                    for sid in statement.compile().params["id_1"]]
+        if table == "session_syntheses" and brief:
+            rows = [brief]
+        if table == "speakers" and speaker:
+            rows = [speaker]
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = rows
+        result.scalar_one_or_none.return_value = None
+        return result
+
+    db.execute = AsyncMock(side_effect=execute)
     return db
 
 
@@ -46,6 +60,9 @@ def _synthesis(owner: str):
         action_plan=[],
         unresolved_discovery_questions=[],
         strategic_signals=[],
+        signal_history=[],
+        lens_meeting={},
+        lens_discovery={},
         clusters=[],
         arbiter_notes="",
     )
@@ -71,7 +88,7 @@ class ChatBriefingOwnerTests(unittest.IsolatedAsyncioTestCase):
         db = _db_mock()
         people = {first: "Person Alpha", second: "Person Beta"}
 
-        async def protect(_db, sid, message):
+        async def protect(_db, sid, message, **kwargs):
             return message.replace(people[sid], "[PERSON_1]")
 
         async def generate(_model, prompt, **kwargs):
@@ -86,37 +103,28 @@ class ChatBriefingOwnerTests(unittest.IsolatedAsyncioTestCase):
             patch("app.routers.chat.shield.get_settings", AsyncMock(return_value=SimpleNamespace(enabled=True))),
             patch("app.routers.chat.shield.protect_text", side_effect=protect),
             patch("app.routers.chat.vault.ensure_egress_values", AsyncMock()) as checks,
-            patch("app.routers.chat.vault.reveal_map", side_effect=lambda _db, sid: {"[PERSON_1]": people[sid]}),
-            patch("app.routers.chat.shield.record_reveal", AsyncMock()) as audit,
-            patch("app.routers.chat.briefing_synthesis.get_session_synthesis", AsyncMock(return_value=None)),
+            patch("app.routers.chat.vault.list_reveal_maps", return_value={
+                sid: {"[PERSON_1]": value} for sid, value in people.items()
+            }) as reveals,
+            patch("app.routers.chat.shield.record_reveals", AsyncMock()) as audit,
             patch("app.routers.chat.generate_text", side_effect=generate),
         ):
             result = await chat(body, db=db)
         self.assertEqual("Person Beta then Person Alpha, [M1_PERSON_9]", result["reply"])
         self.assertEqual([first, second], [call.args[0] for call in checks.await_args_list])
-        self.assertEqual([first, second], [call.args[0] for call in audit.await_args_list])
+        reveals.assert_awaited_once_with(db, {(first, "[PERSON_1]"), (second, "[PERSON_1]")})
+        audit.assert_awaited_once_with({first: 1, second: 1}, "/api/chat")
 
     async def test_chat_uses_the_normalized_synthesis_in_its_prompt(self):
         raw_owner = str(uuid4())
         raw_synthesis = _synthesis(raw_owner)
-        normalized_synthesis = _synthesis("Maya Chen")
-        db = _db_mock()
-
-        async def execute(statement):
-            result = MagicMock()
-            result.scalars.return_value.all.return_value = []
-            result.scalar_one_or_none.return_value = (
-                raw_synthesis if "session_syntheses" in str(statement) else None
-            )
-            return result
-
-        db.execute = AsyncMock(side_effect=execute)
+        body = _body(GOOGLE_MODEL)
+        raw_synthesis.session_id = body.session_ids[0]
+        speaker = SimpleNamespace(id=raw_owner, session_id=body.session_ids[0], name="Maya Chen",
+                                  role="", speaker_type="external", display_name="", display_name_enabled=False)
+        db = _db_mock(brief=raw_synthesis, speaker=speaker)
         generate = AsyncMock(return_value="Done")
         with (
-            patch(
-                "app.services.briefing_synthesis.get_session_synthesis",
-                new=AsyncMock(return_value=normalized_synthesis),
-            ),
             patch("app.routers.chat.generate_text", new=generate),
             patch(
                 "app.routers.chat.shield.protect_text",
@@ -127,7 +135,8 @@ class ChatBriefingOwnerTests(unittest.IsolatedAsyncioTestCase):
                 new=AsyncMock(side_effect=lambda _db, _session_id, text, **_kwargs: text),
             ),
         ):
-            await chat(_body(GOOGLE_MODEL), db=db)
+            await chat(body, db=db)
+        db.expunge.assert_called_once_with(raw_synthesis)
 
         prompt = generate.await_args.args[1]
         self.assertIn('"owner":"Maya Chen"', prompt)
@@ -135,14 +144,6 @@ class ChatBriefingOwnerTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ChatProviderErrorTests(unittest.IsolatedAsyncioTestCase):
-    def setUp(self):
-        patcher = patch(
-            "app.services.briefing_synthesis.get_session_synthesis",
-            new=AsyncMock(return_value=None),
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     async def _run_chat(self, model_id: str, exc: Exception):
         with patch("app.routers.chat.generate_text", new=AsyncMock(side_effect=exc)):
             with self.assertRaises(HTTPException) as ctx:
