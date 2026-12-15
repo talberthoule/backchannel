@@ -104,7 +104,7 @@ Key facts:
 
 ## Writing
 
-- [Writing index](https://backchannel.page/blog/): practical tests and comparisons, revised 2026-12-14
+- [Writing index](https://backchannel.page/blog/): practical tests and comparisons, revised 2026-12-15
 - [When is it worth hosting your own AI notetaker?](https://backchannel.page/blog/self-hosted-ai-notetaker-honest-comparison/): Compare free recording, file imports, access to older notes and the work of managing your own archive.
 - [Three degrees of local processing in a meeting assistant](https://backchannel.page/blog/three-degrees-of-local/): Trace speech, interim captions, saved text and document questions from the microphone to each model.
 - [What can live meeting AI tell you before you answer?](https://backchannel.page/blog/live-meeting-ai-enterprise-gate/): Test playbooks, generated suggestions and questions about a proposal against a buyer who changes course.
@@ -114,7 +114,7 @@ Key facts:
 - [Open-source meeting assistants](https://backchannel.page/open-source-meeting-assistants/): Backchannel, Meetily, Anarlog, Vibe, Buzz and Amurex by workflow and license
 - [Backchannel and Meetily](https://backchannel.page/vs-meetily/): Community and Pro features, local speech and speaker labels
 - [Backchannel and Anarlog](https://backchannel.page/vs-anarlog/): Local notes, model keys, sync and the licenses behind each edition
-- [Backchannel and Otter.ai](https://backchannel.page/otter-alternative/): Desktop recording, monthly minutes and live coaching
+- [Backchannel and Otter.ai](https://backchannel.page/otter-alternative/): Desktop recording, transcript length, file imports and live coaching
 - [Backchannel and Fireflies.ai](https://backchannel.page/fireflies-alternative/): Desktop Live Assist, meeting bots and model selection
 - [Backchannel and Read AI](https://backchannel.page/read-ai-alternative/): Calendar auto-join, desktop recording and reporting limits
 - [Backchannel and Granola](https://backchannel.page/granola-alternative/): Personal notes, searchable history and data retention
