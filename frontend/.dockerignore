@@ -3,7 +3,8 @@ dist
 .vite
 npm-debug.log
 .env
-.env.local
+.env.*
+.npmrc
 .git
 .gitignore
 .DS_Store

@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-callhelper}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
@@ -18,7 +18,22 @@ services:
       timeout: 3s
       retries: 5
 
+  # Upgrade root-owned named volumes without running the API as root.
+  # Do not follow symlinks or touch modes, content or other owners.
+  data-init:
+    image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - backend_data:/data
+    command: ["find", "-P", "/data", "-xdev", "-depth", "-uid", "0", "-exec", "chown", "-h", "10001:10001", "{}", "+"]
+
   backend:
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     build:
       context: ./backend
       args:
@@ -37,18 +52,25 @@ services:
       PYTORCH_INDEX_URL: ${PYTORCH_INDEX_URL:-auto}
       BACKEND_RELOAD: ${BACKEND_RELOAD:-true}
     volumes:
-      - ./backend/app:/app/app
+      - ./backend/app:/app/app:ro
       - backend_data:/app/data
     depends_on:
+      data-init:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
     command: python scripts/start_backend.py
 
   frontend:
     build: ./frontend
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777
     ports:
       # nginx also forwards the unauthenticated API and live WebSocket.
-      - "${BACKCHANNEL_FRONTEND_BIND:-127.0.0.1}:3000:80"
+      - "${BACKCHANNEL_FRONTEND_BIND:-127.0.0.1}:3000:8080"
     depends_on:
       - backend
 

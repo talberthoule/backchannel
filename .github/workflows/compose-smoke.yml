@@ -30,3 +30,32 @@ jobs:
           NemoPreprocessorNumpy("nemo128")
           assert app.routes
           '
+      - name: Check clean and legacy data volume permissions
+        run: |
+          docker compose run --rm -T data-init
+          docker compose run --rm -T --no-deps backend python - <<'PY'
+          import os
+          from app.services import secrets, audio_store
+          assert os.getuid() == 10001
+          root = secrets.data_dir()
+          (root / "test.enc").write_text(secrets.encrypt_value("fixture"))
+          (root / "asr-models").mkdir()
+          writer = audio_store.SegmentAudioWriter("fixture", 1)
+          writer.append(bytes(1600))
+          assert writer.close()
+          PY
+          # Simulate an upgrade on the CI runner's disposable volume.
+          docker compose run --rm -T data-init chown -R 0:0 /data
+          docker compose up -d --no-build
+          docker compose exec -T backend python - <<'PY'
+          import os, stat
+          from app.services import secrets, audio_store
+          assert os.getuid() == 10001
+          root = secrets.data_dir()
+          assert secrets.decrypt_value((root / "test.enc").read_text()) == "fixture"
+          assert stat.S_IMODE(secrets.master_key_path().stat().st_mode) == 0o600
+          assert audio_store.audio_file_path("fixture", 1).stat().st_size == 1644
+          (root / "asr-models" / "fixture").write_bytes(b"test")
+          PY
+          test "$(docker compose exec -T frontend id -u)" = 101
+          curl --retry 20 --retry-all-errors --retry-delay 2 --fail --silent --show-error http://127.0.0.1:3000/api/health

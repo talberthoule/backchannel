@@ -11,8 +11,9 @@ desktop releases.
 | Service | Image/build | Ports | Notes |
 | --- | --- | --- | --- |
 | `db` | `postgres:16-alpine` | `127.0.0.1:5432:5432` | Credentials from `POSTGRES_*` (defaults `callhelper`/`changeme`/`callhelper`); healthcheck gates backend start; published on loopback only because the default password is public |
+| `data-init` | `python:3.12-slim` | None | Checks ownership of the backend volume and exits before the API starts |
 | `backend` | `./backend` Dockerfile | `127.0.0.1:8001:8000` | Reads `.env`; `DATABASE_URL` is composed from the `POSTGRES_*` values; runs `python scripts/start_backend.py`; published on loopback only because the API has no login |
-| `frontend` | `./frontend` Dockerfile (Vite build + nginx) | `127.0.0.1:3000:80` | Proxies `/api` and `/ws` to the backend |
+| `frontend` | `./frontend` Dockerfile (Vite build + nginx) | `127.0.0.1:3000:8080` | Proxies `/api` and `/ws` to the backend |
 
 Named volumes:
 
@@ -22,10 +23,42 @@ Named volumes:
   key. Back this volume up if recordings matter to you; losing
   `DATA_DIR/master.key` makes the stored provider credentials unreadable.
 
-The backend service also bind-mounts `./backend/app` into the container and
+The backend service also mounts `./backend/app` read-only and
 starts uvicorn with reload by default (`BACKEND_RELOAD=true`), so code edits
 apply without rebuilding -- a development convenience to disable for
 production-like deployments.
+
+### Upgrading an existing Docker install
+
+Finish any active calls. Back up PostgreSQL and the entire `backend_data`
+volume together, including `master.key`. From the same Compose project and
+with the same `.env`, run `docker compose up -d --build`. Avoid `down -v`,
+which deletes the named volumes. The browser address stays
+`http://localhost:3000`.
+
+The API runs as UID 10001 and nginx as UID 101. Both drop all Linux
+capabilities. A short-lived root container, `data-init`, has no network
+and mounts only `backend_data`. It changes root-owned entries there to
+10001:10001 without following symbolic links. It leaves file contents and
+other owners alone. This lets the API reuse the original key, recordings
+and model cache. With a custom bind mount, arrange equivalent permissions
+on the host and check the mount path before starting the stack.
+
+Use `docker compose ps -a` to check that `data-init` exited with code 0,
+then open an existing recording and check provider settings. If ownership
+migration fails, inspect `docker compose logs data-init` and fix the
+volume permissions before retrying. Keep the key private and intact.
+
+### Refreshing container image pins
+
+The Compose file and both Dockerfiles pin the multi-platform image index.
+For each upstream tag, run `docker buildx imagetools inspect <name>:<tag>`
+and check that the index includes Linux amd64 and arm64. Review the
+upstream changes and copy the top-level `Digest` into each matching
+`@sha256:` reference. Update the Python image in both the backend
+Dockerfile and `data-init`. Rebuild with `docker compose build --pull`
+and run the Compose smoke workflow with disposable data. Check both a
+fresh volume and a previous installation before rolling out the update.
 
 ### Access from another computer
 
