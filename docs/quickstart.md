@@ -81,7 +81,9 @@ docker compose up --build
 - PostgreSQL 16 on host port 5432
 
 The frontend nginx container proxies `/api` and `/ws` traffic from port 3000
-to the backend, so the browser only ever talks to port 3000.
+to the backend. All three ports bind to loopback by default. For remote access
+read the [deployment precautions](deployment.md#access-from-another-computer)
+before changing the binding. The app has no login.
 
 Stop the stack:
 

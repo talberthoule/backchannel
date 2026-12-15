@@ -1,24 +1,9 @@
 """Host and Origin guards for an API that has no user login.
 
-Backchannel trusts whoever can reach it: the desktop build binds loopback and
-the Docker stack sits behind the frontend proxy, so the API itself never asks
-for credentials. Two browser tricks turn that trust into a problem for a
-person who merely visits a hostile web page:
-
-- DNS rebinding. The page's domain resolves to the attacker's server just long
-  enough to load, then to 127.0.0.1. Later requests from that page hit the
-  local API as a same-origin call, with the attacker's hostname in ``Host``.
-- Cross-origin requests. A page on any origin can send requests to
-  ``http://localhost:<port>``; the browser only withholds the *response* when
-  CORS says so, and a form-shaped POST needs no preflight at all.
-
-Both leave a fingerprint the server can check. The first carries a ``Host``
-that is not one of ours; the second carries an ``Origin`` that is not one of
-ours. This middleware rejects each before any router runs. Because the
-allowed set must include every way a legitimate user reaches the app, the
-rule is: loopback names, any IP address literal (a rebinding attack needs a
-DNS name, so an IP-literal Host or Origin cannot be one), the Docker service
-name, and anything listed in the environment:
+The server has no application login. Validate the destination Host first,
+then check the browser Origin independently on mutations and WebSockets.
+An IP address may identify a server without granting a page hosted on that
+address access to other Backchannel installations.
 
 - ``BACKCHANNEL_ALLOWED_HOSTS``: extra hostnames, comma-separated, for a
   Docker deployment reached by name (``backchannel.lan``). ``*`` disables the
@@ -33,6 +18,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import os
+import re
 from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers
@@ -61,8 +47,13 @@ def _env_list(name: str) -> list[str]:
 
 def _hostname_of(host_header: str) -> str:
     """Host header -> lowercase hostname without port; "" when unparseable."""
+    if not host_header or any(c.isspace() or c in "/?#@\\,%" for c in host_header):
+        return ""
     try:
-        return (urlsplit("//" + host_header.strip()).hostname or "").lower()
+        parts = urlsplit("//" + host_header)
+        if parts.port == 0 or parts.netloc.endswith(":"):
+            return ""
+        return parts.hostname or ""
     except ValueError:
         return ""
 
@@ -97,28 +88,24 @@ def origin_allowed(
     origin: str,
     extra_hosts: list[str] | None = None,
     extra_origins: list[str] | None = None,
+    *,
+    host: str = "",
 ) -> bool:
-    """Whether a browser Origin may issue state-changing requests.
-
-    An origin is fine when its host is one of ours (same rule as Host) or it
-    is listed verbatim in the environment. ``null`` - a sandboxed frame, a
-    file:// page, a redirect from another site - is never ours.
-    """
+    """Trust loopback, explicitly configured origins and the validated destination."""
     origins = _env_list(ALLOWED_ORIGINS_ENV) if extra_origins is None else extra_origins
     if "*" in origins:
         return True
-    value = (origin or "").strip().lower()
-    if not value or value == "null":
+    value = (origin or "").lower()
+    scheme, separator, authority = value.partition("://")
+    if not separator or scheme not in {"http", "https"}:
         return False
-    if value in origins:
+    source = _hostname_of(authority)
+    if not source:
+        return False
+    if value in origins or re.fullmatch(CORS_ORIGIN_REGEX, value):
         return True
-    try:
-        parts = urlsplit(value)
-    except ValueError:
-        return False
-    if parts.scheme not in ("http", "https") or parts.path not in ("", "/"):
-        return False
-    return hostname_allowed(parts.hostname or "", extra_hosts)
+    # nginx passes the original hostname without its browser-facing port.
+    return source == _hostname_of(host) and hostname_allowed(source, extra_hosts)
 
 
 def cors_allowed_origins() -> list[str]:
@@ -149,7 +136,7 @@ class RequestGuardMiddleware:
             return
         headers = Headers(scope=scope)
         host = headers.get("host", "")
-        if not host_header_allowed(host, self.allowed_hosts):
+        if len(headers.getlist("host")) != 1 or not host_header_allowed(host, self.allowed_hosts):
             logger.warning(
                 "Rejected request for unrecognized host %r; set %s to allow it",
                 host[:120],
@@ -165,11 +152,13 @@ class RequestGuardMiddleware:
         origin_checked = scope["type"] == "websocket" or scope.get("method", "GET").upper() not in _SAFE_METHODS
         if origin_checked:
             origin = headers.get("origin")
-            if origin is not None and not origin_allowed(origin, self.allowed_hosts, self.allowed_origins):
+            if origin is not None and (
+                len(headers.getlist("origin")) != 1
+                or not origin_allowed(origin, self.allowed_hosts, self.allowed_origins, host=host)
+            ):
                 logger.warning(
-                    "Rejected cross-origin %s from %r; set %s to allow it",
+                    "Rejected cross-origin %s; configure %s for trusted clients",
                     "websocket" if scope["type"] == "websocket" else scope.get("method"),
-                    origin[:120],
                     ALLOWED_ORIGINS_ENV,
                 )
                 await self._reject(scope, receive, send, 403, "Origin is not allowed")

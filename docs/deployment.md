@@ -12,7 +12,7 @@ desktop releases.
 | --- | --- | --- | --- |
 | `db` | `postgres:16-alpine` | `127.0.0.1:5432:5432` | Credentials from `POSTGRES_*` (defaults `callhelper`/`changeme`/`callhelper`); healthcheck gates backend start; published on loopback only because the default password is public |
 | `backend` | `./backend` Dockerfile | `127.0.0.1:8001:8000` | Reads `.env`; `DATABASE_URL` is composed from the `POSTGRES_*` values; runs `python scripts/start_backend.py`; published on loopback only because the API has no login |
-| `frontend` | `./frontend` Dockerfile (Vite build + nginx) | `3000:80` | Proxies `/api` and `/ws` to the backend |
+| `frontend` | `./frontend` Dockerfile (Vite build + nginx) | `127.0.0.1:3000:80` | Proxies `/api` and `/ws` to the backend |
 
 Named volumes:
 
@@ -27,11 +27,21 @@ starts uvicorn with reload by default (`BACKEND_RELOAD=true`), so code edits
 apply without rebuilding -- a development convenience to disable for
 production-like deployments.
 
-If people open the frontend by a hostname rather than `localhost` or an IP
-address (`http://backchannel.lan:3000`), the backend refuses the proxied
-requests with `400 Host header is not allowed` until that name is listed in
-`BACKCHANNEL_ALLOWED_HOSTS` in `.env`. Names are the only thing a
-DNS-rebinding page can forge, which is why addresses need no listing.
+### Access from another computer
+
+All three ports bind to loopback by default. Recreate the frontend with
+`docker compose up -d --build frontend` after upgrading an older stack.
+Anyone who can reach nginx can also reach the API and live calls. Keep
+the default and put an authenticated TLS proxy in front for remote access.
+
+If a trusted network requires a direct connection, set
+`BACKCHANNEL_FRONTEND_BIND` in `.env` to the specific LAN address of the
+Docker host and restrict network access. This exposes the app without a
+login. Keep the database and direct API on loopback. For a custom hostname,
+set `BACKCHANNEL_ALLOWED_HOSTS` to that name and preserve the original Host
+at the proxy. A browser using the same hostname needs no extra permission.
+Only list a separate trusted browser client in `BACKCHANNEL_ALLOWED_ORIGINS`
+with its exact scheme, hostname and port.
 
 ## Backend build arguments
 

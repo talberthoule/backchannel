@@ -28,7 +28,7 @@ Configuration comes from three layers, lowest precedence first:
 | `CREDENTIALS_MASTER_KEY` | auto-generated | Overrides the Fernet master key used for encrypted credentials |
 | `CREDENTIALS_MASTER_KEY_PROTECTION` | empty (`dpapi` on the Windows desktop build) | `dpapi` wraps `DATA_DIR/master.key` with Windows DPAPI so only the same Windows user on the same machine can read it; a plaintext file is upgraded in place on first read |
 | `BACKCHANNEL_ALLOWED_HOSTS` | empty | Extra hostnames the API accepts in the `Host` header, comma-separated. Loopback names, any IP address, and the Compose service name are always accepted; a request for any other name is refused (DNS-rebinding defense). `*` disables the check |
-| `BACKCHANNEL_ALLOWED_ORIGINS` | empty | Extra browser origins (`https://tools.example`) allowed to call the API cross-origin, also granted by CORS. Local origins are always allowed; a state-changing request from any other origin is refused. `*` disables the origin check |
+| `BACKCHANNEL_ALLOWED_ORIGINS` | empty | Extra trusted HTTP(S) origins, including the exact port, for cross-origin requests and CORS. Mutations and WebSockets otherwise accept loopback or the validated destination hostname. A Host allowlist entry alone grants no cross-origin permission. `*` disables the origin check. |
 
 `DATA_DIR`, `BACKCHANNEL_FFMPEG`, `CREDENTIALS_MASTER_KEY`,
 `CREDENTIALS_MASTER_KEY_PROTECTION`, `BACKCHANNEL_ALLOWED_HOSTS`, and
@@ -67,8 +67,8 @@ What the app does to keep a stored key from getting out:
   local name or address and state-changing requests from a foreign browser
   `Origin`; see `BACKCHANNEL_ALLOWED_HOSTS` and `BACKCHANNEL_ALLOWED_ORIGINS`
   above for deployments reached by another name.
-- The Docker stack publishes the backend and database ports on loopback
-  only; the frontend on `:3000` is the only LAN-reachable surface.
+- All Docker ports default to loopback. See [deployment](deployment.md#access-from-another-computer)
+  before setting `BACKCHANNEL_FRONTEND_BIND`.
 
 ## Transcription and audio
 

@@ -7,6 +7,7 @@ from unittest import mock
 from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from app.services import request_guard
 
@@ -88,7 +89,7 @@ class OriginRuleTests(unittest.TestCase):
         self.env.stop()
 
     def test_local_origins_pass(self):
-        for origin in ("http://localhost:3000", "http://127.0.0.1:8474", "http://[::1]:8000", "http://192.168.1.5:3000"):
+        for origin in ("http://localhost:3000", "http://127.0.0.1:8474", "http://[::1]:8000", "https://app.localhost:3000"):
             with self.subTest(origin=origin):
                 self.assertTrue(request_guard.origin_allowed(origin))
 
@@ -106,9 +107,19 @@ class OriginRuleTests(unittest.TestCase):
         self.assertTrue(request_guard.origin_allowed("https://evil.example"))
         self.assertEqual([], request_guard.cors_allowed_origins())
 
-    def test_allowed_hosts_also_admit_origins(self):
+    def test_allowed_host_is_not_a_cross_origin_permission(self):
         os.environ[request_guard.ALLOWED_HOSTS_ENV] = "backchannel.lan"
-        self.assertTrue(request_guard.origin_allowed("http://backchannel.lan:3000"))
+        origin = "http://backchannel.lan:3000"
+        self.assertFalse(request_guard.origin_allowed(origin))
+        self.assertFalse(request_guard.origin_allowed(origin, host="localhost"))
+        self.assertTrue(request_guard.origin_allowed(origin, host="backchannel.lan"))
+
+    def test_invalid_authorities_do_not_match_loopback(self):
+        for value in ("localhost:bad", "localhost:", "localhost:70000", "localhost?x",
+                      "user@localhost", "localhost#x", "localhost/", "localhost\\other"):
+            with self.subTest(value=value):
+                self.assertFalse(request_guard.origin_allowed("http://" + value))
+                self.assertFalse(request_guard.host_header_allowed(value))
 
 
 class MiddlewareTests(unittest.TestCase):
@@ -157,7 +168,6 @@ class MiddlewareTests(unittest.TestCase):
         origins = {
             "http://localhost:3000": "nginx or Vite",
             "http://localhost": "nginx on port 80",
-            "http://192.168.1.5:3000": "nginx reached by LAN address",
             "http://localhost:8474": "desktop launcher",
             "http://127.0.0.1:8474": "desktop tray",
         }
@@ -170,6 +180,34 @@ class MiddlewareTests(unittest.TestCase):
 
     # The test client hard-codes ws://testserver for handshakes whatever the
     # base_url, so every websocket case names its Host explicitly.
+    def test_ip_origins_must_match_destination_for_mutations_and_sockets(self):
+        for origin in ("https://192.0.2.1", "http://[2001:db8::1]", "http://192.168.1.5:3000",
+                       "http://backend:8000", "http://0.0.0.0"):
+            with self.subTest(origin=origin):
+                headers = {"Host": "localhost:8474", "Origin": origin}
+                self.assertEqual(403, self.client.post("/api/mutate", headers=headers).status_code)
+                with self.assertRaises(WebSocketDisconnect) as rejected:
+                    with self.client.websocket_connect("/ws/echo", headers=headers):
+                        self.fail("foreign origin reached the websocket")
+                self.assertEqual(1008, rejected.exception.code)
+
+    def test_same_lan_host_and_explicit_origin_for_http_and_websocket(self):
+        os.environ[request_guard.ALLOWED_ORIGINS_ENV] = "https://192.0.2.10:4443"
+        for host, origin in (("192.168.1.5", "http://192.168.1.5:3000"),
+                             ("[fd00::2]:3000", "https://[fd00::2]:3000"),
+                             ("localhost", "https://192.0.2.10:4443")):
+            with self.subTest(host=host):
+                headers = {"Host": host, "Origin": origin}
+                self.assertEqual(200, self.client.post("/api/mutate", headers=headers).status_code)
+                with self.client.websocket_connect("/ws/echo", headers=headers) as ws:
+                    self.assertEqual("hi", ws.receive_text())
+        response = self.client.post("/api/mutate", headers={"Origin": "https://192.0.2.10:4444"})
+        self.assertEqual(403, response.status_code)
+
+    def test_duplicate_browser_headers_are_rejected(self):
+        headers = [("Origin", "http://localhost"), ("Origin", "http://192.0.2.3")]
+        self.assertEqual(403, self.client.post("/api/mutate", headers=headers).status_code)
+
     def test_websocket_without_origin_connects(self):
         # Non-browser clients (tests, scripts) send no Origin at all.
         with self.client.websocket_connect("/ws/echo", headers={"Host": "localhost:8474"}) as ws:

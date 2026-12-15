@@ -47,7 +47,8 @@ services:
   frontend:
     build: ./frontend
     ports:
-      - "3000:80"
+      # nginx also forwards the unauthenticated API and live WebSocket.
+      - "${BACKCHANNEL_FRONTEND_BIND:-127.0.0.1}:3000:80"
     depends_on:
       - backend
 
