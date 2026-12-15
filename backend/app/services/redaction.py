@@ -36,7 +36,9 @@ REDACTED = "[redacted]"
 # stay covered by the header and bearer shapes below.
 MIN_REGISTERED_LENGTH = 16
 
-_known: set[str] = set()
+# None owns process-wide credentials. Session PII can have several owners.
+_known: dict[str, set[object]] = {}
+_literal_pattern: re.Pattern[str] | None = None
 _exempt: set[str] = set()
 _lock = threading.Lock()
 
@@ -72,7 +74,9 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
-def register_secret(value: str | bytes | None, *, min_length: int = MIN_REGISTERED_LENGTH) -> None:
+def register_secret(
+    value: str | bytes | None, *, min_length: int = MIN_REGISTERED_LENGTH, owner: object = None
+) -> None:
     """Remember a plaintext secret so any later text carrying it is scrubbed.
 
     ``min_length`` exists for the PII vault, whose values (a name, a phone
@@ -88,7 +92,24 @@ def register_secret(value: str | bytes | None, *, min_length: int = MIN_REGISTER
     with _lock:
         if value in _exempt:
             return
-        _known.add(value)
+        global _literal_pattern
+        if value not in _known:
+            _known[value] = set()
+            _literal_pattern = None
+        _known[value].add(owner)
+
+
+def forget_owner(owner: object) -> None:
+    """Retire a session's PII without unmasking shared values or credentials."""
+    global _literal_pattern
+    if owner is None:
+        raise ValueError("Process credentials must stay registered")
+    with _lock:
+        for value, owners in list(_known.items()):
+            owners.discard(owner)
+            if not owners:
+                del _known[value]
+                _literal_pattern = None
 
 
 def exempt_from_redaction(value: str | None) -> None:
@@ -104,14 +125,18 @@ def exempt_from_redaction(value: str | None) -> None:
         return
     with _lock:
         _exempt.add(value)
-        _known.discard(value)
+        global _literal_pattern
+        if _known.pop(value, None) is not None:
+            _literal_pattern = None
 
 
 def clear_registered_secrets() -> None:
     """Forget every registered and exempted value (tests)."""
     with _lock:
+        global _literal_pattern
         _known.clear()
         _exempt.clear()
+        _literal_pattern = None
 
 
 def registered_secret_count() -> int:
@@ -124,11 +149,16 @@ def redact_text(text: str | None) -> str:
     if not text:
         return "" if text is None else text
     result = str(text)
-    with _lock:
-        known = sorted(_known, key=len, reverse=True)
-    for value in known:
-        if value in result:
-            result = result.replace(value, REDACTED)
+    global _literal_pattern
+    pattern = _literal_pattern
+    if pattern is None and _known:
+        with _lock:
+            if _literal_pattern is None and _known:
+                alternatives = sorted(_known, key=len, reverse=True)
+                _literal_pattern = re.compile("|".join(map(re.escape, alternatives)))
+            pattern = _literal_pattern
+    if pattern is not None:
+        result = pattern.sub(REDACTED, result)
     for pattern, replacement in _PATTERNS:
         result = pattern.sub(replacement, result)
     return result

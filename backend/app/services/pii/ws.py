@@ -13,13 +13,22 @@ not.
 
 from __future__ import annotations
 
-import json
 import time
 import uuid
 
 from app.services.pii import shield, vault
 
 AUDIT_FLUSH_SECONDS = 60.0
+
+
+def _contains_tokens(value) -> bool:
+    if isinstance(value, str):
+        return vault.has_tokens(value)
+    if isinstance(value, dict):
+        return any(_contains_tokens(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_contains_tokens(item) for item in value)
+    return False
 
 
 class RevealingWebSocket:
@@ -33,7 +42,7 @@ class RevealingWebSocket:
         return getattr(self._inner, name)
 
     async def send_json(self, data, mode: str = "text") -> None:
-        if isinstance(data, (dict, list)) and vault.has_tokens(json.dumps(data, ensure_ascii=False)):
+        if _contains_tokens(data):
             from app.database import async_session
 
             async with async_session() as db:

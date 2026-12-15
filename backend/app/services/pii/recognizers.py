@@ -15,6 +15,7 @@ recognizer below.
 from __future__ import annotations
 
 import re
+from functools import cached_property
 from dataclasses import dataclass
 
 from .variants import candidates
@@ -179,6 +180,23 @@ class RosterEntry:
     category: str
     aliases: tuple[str, ...] = ()
 
+    @cached_property
+    def pattern(self):
+        return re.compile(rf"(?<![{_WORD_CHARS}]){re.escape(self.value.strip())}(?![{_WORD_CHARS}])", re.IGNORECASE)
+
+    @cached_property
+    def alias_patterns(self):
+        return [re.compile(rf"(?<!\w){re.escape(alias)}(?!\w)", re.I)
+                for alias in self.aliases if alias.strip()]
+
+    @cached_property
+    def part_patterns(self):
+        parts = [p for p in re.split(r"[\s,]+", self.value.strip()) if len(p) >= 3 and p[0].isupper()]
+        if len(parts) < 2:
+            return []
+        return [(part, re.compile(rf"(?<![{_WORD_CHARS}]){re.escape(part)}(?![{_WORD_CHARS}])"))
+                for part in parts]
+
 
 _WORD_CHARS = r"A-Za-z0-9'À-ɏ"
 
@@ -198,24 +216,17 @@ def find_roster(text: str, roster: list[RosterEntry], categories: set[str]) -> l
         value = entry.value.strip()
         if not value or entry.category not in categories:
             continue
-        pattern = re.compile(rf"(?<![{_WORD_CHARS}]){re.escape(value)}(?![{_WORD_CHARS}])", re.IGNORECASE)
-        for m in pattern.finditer(text):
+        for m in entry.pattern.finditer(text):
             spans.append(Span(m.start(), m.end(), entry.category, m.group(), 1.0, "roster"))
         if entry.category in (PERSON, ORG, LOCATION):
             terms.append((value, entry.category, value, False))
-            for alias in entry.aliases:
-                if not alias.strip():
-                    continue
-                for hit in re.finditer(rf"(?<!\w){re.escape(alias)}(?!\w)", text, re.IGNORECASE):
+            for alias in entry.alias_patterns:
+                for hit in alias.finditer(text):
                     spans.append(Span(hit.start(), hit.end(), entry.category, hit.group(), 0.99, "alias", value))
         if entry.category != PERSON:
             continue
-        parts = [p for p in re.split(r"[\s,]+", value) if len(p) >= 3 and p[0].isupper()]
-        if len(parts) < 2:
-            continue
-        for part in parts:
+        for part, part_pattern in entry.part_patterns:
             terms.append((part, PERSON, value, True))
-            part_pattern = re.compile(rf"(?<![{_WORD_CHARS}]){re.escape(part)}(?![{_WORD_CHARS}])")
             for m in part_pattern.finditer(text):
                 spans.append(Span(m.start(), m.end(), PERSON, m.group(), 0.9, "roster", canonical=value))
     matches = {}

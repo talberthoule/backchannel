@@ -103,13 +103,13 @@ async def outbound_prompts(limit: int = 50):
     tokens as tokens: this is the view of what the models received.
     """
     limit = max(1, min(limit, 200))
-    entries = egress.recent(limit)
+    entries = await asyncio.to_thread(egress.recent, limit)
     return {"enabled": (await shield.get_settings_standalone()).prompt_log, "entries": entries}
 
 
 @router.delete("/egress", status_code=204)
 async def clear_outbound_prompts():
-    egress.clear()
+    await asyncio.to_thread(egress.clear)
 
 
 @router.post("/ner/install", status_code=202)
@@ -165,8 +165,11 @@ async def session_ledger(session_id: uuid.UUID, db: AsyncSession = Depends(get_d
             .order_by(vault.PiiVaultEntry.category, vault.PiiVaultEntry.ordinal)
         )
     ).scalars().all()
+    if rows:
+        await vault.ensure_egress_values(session_id, db)
+    mapping = await vault.reveal_map(db, session_id) if rows else {}
     entries = [
-        {"category": row.category, "ordinal": row.ordinal, "value": vault.decrypt(row.value_encrypted),
+        {"category": row.category, "ordinal": row.ordinal, "value": mapping.get(row.token, ""),
          "variants": vault.variants(row)}
         for row in rows
     ]

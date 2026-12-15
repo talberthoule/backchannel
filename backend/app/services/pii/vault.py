@@ -34,7 +34,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import PiiVaultEntry
-from app.services.redaction import register_secret
+from app.services.pii import known_values
 from app.services.pii.recognizers import CATEGORIES, normalize_value
 from app.services.secrets import derive_subkey
 
@@ -64,6 +64,7 @@ class _SessionVault:
     next_ordinal: dict[str, int] = field(default_factory=dict)  # category -> next free
     loaded: bool = False
     egress_ready: bool = False
+    revealed: dict[str, str] = field(default_factory=dict)
     saved_variants: list[tuple[str, str]] = field(default_factory=list)
 
 
@@ -96,39 +97,17 @@ def encrypt(value: str) -> str:
     return _get_fernet().encrypt(value.encode("utf-8")).decode("ascii")
 
 
-# Vault values shorter than this stay out of the log scrubber: masking a
-# four-letter first name would also eat it inside ordinary words.
-PII_LOG_SCRUB_MIN_LENGTH = 5
-
-# Every plaintext value this process has minted or decrypted, with its
-# category. The egress tripwire (services/pii/egress.py) checks outbound
-# prompts against it; the log scrubber gets the same values.
-_plaintext_seen: dict[str, str] = {}
-
-
-def _remember_plaintext(value: str, category: str) -> None:
-    value = value.strip()
-    if not value:
-        return
-    register_secret(value, min_length=PII_LOG_SCRUB_MIN_LENGTH)
-    with _lock:
-        _plaintext_seen.setdefault(value, category)
-
-
 def known_plaintext_values() -> list[tuple[str, str]]:
-    """(value, category) for every vault value seen by this process."""
-    with _lock:
-        return list(_plaintext_seen.items())
+    return known_values.values()
 
 
 def _category_of(token: str) -> str:
     return token[1:token.index("_")] if token.startswith("[") and "_" in token else ""
 
 
-def decrypt(ciphertext: str, category: str = "") -> str:
+def decrypt(ciphertext: str) -> str:
     try:
         value = _get_fernet().decrypt(ciphertext.encode("ascii")).decode("utf-8")
-        _remember_plaintext(value, category)
         return value
     except (InvalidToken, ValueError):
         logger.warning("A PII vault entry could not be decrypted; master key changed?")
@@ -164,19 +143,21 @@ async def _ensure_loaded(db: AsyncSession, session_id: uuid.UUID) -> _SessionVau
     return vault
 
 
-def _restore_egress_values(canonical, spellings) -> None:
-    """Restore the same checks as a warm process, without rendering a reveal."""
+def _restore_egress_values(canonical, spellings):
+    """Decrypt a snapshot off the loop. Only its still-live owner can publish it."""
     try:
         fernet = _get_fernet()
-        for token, ciphertext in canonical:
-            value = fernet.decrypt(ciphertext.encode("ascii")).decode("utf-8")
-            _remember_plaintext(value, _category_of(token))
+        decoded = {
+            token: fernet.decrypt(ciphertext.encode("ascii")).decode("utf-8")
+            for token, ciphertext in canonical
+        }
+        variants = []
         for category, ciphertext in spellings:
             values = json.loads(fernet.decrypt(ciphertext.encode("ascii")))
             if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
                 raise ValueError("Invalid stored spelling list")
-            for value in values:
-                _remember_plaintext(value, category)
+            variants.extend((value, category) for value in values)
+        return decoded, variants
     except (InvalidToken, ValueError, TypeError):
         raise ValueError("PII Shield could not verify the session vault. Nothing was sent.") from None
 
@@ -196,11 +177,19 @@ async def ensure_egress_values(session_id: uuid.UUID, db: AsyncSession | None = 
             cached = await _ensure_loaded(db, session_id)
     if not cached.egress_ready:
         with _lock:
-            canonical = list(cached.by_token.items())
+            canonical = [(k, v) for k, v in cached.by_token.items() if k not in cached.revealed]
             spellings = list(cached.saved_variants)
-        await asyncio.to_thread(_restore_egress_values, canonical, spellings)
-        cached.egress_ready = True
-        cached.saved_variants.clear()
+        decoded, variants = await asyncio.to_thread(_restore_egress_values, canonical, spellings)
+        with _lock:
+            if _vaults.get(session_id) is not cached:
+                raise ValueError("PII Shield session changed. Nothing was sent.")
+            for token, value in decoded.items():
+                known_values.remember(session_id, value, _category_of(token))
+            for value, category in variants:
+                known_values.remember(session_id, value, category)
+            cached.revealed.update(decoded)
+            cached.egress_ready = True
+            cached.saved_variants.clear()
 
 
 async def token_for(db: AsyncSession, session_id: uuid.UUID, category: str, value: str) -> str:
@@ -218,7 +207,7 @@ async def token_for(db: AsyncSession, session_id: uuid.UUID, category: str, valu
         ordinal = vault.next_ordinal.get(category, 1)
         vault.next_ordinal[category] = ordinal + 1
     token = make_token(category, ordinal)
-    _remember_plaintext(value, category)
+    known_values.remember(session_id, value, category)
     row = PiiVaultEntry(
         session_id=session_id,
         category=category,
@@ -244,6 +233,7 @@ async def token_for(db: AsyncSession, session_id: uuid.UUID, category: str, valu
     with _lock:
         vault.by_hmac[digest] = token
         vault.by_token[token] = row.value_encrypted
+        vault.revealed[token] = value.strip()
     return token
 
 
@@ -260,7 +250,7 @@ async def note_variant(db: AsyncSession, session_id: uuid.UUID, token: str, spel
         return
     seen = variants(row)
     if len(seen) < 20 and spelling not in seen:
-        _remember_plaintext(spelling, row.category)
+        known_values.remember(session_id, spelling, row.category)
         row.variants_encrypted = encrypt(json.dumps([*seen, spelling]))
 
 
@@ -268,8 +258,18 @@ async def reveal_map(db: AsyncSession, session_id: uuid.UUID) -> dict[str, str]:
     """token -> real value for one session. Decode path only."""
     vault = await _ensure_loaded(db, session_id)
     with _lock:
-        items = list(vault.by_token.items())
-    return {token: decrypt(ciphertext, _category_of(token)) for token, ciphertext in items}
+        if len(vault.revealed) == len(vault.by_token):
+            return vault.revealed.copy()
+        missing = [(k, v) for k, v in vault.by_token.items() if k not in vault.revealed]
+    decoded = await asyncio.to_thread(lambda: {key: decrypt(blob) for key, blob in missing})
+    with _lock:
+        if _vaults.get(session_id) is not vault:
+            return {}
+        for token, value in decoded.items():
+            if value:  # An unreadable entry must still fail the strict egress check.
+                vault.revealed[token] = value
+                known_values.remember(session_id, value, _category_of(token))
+        return {**decoded, **vault.revealed}
 
 
 async def entry_count(db: AsyncSession, session_id: uuid.UUID) -> int:
@@ -284,12 +284,11 @@ def forget(session_id: uuid.UUID | None = None) -> None:
             _vaults.clear()
         else:
             _vaults.pop(session_id, None)
+        known_values.forget(session_id)
 
 
 def reset_keys_for_tests() -> None:
     global _fernet, _lookup_key
     _fernet = None
     _lookup_key = None
-    with _lock:
-        _plaintext_seen.clear()
     forget()

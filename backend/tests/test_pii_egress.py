@@ -1,6 +1,8 @@
 """The model-call boundary: leak detection, the tripwire, and the prompt log."""
 
+import asyncio
 import json
+import threading
 import os
 import tempfile
 import unittest
@@ -12,7 +14,8 @@ from cryptography.fernet import Fernet
 
 os.environ.setdefault("CREDENTIALS_MASTER_KEY", Fernet.generate_key().decode())
 
-from app.services.pii import egress, shield, vault  # noqa: E402
+from app.services import redaction
+from app.services.pii import egress, shield, vault, known_values  # noqa: E402
 from app.services.pii.recognizers import EMAIL, ORG, PERSON, PHONE  # noqa: E402
 
 
@@ -69,6 +72,71 @@ class LeakDetectionTests(unittest.IsolatedAsyncioTestCase):
         # Case folding must not match substrings.
         self.assertEqual(egress.find_leaks("the cyberdynes and sarah connors of this world"), [])
         self.assertEqual(egress.find_leaks("Ann met nobody"), [])
+
+
+    async def test_forget_retires_only_the_last_owner_and_keeps_credentials(self):
+        left, right = uuid.uuid4(), uuid.uuid4()
+        key = "persistent-shared-test-credential"
+        redaction.register_secret(key)
+        for sid in (left, right):
+            await vault.token_for(_fake_db(), sid, PERSON, "Shared Name")
+        await vault.token_for(_fake_db(), left, PERSON, "Only Left")
+        await vault.token_for(_fake_db(), left, ORG, key)
+        self.assertEqual(len(egress.find_leaks("Shared Name / Only Left")), 2)
+        self.assertNotIn("Only Left", redaction.redact_text("Only Left"))
+        shield.forget_session(left)
+        self.assertEqual(egress.find_leaks("Shared Name / Only Left"), [("Shared Name", PERSON)])
+        self.assertEqual(redaction.redact_text("Only Left"), "Only Left")
+        self.assertNotIn("Shared Name", redaction.redact_text("Shared Name"))
+        self.assertNotIn(key, redaction.redact_text(key))
+        shield.forget_session(right)
+        self.assertEqual(egress.find_leaks("Shared Name"), [])
+        self.assertEqual(redaction.redact_text("Shared Name"), "Shared Name")
+
+    async def test_compiled_tripwire_keeps_nested_matches_and_is_reused(self):
+        sid = uuid.uuid4()
+        for value in ("Longer Name", "Longer", "Name Ltd", "C++ Labs"):
+            await vault.token_for(_fake_db(), sid, ORG, value)
+        with patch.object(known_values, "_Index", wraps=known_values._Index) as build:
+            self.assertEqual(egress.find_leaks("Benign text."), [])
+            hits = egress.find_leaks("LONGER name Ltd, C++ Labs.")
+            self.assertCountEqual([v for v, _ in hits], ["Longer Name", "Longer", "Name Ltd", "C++ Labs"])
+            self.assertEqual(build.call_count, 1)
+
+    async def test_cold_reveal_is_cached_and_updates_after_mint(self):
+        sid, db = uuid.uuid4(), _fake_db()
+        token = await vault.token_for(db, sid, PERSON, "Alex Smith")
+        db.execute.return_value.scalars.return_value.all.return_value = [db.add.call_args.args[0]]
+        vault.forget(sid)
+        with patch.object(vault, "decrypt", wraps=vault.decrypt) as decrypt:
+            mapping = await vault.reveal_map(db, sid)
+            mapping.clear()
+            another = await vault.token_for(db, sid, ORG, "Example Inc")
+            self.assertEqual(await vault.reveal_map(db, sid), {token: "Alex Smith", another: "Example Inc"})
+            decrypt.assert_called_once()
+
+    async def test_forget_during_cold_load_never_restores_deleted_session(self):
+        sid, db = uuid.uuid4(), _fake_db()
+        await vault.token_for(db, sid, PERSON, "Alex Smith")
+        db.execute.return_value.scalars.return_value.all.return_value = [db.add.call_args.args[0]]
+        vault.forget(sid)
+        started, resume = threading.Event(), threading.Event()
+        original = vault._restore_egress_values
+
+        def delayed(*args):
+            started.set()
+            resume.wait(5)
+            return original(*args)
+
+        with patch.object(vault, "_restore_egress_values", delayed):
+            task = asyncio.create_task(vault.ensure_egress_values(sid, db))
+            self.assertTrue(await asyncio.to_thread(started.wait, 3))
+            vault.forget(sid)
+            resume.set()
+            with self.assertRaisesRegex(ValueError, "Nothing was sent"):
+                await task
+        self.assertEqual(egress.find_leaks("Alex Smith"), [])
+        self.assertEqual(redaction.redact_text("Alex Smith"), "Alex Smith")
 
 
 class GuardTests(unittest.IsolatedAsyncioTestCase):

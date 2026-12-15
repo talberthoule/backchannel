@@ -23,22 +23,20 @@ import asyncio
 import json
 import logging
 import os
-import re
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 from app.services.pii import vault
-from app.services.pii.recognizers import CARD, IP, PHONE, SSN
+from app.services.pii.known_values import find_leaks
 
 logger = logging.getLogger(__name__)
 
 LOG_FILE_NAME = "outbound.jsonl"
 MAX_LOG_BYTES = 25 * 1024 * 1024
 MAX_PROMPT_CHARS_STORED = 60_000
-# Values shorter than this are too easily part of an ordinary word to judge.
-MIN_VALUE_LENGTH = 5
-_DIGIT_CATEGORIES = {PHONE, SSN, CARD, IP}
+_file_lock = threading.Lock()
 
 
 class PiiEgressBlocked(ValueError):
@@ -63,37 +61,6 @@ def log_dir() -> Path:
     return data_dir() / "prompt-log"
 
 
-def _digits(text: str) -> str:
-    return re.sub(r"\D", "", text)
-
-
-def find_leaks(text: str) -> list[tuple[str, str]]:
-    """(value, category) for every known vault value present in ``text``.
-
-    Text categories match whole words regardless of case. Numeric categories
-    match on their digits so a
-    re-spaced phone number is still caught.
-    """
-    if not text:
-        return []
-    found: list[tuple[str, str]] = []
-    text_digits: str | None = None
-    for value, category in vault.known_plaintext_values():
-        if len(value) < MIN_VALUE_LENGTH:
-            continue
-        if category in _DIGIT_CATEGORIES:
-            digits = _digits(value)
-            if len(digits) >= 7:
-                if text_digits is None:
-                    text_digits = _digits(text)
-                if digits in text_digits:
-                    found.append((value, category))
-            continue
-        if re.search(rf"(?<![\w@.])({re.escape(value)})(?![\w@])", text, re.IGNORECASE):
-            found.append((value, category))
-    return found
-
-
 def _log_path() -> Path:
     return log_dir() / LOG_FILE_NAME
 
@@ -110,6 +77,11 @@ def _rotate_if_large(path: Path) -> None:
 
 
 def record(entry: dict) -> None:
+    with _file_lock:
+        return _record(entry)
+
+
+def _record(entry: dict) -> None:
     """Append one outbound-prompt record. Never raises."""
     try:
         path = _log_path()
@@ -125,6 +97,11 @@ def record(entry: dict) -> None:
 
 
 def recent(limit: int = 50) -> list[dict]:
+    with _file_lock:
+        return _recent(limit)
+
+
+def _recent(limit: int = 50) -> list[dict]:
     """The newest ``limit`` records, newest first."""
     path = _log_path()
     if not path.exists():
@@ -155,6 +132,11 @@ def recent(limit: int = 50) -> list[dict]:
 
 
 def clear() -> int:
+    with _file_lock:
+        return _clear()
+
+
+def _clear() -> int:
     """Delete the prompt log; returns the number of files removed."""
     removed = 0
     for path in (_log_path(), _log_path().with_suffix(".1.jsonl")):
