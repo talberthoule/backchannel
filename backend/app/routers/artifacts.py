@@ -87,6 +87,36 @@ async def export_transcript(session_id: uuid.UUID, reveal: bool = False, db: Asy
     )
 
 
+async def _reveal_insights(db, session_id, questions, participants):
+    # Detached first: a revealed value must never be flushed back into
+    # the row it came from.
+    mapping = await vault.reveal_map(db, session_id)
+    revealed_total = 0
+    for q in questions:
+        db.expunge(q)
+        for attr in _INSIGHT_TEXT_FIELDS:
+            value = getattr(q, attr, None)
+            if isinstance(value, str) and value:
+                value, count = shield.substitute(value, mapping)
+                revealed_total += count
+                setattr(q, attr, value)
+    # The roster is a copy, so this reveals the labels the summary sheet
+    # prints without touching a Speaker row.
+    revealed_participants = []
+    for person in participants:
+        label, count = shield.substitute(person.label, mapping)
+        revealed_total += count
+        role, count = shield.substitute(person.role, mapping)
+        revealed_total += count
+        revealed_participants.append(
+            insight_workbook.Participant(id=person.id, label=label, role=role, side=person.side)
+        )
+    participants = revealed_participants
+    if revealed_total:
+        await shield.record_reveal(session_id, "questions-export", revealed_total)
+    return participants
+
+
 @router.get("/questions-export")
 async def export_insights(
     session_id: uuid.UUID,
@@ -134,32 +164,7 @@ async def export_insights(
     ]
 
     if reveal:
-        # Detached first: a revealed value must never be flushed back into
-        # the row it came from.
-        mapping = await vault.reveal_map(db, session_id)
-        revealed_total = 0
-        for q in questions:
-            db.expunge(q)
-            for attr in _INSIGHT_TEXT_FIELDS:
-                value = getattr(q, attr, None)
-                if isinstance(value, str) and value:
-                    value, count = shield.substitute(value, mapping)
-                    revealed_total += count
-                    setattr(q, attr, value)
-        # The roster is a copy, so this reveals the labels the summary sheet
-        # prints without touching a Speaker row.
-        revealed_participants = []
-        for person in participants:
-            label, count = shield.substitute(person.label, mapping)
-            revealed_total += count
-            role, count = shield.substitute(person.role, mapping)
-            revealed_total += count
-            revealed_participants.append(
-                insight_workbook.Participant(id=person.id, label=label, role=role, side=person.side)
-            )
-        participants = revealed_participants
-        if revealed_total:
-            await shield.record_reveal(session_id, "questions-export", revealed_total)
+        participants = await _reveal_insights(db, session_id, questions, participants)
 
     # No live ORM state or database connection crosses the thread boundary.
     session_info = SimpleNamespace(
@@ -176,6 +181,17 @@ async def export_insights(
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
+
+def _size_columns(ws, headers):
+    from openpyxl.utils import get_column_letter
+
+    for col_idx, header in enumerate(headers, 1):
+        max_len = len(header)
+        for row in ws.iter_rows(min_row=2, min_col=col_idx, max_col=col_idx):
+            for cell in row:
+                if cell.value:
+                    max_len = max(max_len, min(len(str(cell.value)), 60))
+        ws.column_dimensions[get_column_letter(col_idx)].width = max_len + 3
 
 def _render_insights(session, questions, participants, _apply_speaker_names):
     from io import BytesIO
@@ -277,14 +293,7 @@ def _render_insights(session, questions, participants, _apply_speaker_names):
 
         ws.add_table(table)
 
-    # Auto-size columns (approximate)
-    for col_idx, header in enumerate(headers, 1):
-        max_len = len(header)
-        for row in ws.iter_rows(min_row=2, min_col=col_idx, max_col=col_idx):
-            for cell in row:
-                if cell.value:
-                    max_len = max(max_len, min(len(str(cell.value)), 60))
-        ws.column_dimensions[get_column_letter(col_idx)].width = max_len + 3
+    _size_columns(ws, headers)
 
     # The reader-facing sheets are built from the same rows the grid holds, and
     # from the same already-revealed (or still tokenized) strings, so they can

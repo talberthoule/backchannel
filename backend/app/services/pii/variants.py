@@ -89,6 +89,21 @@ def _align(expected: list[str], heard: list[str]) -> float:
     return best
 
 
+def _score_window(by_size, widths, first, word, heard, letters):
+    # Inserting or deleting one boundary changes the word count by one.
+    for width in (len(heard) - 1, len(heard), len(heard) + 1):
+        if width not in widths:
+            continue
+        margin = 2 * min(len(heard), width)
+        for size in range(letters - margin, letters + margin + 1):
+            for expected, category, canonical, capitalized in by_size.get((width, size), ()):
+                if expected == heard or (capitalized and not first.group()[0].isupper()):
+                    continue
+                score = _align(expected, heard)
+                if score:
+                    yield first.start(), word.end(), category, canonical, score
+
+
 def candidates(text: str, terms):
     """Adjacent words only, with at most one space inserted or removed."""
     if not terms:
@@ -116,14 +131,4 @@ def candidates(text: str, terms):
         for first, folded in reversed(window):
             heard.insert(0, folded)
             letters += len(folded)
-            for width in (len(heard) - 1, len(heard), len(heard) + 1):
-                if width not in widths:
-                    continue
-                margin = 2 * min(len(heard), width)
-                for size in range(letters - margin, letters + margin + 1):
-                    for expected, category, canonical, capitalized in by_size.get((width, size), ()):
-                        if expected == heard or (capitalized and not first.group()[0].isupper()):
-                            continue
-                        score = _align(expected, heard)
-                        if score:
-                            yield first.start(), word.end(), category, canonical, score
+            yield from _score_window(by_size, widths, first, word, heard, letters)
