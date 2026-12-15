@@ -14,8 +14,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: backchannel-site-production
+  cancel-in-progress: false
+
 jobs:
   build:
+    if: github.ref == 'refs/heads/master'
+    environment: production
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -29,28 +35,14 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: docs-site/package-lock.json
-      # Not npm ci: the lockfile is generated on Windows and npm omits other
-      # platforms' optional native packages (sharp, rolldown) from it — and
-      # npm install trusts the incomplete lock (npm/cli#4828). Resolve fresh.
-      - run: rm -f package-lock.json && npm install
+      - run: npm ci --ignore-scripts
+      - run: node --test *.test.js
       - run: npm run build
-      # Requires repo secrets: CLOUDFLARE_API_TOKEN (Workers Scripts:Edit) and CLOUDFLARE_ACCOUNT_ID
-      - name: Deploy
-        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: docs-site
-          command: deploy
-          # The action's bundled default (wrangler 3.x) predates wrangler.jsonc
-          # support and dies with "Missing entry-point". Match docs-site/package.json.
-          #
-          # Must stay outside the miniflare -> sharp libvips advisory range, which
-          # covers wrangler 4.16.0-4.113.0 (ALP-190). 4.114.0 is the lowest release
-          # that clears it, but package.json's caret resolves to 4.115.0 and the
-          # build step above deletes the lockfile, so CI tests 4.115.0. Pinning the
-          # deploy lower than what the suites run would be skew for no benefit.
-          wranglerVersion: "4.115.0"
+      - name: Deploy tested site with the locked Wrangler
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: ./node_modules/.bin/wrangler deploy --config ./wrangler.jsonc
       # Ping the Bing/IndexNow index (feeds Copilot citations) with every URL
       # from both sitemaps. The key file is served from the site root; failed
       # pings never fail the deploy.

@@ -12,6 +12,7 @@ waits on a download, and a download that fails or hangs leaves the rest of the
 app answering.
 """
 
+import hashlib
 import io
 import os
 import sys
@@ -254,11 +255,26 @@ class NerLoaderTests(unittest.TestCase):
             ner.install()
         fetch.assert_not_called()
 
+    def test_unverified_cached_ner_files_are_never_loaded(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ner._MODEL_FILES:
+                path = root / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(b"unverified")
+            with patch.object(ner, "model_dir", return_value=root), patch.object(ner, "NerModel") as load:
+                self.assertIsNone(ner.get_model())
+                self.assertIn("SHA-256 mismatch", ner.load_error())
+                load.assert_not_called()
+
     def test_ensure_downloaded_passes_a_reporting_tqdm_class(self):
         """The fetch must report progress, and must not use real tqdm."""
         seen = {}
+        self.enterContext(patch.dict(ner._SHA256, {n: hashlib.sha256(b"data").hexdigest() for n in ner._MODEL_FILES}))
 
-        def fake_download(repo, name, local_dir=None, tqdm_class=None):
+        def fake_download(repo, name, local_dir=None, tqdm_class=None, **options):
+            self.assertEqual(options["revision"], ner.REVISION)
             seen[name] = tqdm_class
             target = Path(local_dir) / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -298,8 +314,10 @@ class NerLoaderTests(unittest.TestCase):
         this fails -- which is the point.
         """
         files = {name: b"weights" for name in ner._MODEL_FILES}
+        self.enterContext(patch.dict(ner._SHA256, {n: hashlib.sha256(b).hexdigest() for n, b in files.items()}))
 
-        def fake_download(repo, name, local_dir=None, tqdm_class=None):
+        def fake_download(repo, name, local_dir=None, tqdm_class=None, **options):
+            self.assertEqual(options["revision"], ner.REVISION)
             target = Path(local_dir) / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(files[name])

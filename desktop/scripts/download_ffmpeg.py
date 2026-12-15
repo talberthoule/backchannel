@@ -5,6 +5,7 @@ Windows and Linux desktop bundles ship this binary so audio conversion
 macOS bundles stay ffmpeg-free, matching docs/releasing.md.
 """
 
+import hashlib
 import io
 import sys
 import tarfile
@@ -14,9 +15,14 @@ from pathlib import Path
 
 DEST = Path(__file__).resolve().parent.parent / "ffmpeg"
 
-_BTBN = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
-WINDOWS_URL = f"{_BTBN}/ffmpeg-master-latest-win64-lgpl.zip"
-LINUX_URL = f"{_BTBN}/ffmpeg-master-latest-linux64-lgpl.tar.xz"
+# Month-end releases have a longer retention window than daily releases.
+_RELEASE = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45"
+WINDOWS_URL = f"{_RELEASE}/ffmpeg-N-129410-g7deb6639f9-win64-lgpl.zip"
+LINUX_URL = f"{_RELEASE}/ffmpeg-N-129410-g7deb6639f9-linux64-lgpl.tar.xz"
+SHA256 = {
+    WINDOWS_URL: "b63089a6e0f4f5d15f5e7f84b230277dedbe1d5db23f0ab0b21200589ce58237",
+    LINUX_URL: "0b657db17dd40917b19e8cf79a5c8808f15f1d9c21150d731df4fd9bb6ecba8b",
+}
 
 
 def build_url() -> str | None:
@@ -33,17 +39,17 @@ def binary_name() -> str:
 
 def main() -> None:
     target = DEST / binary_name()
-    if target.exists():
-        print(f"ffmpeg already present at {target}")
-        return
     url = build_url()
     if url is None:
         print("no bundled ffmpeg for this platform; skipping")
         return
     DEST.mkdir(parents=True, exist_ok=True)
     print(f"downloading {url}")
-    with urllib.request.urlopen(url) as resp:
-        payload = io.BytesIO(resp.read())
+    with urllib.request.urlopen(url, timeout=120) as resp:
+        archive = resp.read(200 * 1024 * 1024)
+    if hashlib.sha256(archive).hexdigest() != SHA256[url]:
+        raise ValueError("FFmpeg archive SHA-256 mismatch")
+    payload = io.BytesIO(archive)
     if url.endswith(".zip"):
         with zipfile.ZipFile(payload) as zf:
             binary = next(n for n in zf.namelist() if n.endswith("bin/ffmpeg.exe"))
@@ -55,15 +61,15 @@ def main() -> None:
                 (DEST / "LICENSE.txt").write_bytes(zf.read(license_member))
     else:
         with tarfile.open(fileobj=payload, mode="r:xz") as tf:
-            binary = next(m for m in tf.getmembers() if m.name.endswith("bin/ffmpeg"))
+            binary = next(m for m in tf.getmembers() if m.isfile() and m.name.endswith("/bin/ffmpeg"))
             binary.name = binary_name()
-            tf.extract(binary, DEST, filter="tar")  # "tar" keeps the +x bit
+            tf.extract(binary, DEST, filter="data")
             license_member = next(
-                (m for m in tf.getmembers() if m.name.endswith("LICENSE.txt")), None
+                (m for m in tf.getmembers() if m.isfile() and m.name.endswith("/LICENSE.txt")), None
             )
             if license_member:
                 license_member.name = "LICENSE.txt"
-                tf.extract(license_member, DEST, filter="tar")
+                tf.extract(license_member, DEST, filter="data")
     print(f"extracted ffmpeg to {target}")
 
 

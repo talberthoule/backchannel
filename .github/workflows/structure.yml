@@ -50,14 +50,16 @@ jobs:
     continue-on-error: true
     steps:
       - name: Check out the head
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           path: head
 
       - name: Check out the base
         if: github.event_name == 'pull_request'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
 
@@ -69,9 +71,10 @@ jobs:
         if: >-
           github.event_name == 'push' &&
           github.event.before != '0000000000000000000000000000000000000000'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         continue-on-error: true
         with:
+          persist-credentials: false
           ref: ${{ github.event.before }}
           path: base
 
@@ -85,20 +88,18 @@ jobs:
           # would break it, so declare the dependency rather than inherit it.
           sudo apt-get update -qq
           sudo apt-get install -y -qq libgtk-3-0t64 || sudo apt-get install -y -qq libgtk-3-0
-          curl -fsSL -o /tmp/sentrux \
-            "https://github.com/sentrux/sentrux/releases/download/${SENTRUX_VERSION}/sentrux-linux-x86_64"
-          chmod +x /tmp/sentrux
-          sudo mv /tmp/sentrux /usr/local/bin/sentrux
-          sentrux --version
-
-      - name: Install language plugins
-        run: |
-          set -euo pipefail
-          sentrux plugin add-standard
-          # Logged because .sentrux/baseline.json pins plugin versions and the
-          # registry can move: if the metrics ever shift unexpectedly, compare
-          # this list against plugin_versions in the baseline first.
-          sentrux plugin list
+          cd "$RUNNER_TEMP"
+          release="https://github.com/sentrux/sentrux/releases/download/$SENTRUX_VERSION"
+          curl -fsSL -o sentrux "$release/sentrux-linux-x86_64"
+          echo "3237f80fe20d54aad4deefa8a143f0d60543bb5d2d6ad891eb42432f155725a6  sentrux" | sha256sum --check -
+          curl -fsSL -o grammars.tar.gz "$release/grammars-linux-x86_64.tar.gz"
+          echo "8849f1eb07df3f6d4ea1ed422d8dee4b9b79a250682fa5646675dae466554454  grammars.tar.gz" | sha256sum --check -
+          mkdir -p "$HOME/.sentrux/plugins" "$RUNNER_TEMP/bin"
+          tar -xzf grammars.tar.gz -C "$HOME/.sentrux/plugins"
+          install -m 755 sentrux "$RUNNER_TEMP/bin/sentrux"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/sentrux" --version
+          "$RUNNER_TEMP/bin/sentrux" plugin list
 
       - name: Rules check
         working-directory: head

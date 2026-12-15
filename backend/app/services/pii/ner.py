@@ -14,6 +14,7 @@ and reports the gap in its status; nothing falls back to a cloud call.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -30,7 +31,20 @@ logger = logging.getLogger(__name__)
 
 MODEL_REPO = "Xenova/bert-base-NER"
 MODEL_DIR_NAME = "bert-base-NER"
-_MODEL_FILES = ("onnx/model_quantized.onnx", "vocab.txt", "config.json")
+REVISION = "8e892123e8b7c2c0c2bd1dcb598b7d244c4e53aa"
+_SHA256 = {
+    "onnx/model_quantized.onnx": "caaee70a5518ec7f9e46e5308fcc9263a8c227703a9ce46cf61c69a552349648",
+    "vocab.txt": "eeaa9875b23b04b4c54ef759d03db9d1ba1554838f8fb26c5d96fa551df93d02",
+    "config.json": "a73a2eccc921bbdea95a94b49a157d3694b5c2abbae7a6f3000e14404a9c31a8",
+}
+_MODEL_FILES = tuple(_SHA256)
+
+
+def _verify(path: Path, name: str) -> None:
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if digest != _SHA256[name]:
+        raise ValueError(f"PII model SHA-256 mismatch for {name}. Reinstall the local model.")
 
 # Tokens per model call; BERT's window is 512 and speech turns are short.
 MAX_TOKENS = 256
@@ -88,7 +102,7 @@ def _remote_total() -> int:
 
         total = 0
         for name in _MODEL_FILES:
-            meta = get_hf_file_metadata(hf_hub_url(MODEL_REPO, name))
+            meta = get_hf_file_metadata(hf_hub_url(MODEL_REPO, name, revision=REVISION))
             total += int(meta.size or 0)
         return total
     except Exception:  # noqa: BLE001 - a missing denominator is not a failure
@@ -105,7 +119,12 @@ def ensure_downloaded() -> Path:
     """
     root = model_dir()
     if is_installed():
-        return root
+        try:
+            for name in _MODEL_FILES:
+                _verify(root / name, name)
+            return root
+        except ValueError:
+            logger.warning("Replacing unverified NER files from the pinned revision")
     from huggingface_hub import hf_hub_download
 
     root.mkdir(parents=True, exist_ok=True)
@@ -117,10 +136,13 @@ def ensure_downloaded() -> Path:
         hf_hub_download(
             MODEL_REPO,
             name,
+            revision=REVISION,
             local_dir=str(root),
+            force_download=(root / name).exists(),
             tqdm_class=model_downloads.reporter_for(DOWNLOAD_KEY, base=done, total=total),
         )
-        done += (root / name).stat().st_size if (root / name).is_file() else 0
+        _verify(root / name, name)
+        done += (root / name).stat().st_size
         model_downloads.advance(DOWNLOAD_KEY, done, total)
     return root
 
@@ -300,6 +322,9 @@ def get_model(download: bool = False) -> "NerModel | None":
             if not is_installed():
                 _record(None, "The on-device NER model is not installed.")
                 return None
+            if not download:
+                for name in _MODEL_FILES:
+                    _verify(root / name, name)
             model = NerModel(root)
             _record(model, None)
             logger.info("On-device NER model loaded from %s", root)

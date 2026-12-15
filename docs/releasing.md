@@ -462,6 +462,32 @@ survives another platform's failure. Retry only pending platforms. Conflicting
 immutable metadata requires investigation. The coordinator updates GitHub
 notes once every platform has valid metadata.
 
+### Verify build inputs
+
+The protected jobs run the publisher, release notes and signing configuration
+from the reviewed controller commit. Keep the release notes in that commit
+identical to the notes for the tag. Only the SHA-256-checked platform archive
+crosses from the build job. The publisher installs Python 3.12 wheels from
+`desktop/requirements-publisher.txt` with hash checking enabled.
+
+When refreshing a dependency, update its version and SHA-256 together.
+Check both static LGPL archives from the same month-end
+[FFmpeg build](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases),
+the [PostgreSQL artifacts](https://repo.maven.apache.org/maven2/io/zonky/test/postgres/)
+for every platform, or all three files from one
+[NER revision](https://huggingface.co/Xenova/bert-base-NER/tree/8e892123e8b7c2c0c2bd1dcb598b7d244c4e53aa).
+Verify the bytes before unpacking. Run the affected suites and native
+archive checks on the supported platforms. For a publisher dependency,
+verify wheel resolution on each runner.
+
+```bash
+python -m pip download --only-binary=:all: --require-hashes -r desktop/requirements-publisher.txt
+```
+
+The website uses its own committed npm lockfile. After dependency changes
+run `npm ci --ignore-scripts`, `node --test *.test.js` and `npm run build`
+in `docs-site`. Production deploys use the locked Wrangler binary.
+
 ### Verify a tagged build without publishing
 
 The manual workflow defaults to `mode=verify`. This mode builds the selected
@@ -522,8 +548,9 @@ Both checkouts start at the workflow commit on `master` without persisting
 Git credentials. Before running release code, the build verifies that the
 annotated tag resolves to the expected commit and that the commit belongs
 to the history of this workflow revision. It detaches at that exact SHA.
-The protected publisher checks out the validated SHA from the build output.
-Moving the tag cannot redirect publication to a different script.
+The build also checks that the tagged release notes match the controller.
+The protected publisher checks out only the workflow commit on `master`.
+It uses the validated tag commit as the archive's source identity.
 
 Each handoff uses a non-secret Actions cache entry keyed by platform, run,
 attempt, commit and SHA-256. A fresh protected runner restores only that

@@ -86,6 +86,12 @@ jobs:
           [[ "$actual_commit" == "$EXPECTED_COMMIT" ]]
           [[ "$GITHUB_REF" == refs/heads/master ]]
           git merge-base --is-ancestor "$actual_commit" "$GITHUB_SHA"
+          notes=".github/release-notes/$RELEASE_REF.md"
+          git cat-file -e "$actual_commit:$notes"
+          git diff --quiet "$actual_commit" "$GITHUB_SHA" -- "$notes" || {
+            echo "::error::Tagged notes differ from the publisher's release notes"
+            exit 1
+          }
           git checkout --detach "$actual_commit"
           echo "source_commit=$actual_commit" >> "$GITHUB_OUTPUT"
           tagger_date="$(git for-each-ref --format='%(taggerdate:iso-strict)' "refs/tags/$RELEASE_REF")"
@@ -173,13 +179,6 @@ jobs:
           path: controller
           persist-credentials: false
 
-      - name: Checkout release source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ needs.build-macos.outputs.source_commit }}
-          path: source
-          persist-credentials: false
-
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
@@ -189,7 +188,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install signing dependency
-        run: pip install "cryptography>=41.0.0"
+        run: 'python -m pip install --require-hashes --only-binary=:all: -r controller/desktop/requirements-publisher.txt'
 
       - name: Restore exact macOS handoff
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -206,7 +205,7 @@ jobs:
         run: echo "$BUNDLE_SHA256  release-assets/Backchannel-macos-arm64.zip" | shasum -a 256 -c -
 
       - name: Publish verified macOS platform
-        working-directory: source
+        working-directory: controller
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -219,7 +218,7 @@ jobs:
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
           PUBLISHED_AT: ${{ needs.build-macos.outputs.published_at }}
         shell: pwsh
-        run: ./scripts/publish_release_platform.ps1 -Version $env:RELEASE_REF -Commit $env:EXPECTED_COMMIT -PublishedAt $env:PUBLISHED_AT -PlatformId macos-arm64 -AssetPath ../controller/release-assets/Backchannel-macos-arm64.zip -SigningMode Remote -Confirm:$false
+        run: ./scripts/publish_release_platform.ps1 -Version $env:RELEASE_REF -Commit $env:EXPECTED_COMMIT -PublishedAt $env:PUBLISHED_AT -PlatformId macos-arm64 -AssetPath release-assets/Backchannel-macos-arm64.zip -SigningMode Remote -Confirm:$false
 
   cleanup-macos:
     needs: [build-macos, publish-macos]
@@ -296,6 +295,12 @@ jobs:
           [[ "$actual_commit" == "$EXPECTED_COMMIT" ]]
           [[ "$GITHUB_REF" == refs/heads/master ]]
           git merge-base --is-ancestor "$actual_commit" "$GITHUB_SHA"
+          notes=".github/release-notes/$RELEASE_REF.md"
+          git cat-file -e "$actual_commit:$notes"
+          git diff --quiet "$actual_commit" "$GITHUB_SHA" -- "$notes" || {
+            echo "::error::Tagged notes differ from the publisher's release notes"
+            exit 1
+          }
           git checkout --detach "$actual_commit"
           echo "source_commit=$actual_commit" >> "$GITHUB_OUTPUT"
           tagger_date="$(git for-each-ref --format='%(taggerdate:iso-strict)' "refs/tags/$RELEASE_REF")"
@@ -404,13 +409,6 @@ jobs:
           path: controller
           persist-credentials: false
 
-      - name: Checkout release source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ needs.build-windows.outputs.source_commit }}
-          path: source
-          persist-credentials: false
-
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
@@ -421,7 +419,7 @@ jobs:
 
       - name: Install signing dependency
         shell: bash
-        run: pip install "cryptography>=41.0.0"
+        run: 'python -m pip install --require-hashes --only-binary=:all: -r controller/desktop/requirements-publisher.txt'
 
       - name: Restore exact Windows handoff
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -438,7 +436,7 @@ jobs:
         run: echo "$BUNDLE_SHA256  release-assets/Backchannel-windows-x64.zip" | sha256sum -c -
 
       - name: Publish verified Windows platform
-        working-directory: source
+        working-directory: controller
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -451,7 +449,7 @@ jobs:
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
           PUBLISHED_AT: ${{ needs.build-windows.outputs.published_at }}
         shell: pwsh
-        run: ./scripts/publish_release_platform.ps1 -Version $env:RELEASE_REF -Commit $env:EXPECTED_COMMIT -PublishedAt $env:PUBLISHED_AT -PlatformId windows-x64 -AssetPath ../controller/release-assets/Backchannel-windows-x64.zip -SigningMode Remote -Confirm:$false
+        run: ./scripts/publish_release_platform.ps1 -Version $env:RELEASE_REF -Commit $env:EXPECTED_COMMIT -PublishedAt $env:PUBLISHED_AT -PlatformId windows-x64 -AssetPath release-assets/Backchannel-windows-x64.zip -SigningMode Remote -Confirm:$false
 
   cleanup-windows:
     needs: [build-windows, publish-windows]
@@ -524,6 +522,12 @@ jobs:
           [[ "$actual_commit" == "$EXPECTED_COMMIT" ]]
           [[ "$GITHUB_REF" == refs/heads/master ]]
           git merge-base --is-ancestor "$actual_commit" "$GITHUB_SHA"
+          notes=".github/release-notes/$RELEASE_REF.md"
+          git cat-file -e "$actual_commit:$notes"
+          git diff --quiet "$actual_commit" "$GITHUB_SHA" -- "$notes" || {
+            echo "::error::Tagged notes differ from the publisher's release notes"
+            exit 1
+          }
           git checkout --detach "$actual_commit"
           echo "source_commit=$actual_commit" >> "$GITHUB_OUTPUT"
           tagger_date="$(git for-each-ref --format='%(taggerdate:iso-strict)' "refs/tags/$RELEASE_REF")"
@@ -595,13 +599,6 @@ jobs:
           path: controller
           persist-credentials: false
 
-      - name: Checkout release source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ needs.build-linux.outputs.source_commit }}
-          path: source
-          persist-credentials: false
-
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
@@ -612,7 +609,7 @@ jobs:
 
       - name: Install signing dependency
         shell: bash
-        run: pip install "cryptography>=41.0.0"
+        run: 'python -m pip install --require-hashes --only-binary=:all: -r controller/desktop/requirements-publisher.txt'
 
       - name: Restore exact Linux handoff
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -629,7 +626,7 @@ jobs:
         run: echo "$BUNDLE_SHA256  release-assets/Backchannel-linux-x64.tar.gz" | sha256sum -c -
 
       - name: Publish verified Linux platform
-        working-directory: source
+        working-directory: controller
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -642,7 +639,7 @@ jobs:
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
           PUBLISHED_AT: ${{ needs.build-linux.outputs.published_at }}
         shell: pwsh
-        run: ./scripts/publish_release_platform.ps1 -Version $env:RELEASE_REF -Commit $env:EXPECTED_COMMIT -PublishedAt $env:PUBLISHED_AT -PlatformId linux-x64 -AssetPath ../controller/release-assets/Backchannel-linux-x64.tar.gz -SigningMode Remote -Confirm:$false
+        run: ./scripts/publish_release_platform.ps1 -Version $env:RELEASE_REF -Commit $env:EXPECTED_COMMIT -PublishedAt $env:PUBLISHED_AT -PlatformId linux-x64 -AssetPath release-assets/Backchannel-linux-x64.tar.gz -SigningMode Remote -Confirm:$false
 
   cleanup-linux:
     needs: [build-linux, publish-linux]

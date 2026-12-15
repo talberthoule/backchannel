@@ -257,15 +257,17 @@ class ReleaseContractTests(unittest.TestCase):
                 self.assertIn("group: backchannel-r2-publish", publish)
                 self.assertIn("cancel-in-progress: false", publish)
                 self.assertNotIn("ref: ${{ inputs.release_ref }}", WORKFLOW)
-                self.assertIn("ref: ${{ needs.build-%s.outputs.source_commit }}" % platform, publish)
-                self.assertEqual(publish.count("persist-credentials: false"), 2)
+                self.assertNotIn("path: source", publish)
+                self.assertNotIn("working-directory: source", publish)
+                self.assertRegex(publish, r"Publish verified [^\n]+\n        working-directory: controller")
+                self.assertEqual(publish.count("persist-credentials: false"), 1)
                 self.assertEqual(build.count("persist-credentials: false"), 2)
-                self.assertIn('pip install "cryptography>=41.0.0"', publish)
+                self.assertIn("pip install --require-hashes --only-binary=:all: -r controller/desktop/requirements-publisher.txt", publish)
                 self.assertEqual(publish.count("publish_release_platform.ps1"), 1)
                 self.assertIn("-SigningMode Remote", publish)
                 self.assertIn("-PlatformId %s " % spec["id"], publish)
                 self.assertIn(
-                    "-AssetPath ../controller/release-assets/%s " % spec["archive"],
+                    "-AssetPath release-assets/%s " % spec["archive"],
                     publish,
                 )
 
@@ -332,11 +334,12 @@ class ReleaseContractTests(unittest.TestCase):
                 ) + spec["build_steps"]:
                     with self.subTest(value=value):
                         self.assertIn(value, build)
+                self.assertIn('git diff --quiet "$actual_commit" "$GITHUB_SHA" -- "$notes"', build)
                 self.assertEqual(build.count("uses: actions/checkout@"), 2)
                 self.assertEqual(build.count("uses: actions/cache/save@"), 1)
                 self.assertNotIn("actions/cache/restore@", build)
 
-                self.assertEqual(publish.count("uses: actions/checkout@"), 2)
+                self.assertEqual(publish.count("uses: actions/checkout@"), 1)
                 self.assertEqual(publish.count("uses: actions/cache/restore@"), 1)
                 self.assertNotIn("actions/cache/save@", publish)
                 self.assertIn(
