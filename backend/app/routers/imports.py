@@ -5,7 +5,9 @@ import uuid
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from collections import deque
 from collections.abc import Callable
+from contextlib import aclosing
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile
@@ -18,7 +20,7 @@ from app.services.nemotron_diarization import diarize_import
 from app.models import CallSegment, Speaker, TranscriptEntry
 from app.services.pii import shield
 from app.services.audio_store import SegmentAudioWriter
-from app.services.batch_transcriber import TranscriptionError
+from app.services.batch_transcriber import BatchTranscriber, TranscriptionError
 from app.services.file_parsing import parse_docx, parse_markdown, parse_text
 from app.services.audio_utils import convert_to_pcm16
 from app.services.uploads import IMPORT_SECONDS, read_document, stage_audio
@@ -126,6 +128,45 @@ def _unconfirmed_speaker(auto_id: str, established: set[str] | None) -> bool:
     return is_unknown_auto_speaker(auto_id) or (established is not None and auto_id not in established)
 
 
+async def _ordered_transcriptions(segments, transcriber, cancel_check):
+    """Keep only a small window in flight. Only the consumer touches the DB."""
+    from app.services.openai_transcriber import OpenAIChatTranscriber, OpenAITranscriber
+
+    cloud = isinstance(transcriber, (BatchTranscriber, OpenAITranscriber, OpenAIChatTranscriber))
+    limit = 3 if cloud else 1
+    pending = deque()
+    source = iter(segments)
+
+    async def recognize(segment):
+        if cancel_check:
+            cancel_check()
+        try:
+            # Each provider adapter rechecks the audio privacy lock on dispatch.
+            return await transcriber.transcribe_segment(segment.pcm_bytes)
+        except TranscriptionError as exc:
+            logger.warning("Audio import segment failed (%s)", type(exc).__name__)
+            return None
+
+    try:
+        while True:
+            if cancel_check:
+                cancel_check()
+            while len(pending) < limit:
+                item = next(source, None)
+                if item is None:
+                    break
+                pending.append((item, asyncio.create_task(recognize(item[0]))))
+            if not pending:
+                return
+            item, task = pending.popleft()
+            yield item, await task
+    finally:
+        for _, task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*(task for _, task in pending), return_exceptions=True)
+
+
 async def _persist_diarized_segments(
     segments: list[tuple[DiarizedSegment, bool, dict[str, str]]],
     session_id: uuid.UUID,
@@ -137,71 +178,64 @@ async def _persist_diarized_segments(
     established: set[str] | None = None,
 ) -> int:
     count = 0
-    for seg, local_track, auto_speaker_map in segments:
-        if cancel_check:
-            cancel_check()
-        try:
-            text = await transcriber.transcribe_segment(seg.pcm_bytes)
-        except TranscriptionError as exc:
-            # Keep import best-effort: a failed segment is skipped, not fatal.
-            logger.warning(f"Audio import: segment transcription failed: {exc}")
-            continue
-        if not text:
-            continue
-        if cancel_check:
-            cancel_check()
-        text = await shield.protect_text(db, session_id, text)
+    async with aclosing(_ordered_transcriptions(segments, transcriber, cancel_check)) as results:
+        async for (seg, local_track, auto_speaker_map), text in results:
+            if not text:
+                continue
+            if cancel_check:
+                cancel_check()
+            text = await shield.protect_text(db, session_id, text)
 
-        local_speaker = resolve_live_mic_speaker(seg.speaker_id, speakers, local_track)
-        unknown_speaker = _unconfirmed_speaker(seg.speaker_id, established)
-        if (
-            established is None
-            and not local_speaker
-            and not unknown_speaker
-            and should_skip_import_ghost_speaker_segment(
-                seg.speaker_id, auto_speaker_map, speakers, seg.pcm_bytes, text
-            )
-        ):
-            continue
+            local_speaker = resolve_live_mic_speaker(seg.speaker_id, speakers, local_track)
+            unknown_speaker = _unconfirmed_speaker(seg.speaker_id, established)
+            if (
+                established is None
+                and not local_speaker
+                and not unknown_speaker
+                and should_skip_import_ghost_speaker_segment(
+                    seg.speaker_id, auto_speaker_map, speakers, seg.pcm_bytes, text
+                )
+            ):
+                continue
 
-        mapped_speaker = (
-            None
-            if local_speaker or unknown_speaker
-            else resolve_existing_auto_speaker(seg.speaker_id, auto_speaker_map, speakers)
-        )
-        if local_speaker:
-            speaker_id_str = str(local_speaker.id)
-        elif unknown_speaker:
-            speaker_id_str = None
-        elif mapped_speaker:
-            speaker_id_str = str(mapped_speaker.id)
-        else:
-            color = _SPEAKER_COLORS[len(speakers) % len(_SPEAKER_COLORS)]
-            new_speaker = Speaker(
-                session_id=session_id,
-                name=f"Participant {len(speakers) + 1}",
-                color=color,
-                is_user=False,
-                speaker_type="external",
+            mapped_speaker = (
+                None
+                if local_speaker or unknown_speaker
+                else resolve_existing_auto_speaker(seg.speaker_id, auto_speaker_map, speakers)
             )
-            db.add(new_speaker)
-            await db.flush()
-            speakers.append(new_speaker)
-            auto_speaker_map[seg.speaker_id] = str(new_speaker.id)
-            speaker_id_str = str(new_speaker.id)
+            if local_speaker:
+                speaker_id_str = str(local_speaker.id)
+            elif unknown_speaker:
+                speaker_id_str = None
+            elif mapped_speaker:
+                speaker_id_str = str(mapped_speaker.id)
+            else:
+                color = _SPEAKER_COLORS[len(speakers) % len(_SPEAKER_COLORS)]
+                new_speaker = Speaker(
+                    session_id=session_id,
+                    name=f"Participant {len(speakers) + 1}",
+                    color=color,
+                    is_user=False,
+                    speaker_type="external",
+                )
+                db.add(new_speaker)
+                await db.flush()
+                speakers.append(new_speaker)
+                auto_speaker_map[seg.speaker_id] = str(new_speaker.id)
+                speaker_id_str = str(new_speaker.id)
 
-        seq = await get_next_sequence(session_id, db)
-        db.add(
-            TranscriptEntry(
-                session_id=session_id,
-                text=text,
-                sequence=seq,
-                speaker_id=uuid.UUID(speaker_id_str) if speaker_id_str else None,
+            seq = await get_next_sequence(session_id, db)
+            db.add(
+                TranscriptEntry(
+                    session_id=session_id,
+                    text=text,
+                    sequence=seq,
+                    speaker_id=uuid.UUID(speaker_id_str) if speaker_id_str else None,
+                )
             )
-        )
-        count += 1
-        if entry_callback:
-            entry_callback(count)
+            count += 1
+            if entry_callback:
+                entry_callback(count)
     return count
 
 
@@ -220,10 +254,11 @@ async def _transcribe_audio_diarized(
     cancel_check: Callable[[], None] | None = None,
     entry_callback: Callable[[int], None] | None = None,
     commit: bool = True,
+    stored_recording: bool = False,
 ) -> int:
     """Transcribe audio using diarization pipeline. Returns count of entries created."""
     # Convert to PCM16 16kHz mono
-    if isinstance(file_bytes, Path):
+    if isinstance(file_bytes, Path) and not stored_recording:
         pcm_data = await asyncio.to_thread(
             convert_to_pcm16, file_bytes, source_format, max_seconds=IMPORT_SECONDS
         )
@@ -232,6 +267,7 @@ async def _transcribe_audio_diarized(
     else:
         pcm_data = await asyncio.to_thread(convert_to_pcm16, file_bytes, source_format)
 
+    del file_bytes
     if persist_audio:
         await _persist_import_audio(pcm_data, session_id, db)
 
@@ -247,6 +283,8 @@ async def _transcribe_audio_diarized(
             registry = SpeakerRegistry(threshold=runtime_config.speaker_similarity_threshold)
         diarizer = await asyncio.to_thread(create_diarizer, runtime_config.effective_live_diarizer, registry=registry)
         segments = await _diarize_pcm(pcm_data, diarizer, cancel_check)
+        del diarizer
+    del pcm_data
     transcription_config = await get_transcription_runtime_config(db)
     transcriber = create_transcriber(
         model_id or transcription_config.batch_model_id,
@@ -278,8 +316,8 @@ async def _transcribe_audio_diarized(
 
 
 async def _transcribe_split_audio_diarized(
-    mic_file_bytes: bytes,
-    system_file_bytes: bytes,
+    mic_file_bytes: bytes | Path,
+    system_file_bytes: bytes | Path,
     session_id: uuid.UUID,
     db: AsyncSession,
     model_id: str,
@@ -292,8 +330,6 @@ async def _transcribe_split_audio_diarized(
     entry_callback: Callable[[int], None] | None = None,
     commit: bool = True,
 ) -> int:
-    mic_pcm = await asyncio.to_thread(convert_to_pcm16, mic_file_bytes, "wav")
-    system_pcm = await asyncio.to_thread(convert_to_pcm16, system_file_bytes, "wav")
     mic_diarizer = await asyncio.to_thread(create_diarizer, runtime_config.effective_live_diarizer, registry=mic_registry)
     system_diarizer = await asyncio.to_thread(create_diarizer, runtime_config.effective_live_diarizer, registry=remote_registry)
     transcription_config = await get_transcription_runtime_config(db)
@@ -310,15 +346,20 @@ async def _transcribe_split_audio_diarized(
     ordered_segments = []
     emitted_order = 0
     tracks = (
-        (mic_pcm, mic_diarizer, True, mic_auto_speaker_map),
-        (system_pcm, system_diarizer, False, remote_auto_speaker_map),
+        (mic_file_bytes, mic_diarizer, True, mic_auto_speaker_map),
+        (system_file_bytes, system_diarizer, False, remote_auto_speaker_map),
     )
-    for pcm, diarizer, local_track, speaker_map in tracks:
+    for source, diarizer, local_track, speaker_map in tracks:
+        if cancel_check:
+            cancel_check()
+        pcm = await asyncio.to_thread(convert_to_pcm16, source, "wav")
         for segment in await _diarize_pcm(pcm, diarizer, cancel_check):
             ordered_segments.append(
                 (segment.start_sample or 0, emitted_order, segment, local_track, speaker_map)
             )
             emitted_order += 1
+        del pcm
+    del tracks, diarizer, mic_diarizer, system_diarizer
 
     ordered_segments.sort(key=lambda item: (item[0], item[1]))
     count = await _persist_diarized_segments(

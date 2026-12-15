@@ -9,10 +9,9 @@ credentials' root of trust without sharing their key.
 Decode path (``reveal_map``): the session's token-to-value map, decrypted on
 demand. Only ``shield.reveal_text`` calls it.
 
-Both paths go through an in-process cache per session. The application is a
-single process, every write lands in the cache before the transaction ends,
-and the cache is dropped when a session is deleted, so a cached map is never
-stale for longer than one request.
+Keep a bounded working set. Readers and pending writes share the same
+vault until the last in-flight operation finishes. Eviction never removes
+the redaction and egress protections owned by a meeting.
 """
 
 from __future__ import annotations
@@ -26,6 +25,8 @@ import logging
 import re
 import threading
 import uuid
+import weakref
+from collections import OrderedDict
 from dataclasses import dataclass, field
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -68,7 +69,12 @@ class _SessionVault:
     saved_variants: list[tuple[str, str]] = field(default_factory=list)
 
 
-_vaults: dict[uuid.UUID, _SessionVault] = {}
+_CACHE_LIMIT = 32
+_vaults: OrderedDict[uuid.UUID, _SessionVault] = OrderedDict()
+_active = weakref.WeakValueDictionary()
+# A flush can precede commit by the duration of an entire import. Keep
+# pending ordinals visible even if other meetings fill the working set.
+_writes = weakref.WeakKeyDictionary()
 _lock = threading.Lock()
 _fernet: Fernet | None = None
 _lookup_key: bytes | None = None
@@ -116,10 +122,14 @@ def decrypt(ciphertext: str) -> str:
 
 def _vault(session_id: uuid.UUID) -> _SessionVault:
     with _lock:
-        vault = _vaults.get(session_id)
+        vault = _active.get(session_id)
         if vault is None:
             vault = _SessionVault()
-            _vaults[session_id] = vault
+            _active[session_id] = vault
+        _vaults[session_id] = vault
+        _vaults.move_to_end(session_id)
+        if len(_vaults) > _CACHE_LIMIT:
+            _vaults.popitem(last=False)
         return vault
 
 
@@ -130,6 +140,8 @@ async def _ensure_loaded(db: AsyncSession, session_id: uuid.UUID) -> _SessionVau
     result = await db.execute(select(PiiVaultEntry).where(PiiVaultEntry.session_id == session_id))
     rows = list(result.scalars().all())
     with _lock:
+        if _active.get(session_id) is not vault:
+            raise ValueError("PII Shield session changed. Nothing was sent.")
         if not vault.loaded:
             for row in rows:
                 vault.by_hmac[row.value_hmac] = row.token
@@ -181,7 +193,7 @@ async def ensure_egress_values(session_id: uuid.UUID, db: AsyncSession | None = 
             spellings = list(cached.saved_variants)
         decoded, variants = await asyncio.to_thread(_restore_egress_values, canonical, spellings)
         with _lock:
-            if _vaults.get(session_id) is not cached:
+            if _active.get(session_id) is not cached:
                 raise ValueError("PII Shield session changed. Nothing was sent.")
             for token, value in decoded.items():
                 known_values.remember(session_id, value, _category_of(token))
@@ -217,6 +229,11 @@ async def token_for(db: AsyncSession, session_id: uuid.UUID, category: str, valu
         value_encrypted=encrypt(value.strip()),
     )
     db.add(row)
+    if isinstance(db, AsyncSession):
+        transaction = db.sync_session.get_transaction()
+        if transaction is not None:
+            with _lock:
+                _writes.setdefault(transaction, {})[session_id] = vault
     try:
         await db.flush()
     except IntegrityError:
@@ -224,6 +241,7 @@ async def token_for(db: AsyncSession, session_id: uuid.UUID, category: str, valu
         # our row, reload, and use theirs.
         await db.rollback()
         with _lock:
+            _active.pop(session_id, None)
             _vaults.pop(session_id, None)
         vault = await _ensure_loaded(db, session_id)
         found = vault.by_hmac.get(digest)
@@ -263,7 +281,7 @@ async def reveal_map(db: AsyncSession, session_id: uuid.UUID) -> dict[str, str]:
         missing = [(k, v) for k, v in vault.by_token.items() if k not in vault.revealed]
     decoded = await asyncio.to_thread(lambda: {key: decrypt(blob) for key, blob in missing})
     with _lock:
-        if _vaults.get(session_id) is not vault:
+        if _active.get(session_id) is not vault:
             return {}
         for token, value in decoded.items():
             if value:  # An unreadable entry must still fail the strict egress check.
@@ -282,8 +300,13 @@ def forget(session_id: uuid.UUID | None = None) -> None:
     with _lock:
         if session_id is None:
             _vaults.clear()
+            _active.clear()
+            _writes.clear()
         else:
             _vaults.pop(session_id, None)
+            _active.pop(session_id, None)
+            for held in _writes.values():
+                held.pop(session_id, None)
         known_values.forget(session_id)
 
 

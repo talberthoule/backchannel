@@ -24,7 +24,8 @@ from app.schemas import (
     TokenUsageSummaryOut,
 )
 from app.services.agents.orchestrator import get_live_orchestrator
-from app.services.audio_echo import build_echo_cancelled_mix
+from app.services.audio_echo import cached_mix
+from app.services.audio_store import stored_audio_path
 from app.services.briefing_synthesis import agent_model_id
 from app.services.llm import LLMModelNotSelected
 from app.services.meeting_context import normalize_meeting_type
@@ -162,39 +163,27 @@ async def get_segment_audio(
     segment = result.scalar_one_or_none()
     if not segment or not segment.audio_path:
         raise HTTPException(404, "No stored audio for this segment")
-    path = data_dir() / segment.audio_path
-    if not path.exists():
-        raise HTTPException(404, "Stored audio file is missing")
-
-    if not raw and segment.mic_audio_path and segment.system_audio_path:
-        mic_path = data_dir() / segment.mic_audio_path
-        system_path = data_dir() / segment.system_audio_path
-        cleaned = path.with_name(f"{path.stem}_clean.wav")
-        if mic_path.exists() and system_path.exists():
-            try:
-                # Rebuild if the cache predates either source track.
-                stale = (
-                    not cleaned.exists()
-                    or cleaned.stat().st_mtime < max(
-                        mic_path.stat().st_mtime, system_path.stat().st_mtime
-                    )
-                )
-                if stale:
-                    await run_in_threadpool(
-                        build_echo_cancelled_mix, mic_path, system_path, cleaned
-                    )
-                path = cleaned
-            except Exception as exc:
-                # A failed mixdown must not cost the user their recording.
-                logger.warning(
-                    "Echo cancellation failed for session %s segment %s; "
-                    "serving the original mix: %s",
-                    session_id,
-                    segment_number,
-                    exc,
-                )
-
+    path = await run_in_threadpool(
+        _playback_file, segment.audio_path, segment.mic_audio_path, segment.system_audio_path, raw
+    )
     return FileResponse(path, media_type="audio/wav")
+
+
+def _playback_file(mixed, mic, system, raw):
+    root = data_dir()
+    path = stored_audio_path(root, mixed)
+    if path is None:
+        raise HTTPException(404, "Stored audio file is missing")
+    if raw or not mic or not system:
+        return path
+    try:
+        mic_path = stored_audio_path(root, mic)
+        system_path = stored_audio_path(root, system)
+        if mic_path and system_path:
+            return cached_mix(mic_path, system_path, path.with_name(f"{path.stem}_clean.wav"))
+    except Exception as exc:
+        logger.warning("Mixdown failed (%s), serving original recording", type(exc).__name__)
+    return path
 
 
 @router.delete("/{session_id}", status_code=204)

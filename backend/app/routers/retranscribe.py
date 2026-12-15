@@ -14,6 +14,7 @@ from app.services.diarizer_runtime import get_diarizer_runtime_config
 from app.services.llm import registry_entry
 from app.services.privacy import is_local_model
 from app.services.transcription_runtime import audio_lock_reason
+from app.services.audio_store import stored_audio_path
 from app.services.secrets import data_dir
 from app.services.transcription_readiness import local_asr_status
 from app.services.speaker_diarizer import SpeakerRegistry
@@ -29,11 +30,7 @@ class RetranscribeIn(BaseModel):
 
 
 def _stored_audio_path(relative_path: str | None):
-    if not relative_path:
-        return None
-    root = data_dir().resolve()
-    path = (root / relative_path).resolve()
-    return path if path.is_relative_to(root) and path.is_file() else None
+    return stored_audio_path(data_dir(), relative_path)
 
 
 async def _transcribe_stored_segments(
@@ -65,8 +62,8 @@ async def _transcribe_stored_segments(
         system_path = await asyncio.to_thread(_stored_audio_path, segment.system_audio_path)
         if mic_path and system_path:
             total += await _transcribe_split_audio_diarized(
-                await asyncio.to_thread(mic_path.read_bytes),
-                await asyncio.to_thread(system_path.read_bytes),
+                mic_path,
+                system_path,
                 session_id,
                 db,
                 model_id=model_id,
@@ -81,20 +78,22 @@ async def _transcribe_stored_segments(
             mixed_path = await asyncio.to_thread(_stored_audio_path, segment.audio_path)
             if mixed_path:
                 total += await _transcribe_audio_diarized(
-                    await asyncio.to_thread(mixed_path.read_bytes),
+                    mixed_path,
                     "wav",
                     session_id,
                     db,
                     model_id=model_id,
+                    stored_recording=True,
                     **job_kwargs,
                 )
             elif mic_path:
                 total += await _transcribe_audio_diarized(
-                    await asyncio.to_thread(mic_path.read_bytes),
+                    mic_path,
                     "wav",
                     session_id,
                     db,
                     model_id=model_id,
+                    stored_recording=True,
                     registry=mic_registry,
                     auto_speaker_map=mic_speaker_map,
                     runtime_config=runtime_config,
@@ -103,11 +102,12 @@ async def _transcribe_stored_segments(
                 )
             elif system_path:
                 total += await _transcribe_audio_diarized(
-                    await asyncio.to_thread(system_path.read_bytes),
+                    system_path,
                     "wav",
                     session_id,
                     db,
                     model_id=model_id,
+                    stored_recording=True,
                     registry=remote_registry,
                     auto_speaker_map=remote_speaker_map,
                     runtime_config=runtime_config,

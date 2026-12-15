@@ -245,13 +245,8 @@ async def _run_audio_pipeline(
             0, state.diarization_backlog_bytes - len(item.pcm_bytes)
         )
         if isinstance(getattr(orchestrator, "activity", None), ActivityRegistry):
-            asyncio.create_task(
-                orchestrator.activity.update_call(
-                    diarization={
-                        "queued": max(0, len(pending_enqueued_at)),
-                        "shed": state.diarization_frames_dropped,
-                    }
-                )
+            orchestrator.activity.queue_diarization(
+                queued=len(pending_enqueued_at), shed=state.diarization_frames_dropped
             )
 
     async def _flush_system_track_at_stop() -> None:

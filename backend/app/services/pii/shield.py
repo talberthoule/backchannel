@@ -154,6 +154,7 @@ async def is_enabled() -> bool:
 
 # ── Roster: the session's own people plus the user's protected terms ───────
 
+_ROSTER_LIMIT = 32
 _roster_cache: dict[uuid.UUID, tuple[float, list[RosterEntry]]] = {}
 
 
@@ -212,6 +213,12 @@ async def session_roster(db: AsyncSession, session_id: uuid.UUID, settings: Shie
         category = token[1:token.index("_")]
         if category in _ROSTER_CATEGORIES:
             add(value, category)
+    for sid, (added, _) in list(_roster_cache.items()):
+        if now - added >= ROSTER_TTL_SECONDS:
+            del _roster_cache[sid]
+    _roster_cache.pop(session_id, None)
+    if len(_roster_cache) >= _ROSTER_LIMIT:
+        del _roster_cache[next(iter(_roster_cache))]
     _roster_cache[session_id] = (now, entries)
     return entries
 

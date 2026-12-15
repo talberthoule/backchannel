@@ -58,6 +58,8 @@ truth rig rather than from theory.
 from __future__ import annotations
 
 import logging
+import tempfile
+import threading
 import wave
 from pathlib import Path
 
@@ -463,6 +465,31 @@ def write_wav(path: Path, samples: np.ndarray, rate: int) -> None:
         w.setsampwidth(2)
         w.setframerate(rate)
         w.writeframes(np.rint(samples).astype(np.int16).tobytes())
+
+
+# Fixed lock stripes bound bookkeeping even for many recordings. Hold a
+# synchronous lock inside the worker so cancelling a request cannot let a
+# second worker publish a competing file while the first is still running.
+_mix_locks = tuple(threading.Lock() for _ in range(32))
+
+
+def cached_mix(mic: Path, system: Path, output: Path) -> Path:
+    with _mix_locks[hash(output) % len(_mix_locks)]:
+        sources = (mic, system)
+        stamps = tuple(p.stat().st_mtime_ns for p in sources)
+        if output.is_symlink():
+            raise ValueError("Unexpected link in the playback cache")
+        if output.is_file() and output.stat().st_mtime_ns >= max(stamps):
+            return output
+        with tempfile.NamedTemporaryFile(dir=output.parent, suffix=".wav", delete=False) as handle:
+            temporary = Path(handle.name)
+        try:
+            build_echo_cancelled_mix(mic, system, temporary)
+            if stamps != tuple(p.stat().st_mtime_ns for p in sources):
+                raise ValueError("Source track changed during mixdown")
+            return temporary.replace(output)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def build_echo_cancelled_mix(mic_path: Path, system_path: Path, out_path: Path) -> Path:

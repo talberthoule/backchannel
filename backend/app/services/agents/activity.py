@@ -185,6 +185,9 @@ class ActivityRegistry:
     async def _emit_after(self, delay: float):
         try:
             await asyncio.sleep(delay)
+            # Changes during socket I/O need their own trailing snapshot.
+            if self._pending_emit is asyncio.current_task():
+                self._pending_emit = None
             await self._send()
         except asyncio.CancelledError:
             pass
@@ -264,6 +267,25 @@ class ActivityRegistry:
             await self.emit(force=state in {"blocked", "failing"})
 
     async def update_call(self, **sections: dict):
+        force = self._apply_call(sections)
+        if force is not None:
+            await self.emit(force=force)
+
+    def queue_diarization(self, *, queued: int, shed: int):
+        """Coalesce queue changes without blocking the audio worker on a socket."""
+        force = self._apply_call({"diarization": {"queued": queued, "shed": shed}})
+        if force is None:
+            return
+        if self._pending_emit and not self._pending_emit.done():
+            if not force:
+                return
+            self._pending_emit.cancel()
+        delay = 0 if force else max(0, self.coalesce_seconds - (monotonic() - self._last_emit_at))
+        self._pending_emit = asyncio.create_task(self._emit_after(delay))
+
+    def _apply_call(self, sections: dict) -> bool | None:
+        if all(self._call[name].items() >= values.items() for name, values in sections.items()):
+            return None
         was_degraded = self._call["degraded"]
         for name, values in sections.items():
             self._call[name].update(values)
@@ -286,7 +308,7 @@ class ActivityRegistry:
             reasons.append("Live captions are reconnecting and may be delayed.")
         self._call["degraded_reasons"] = reasons
         self._call["degraded"] = bool(reasons)
-        await self.emit(force=was_degraded != self._call["degraded"])
+        return was_degraded != self._call["degraded"]
 
     async def close(self):
         await self.emit(force=True)

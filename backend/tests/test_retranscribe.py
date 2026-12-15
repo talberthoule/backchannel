@@ -507,6 +507,7 @@ class SplitTrackRetranscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(4, total)
         self.assertEqual(2, transcribe.await_count)
         calls = transcribe.await_args_list
+        self.assertEqual((root / paths[0].mic_audio_path, root / paths[0].system_audio_path), calls[0].args[:2])
         self.assertIs(calls[0].kwargs["mic_registry"], calls[1].kwargs["mic_registry"])
         self.assertIs(
             calls[0].kwargs["mic_auto_speaker_map"],
@@ -558,11 +559,12 @@ class SplitTrackRetranscriptionTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(1, total)
         transcribe.assert_awaited_once_with(
-            b"mixed",
+            mixed.resolve(),
             "wav",
             session_id,
             ANY,
             model_id="model",
+            stored_recording=True,
         )
 
     async def test_missing_split_file_falls_back_to_complete_mixed_audio(self):
@@ -601,11 +603,12 @@ class SplitTrackRetranscriptionTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(1, total)
         transcribe.assert_awaited_once_with(
-            b"mixed",
+            mixed.resolve(),
             "wav",
             session_id,
             ANY,
             model_id="model",
+            stored_recording=True,
         )
 
 

@@ -58,6 +58,30 @@ class LeakDetectionTests(unittest.IsolatedAsyncioTestCase):
         await vault.token_for(db, sid, PHONE, "555-867-5309")
         await vault.token_for(db, sid, PERSON, "Ann")  # too short to judge
 
+    async def test_pruning_caches_preserves_pending_writes_and_leak_detection(self):
+        from sqlalchemy.ext.asyncio import AsyncSession
+
+        sid = uuid.uuid4()
+        async with AsyncSession() as db:
+            with (
+                patch.object(vault, "_CACHE_LIMIT", 2),
+                patch.object(shield, "_ROSTER_LIMIT", 2),
+                patch.object(shield, "_roster_cache", {}),
+                patch.object(db, "execute", _fake_db().execute),
+                patch.object(db, "flush", AsyncMock()),
+            ):
+                await vault.token_for(db, sid, ORG, "Still Protected")
+                for _ in range(5):
+                    await shield.session_roster(_fake_db(), uuid.uuid4(), shield.ShieldSettings())
+                self.assertEqual(len(vault._vaults), 2)
+                self.assertEqual(len(shield._roster_cache), 2)
+                self.assertNotIn(sid, vault._vaults)
+                self.assertEqual(await vault.token_for(db, sid, ORG, "Next Company"), "[ORG_2]")
+                self.assertIn(("Still Protected", ORG), egress.find_leaks("Still Protected"))
+                self.assertNotIn("Still Protected", redaction.redact_text("Still Protected"))
+        shield.forget_session(sid)
+        self.assertEqual(egress.find_leaks("Still Protected"), [])
+
     async def test_known_values_are_found_by_word_and_by_digits(self):
         await self._seed()
         leaks = egress.find_leaks("Call Sarah Connor at 555 867 5309 or sarah@cyberdyne.com about Cyberdyne.")

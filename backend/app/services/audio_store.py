@@ -24,6 +24,16 @@ def audio_file_path(session_id: uuid.UUID | str, segment_number: int, track: str
     return data_dir() / "audio" / str(session_id) / f"segment_{segment_number}{suffix}.wav"
 
 
+def stored_audio_path(root: Path, relative: str | None) -> Path | None:
+    if not relative:
+        return None
+    root = root.resolve()
+    path = (root / relative).resolve()
+    if path.suffix.lower() == ".wav" and path.is_relative_to(root) and path.is_file():
+        return path
+    return None
+
+
 def cleanup_orphan_track_audio(referenced_paths: set[str]) -> int:
     """Remove auxiliary track WAVs left unreferenced by an interrupted call."""
     root = data_dir()

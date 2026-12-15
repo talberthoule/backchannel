@@ -64,10 +64,12 @@ class TranscriptionJob:
     def complete(self) -> None:
         self.status = "completed"
         self.segments_done = self.total_segments
+        _retire(self)
 
     def fail(self, message: str) -> None:
         self.status = "failed"
         self.error = message
+        _retire(self)
 
     def cancel(self) -> None:
         if self.status in ACTIVE_STATUSES:
@@ -76,11 +78,25 @@ class TranscriptionJob:
 
     def mark_canceled(self) -> None:
         self.status = "canceled"
+        _retire(self)
 
 
 # ponytail: one process owns the desktop API; persist jobs if multi-worker or
 # restart recovery becomes a requirement.
 _jobs: dict[uuid.UUID, TranscriptionJob] = {}
+_HISTORY_LIMIT = 128
+
+
+def _retire(job: TranscriptionJob) -> None:
+    if _jobs.get(job.session_id) is not job:
+        return
+    # Order by finish time so a long job can still be polled after completion.
+    _jobs.pop(job.session_id)
+    _jobs[job.session_id] = job
+    if len(_jobs) > _HISTORY_LIMIT:
+        finished = [sid for sid, saved in _jobs.items() if saved.status not in ACTIVE_STATUSES]
+        for sid in finished[:-_HISTORY_LIMIT]:
+            del _jobs[sid]
 
 
 def create_job(
