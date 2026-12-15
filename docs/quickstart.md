@@ -142,10 +142,11 @@ alembic upgrade head
 alembic downgrade -1
 ```
 
-Note that the app also runs `Base.metadata.create_all()` and a
-column-patching step on startup (`backend/app/main.py`), so a fresh database
-works without running Alembic manually. Migrations matter for tracked schema
-history and downgrades.
+A fresh install creates its tables, repairs missing columns and adds indexes
+on startup. On an empty database, `alembic upgrade head` also creates the
+current schema and records the revision. On a versioned database it applies
+the pending migrations. Back up the database before a downgrade. The app
+restores missing indexes on its next startup.
 
 ## Tests and checks
 

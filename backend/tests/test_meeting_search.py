@@ -90,6 +90,22 @@ class MeetingSearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([h.meetings for h in hits], [2, 2])
         self.assertEqual(len((await self.search(mode="recurring")).matches), 2)
 
+    async def test_branch_filters_retain_visibility_priority_and_literal_wildcards(self):
+        visible = Question(session=self.one, question="Plan", answered=True, answer_summary="Cost 20%_",
+                           rationale="Cost alternate", source_context="Cost context")
+        pending = Question(session=self.one, question="Cost", needs_followup=True,
+                           followup_question="Check terms", answered=True)
+        self.db.add_all([
+            visible, pending,
+            Question(session=self.one, question="Other", answered=False, answer_summary="Cost hidden",
+                     needs_followup=False, followup_question="Cost hidden"),
+        ])
+        hits = (await self.search("cost")).matches
+        self.assertEqual({row.snippet for row in hits}, {"Cost", "Cost 20%_"})
+        self.assertFalse((await self.search("cost", "questions")).matches)
+        self.assertEqual((await self.search("terms", "questions")).matches[0].id, pending.id)
+        self.assertEqual((await self.search("20%_")).matches[0].id, visible.id)
+
     async def test_stable_pages_and_validation(self):
         first = await self.search(limit=1)
         last = await self.search(limit=1, offset=1)

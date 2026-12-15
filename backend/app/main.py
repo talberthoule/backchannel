@@ -351,10 +351,13 @@ async def _cleanup_orphan_audio(referenced: set[str]) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app import indexes_029
+
     with runtime_activity.track("startup schema"):
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
             await _add_missing_columns(conn)
+            await conn.run_sync(indexes_029.install)
             referenced = await _referenced_audio_paths(conn)
         await _cleanup_orphan_audio(referenced)
 

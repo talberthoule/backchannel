@@ -1,13 +1,15 @@
 """Search stored, shielded meeting text locally. No provider or vault lookups."""
 
 import uuid
+from weakref import WeakKeyDictionary
 from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import case, func, literal, select, text, union_all
+from sqlalchemy import case, func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.indexes_029 import HAS_ICU
 from app.models import Question, Session, TranscriptEntry
 
 
@@ -84,24 +86,37 @@ def _recurrences(use_icu):
     )
 
 
+def _all_insights(query, use_icu):
+    # Filter the actual indexed columns first. Pick the first visible hit
+    # for the snippet only after filtering, never search a computed CASE.
+    columns = (
+        (Question.question, None),
+        (Question.answer_summary, Question.answered),
+        (Question.followup_question, Question.needs_followup),
+        (Question.rationale, None),
+        (Question.source_context, None),
+    )
+    choices = []
+    for column, visible in columns:
+        match = _matches(column, query, use_icu)
+        choices.append((match if visible is None else visible & match, column))
+    body = case(*choices[:-1], else_=Question.source_context)
+    return _rows("insight", Question, body, Question.created_at, Question.item_type).where(
+        Question.dismissed.is_(False), or_(*(match for match, _ in choices))
+    )
+
+
 def _insights(mode, query, use_icu):
+    if mode == "all":
+        return _all_insights(query, use_icu)
     if mode == "recurring":
-        return _recurrences(use_icu)
+        rows = _recurrences(use_icu)
+        return rows.where(_matches(Question.question, query, use_icu)) if query else rows
+
+    followup = Question.needs_followup.is_(True) & (Question.followup_question != "")
     body = Question.question
     if mode == "questions":
-        body = case(
-            (Question.needs_followup.is_(True) & (Question.followup_question != ""), Question.followup_question),
-            else_=body,
-        )
-    elif mode == "all" and query:
-        # A hit in the answer must land on the card that contains it.
-        body = case(
-            (_matches(Question.question, query, use_icu), Question.question),
-            (Question.answered & _matches(Question.answer_summary, query, use_icu), Question.answer_summary),
-            (Question.needs_followup & _matches(Question.followup_question, query, use_icu), Question.followup_question),
-            (_matches(Question.rationale, query, use_icu), Question.rationale),
-            else_=Question.source_context,
-        )
+        body = case((followup, Question.followup_question), else_=body)
     rows = _rows("insight", Question, body, Question.created_at, Question.item_type).where(
         Question.dismissed.is_(False)
     )
@@ -109,27 +124,30 @@ def _insights(mode, query, use_icu):
         rows = rows.where(
             Question.item_type == "question", Question.answered.is_(False) | Question.needs_followup.is_(True)
         )
-    elif mode == "commitments":
-        rows = rows.where(Question.item_type == "action_item")
-    return rows
+        if query:
+            rows = rows.where(
+                (followup & _matches(Question.followup_question, query, use_icu))
+                | (followup.is_not(True) & _matches(Question.question, query, use_icu))
+            )
+        return rows
+    rows = rows.where(Question.item_type == "action_item")
+    return rows.where(_matches(Question.question, query, use_icu)) if query else rows
 
 
 def _statement(search, use_icu=False):
     if search.mode == "all":
         rows = _rows("meeting", Session, Session.name, Session.created_at)
         if search.query:
+            transcripts = _rows("transcript", TranscriptEntry, TranscriptEntry.text, TranscriptEntry.timestamp)
             rows = union_all(
-                rows,
-                _rows("transcript", TranscriptEntry, TranscriptEntry.text, TranscriptEntry.timestamp),
+                rows.where(_matches(Session.name, search.query, use_icu)),
+                transcripts.where(_matches(TranscriptEntry.text, search.query, use_icu)),
                 _insights(search.mode, search.query, use_icu),
             )
     else:
         rows = _insights(search.mode, search.query, use_icu)
     hits = rows.subquery()
-    stmt = select(hits)
-    if search.query:
-        stmt = stmt.where(_matches(hits.c.body, search.query, use_icu))
-    return stmt.order_by(
+    return select(hits).order_by(
         hits.c.date.desc(), hits.c.session_id, hits.c.kind, hits.c.at, hits.c.id,
     ).offset(search.offset).limit(search.limit + 1)
 
@@ -140,14 +158,22 @@ def _snippet(body: str, query: str) -> str:
     return ("..." if start else "") + body[start:end] + ("..." if len(body) > end else "")
 
 
+_icu_by_engine = WeakKeyDictionary()
+
+
+async def _use_icu(db):
+    # Match the expression indexes for ASCII and Unicode searches alike.
+    # Some desktop databases use --no-locale and ship without ICU.
+    engine = db.get_bind().engine
+    if engine.dialect.name != "postgresql":
+        return False
+    if engine not in _icu_by_engine:
+        _icu_by_engine[engine] = bool(await db.scalar(HAS_ICU))
+    return _icu_by_engine[engine]
+
+
 async def search_meetings(db: AsyncSession, search: MeetingSearch) -> MeetingResults:
-    # Desktop initializes Postgres with --no-locale, where lower() only
-    # folds ASCII. Use the built-in Unicode collation when available.
-    use_icu = False
-    if (not search.query.isascii() or search.mode == "recurring") and db.get_bind().dialect.name == "postgresql":
-        use_icu = bool(await db.scalar(text(
-            "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_collation WHERE collname = 'und-x-icu')"
-        )))
+    use_icu = await _use_icu(db) if search.query or search.mode == "recurring" else False
     rows = (await db.execute(_statement(search, use_icu))).mappings().all()
     return MeetingResults(
         matches=[

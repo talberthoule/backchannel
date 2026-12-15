@@ -198,7 +198,12 @@ On startup the backend (`backend/app/main.py`):
    manual migration step
 2. Runs `_add_missing_columns()` to patch older local databases with
    columns `create_all` will not add
-3. Seeds agent configurations (`backend/app/services/seed_agents.py`)
+3. Restores missing database indexes. PostgreSQL uses trigram indexes on
+   searchable meeting text when available. If the extension is missing,
+   startup attempts to install it in a new private schema. Without the
+   extension or installation permission, search still works. No administrator
+   grant is required for this fallback.
+4. Seeds agent configurations (`backend/app/services/seed_agents.py`)
 
 Alembic migrations exist under `backend/alembic/` for tracked schema
 history (`alembic upgrade head`), but the startup patching is part of

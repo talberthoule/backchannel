@@ -2,9 +2,10 @@ import asyncio
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import pool
+from sqlalchemy import inspect, pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+from app import indexes_029
 from app.models import Base
 
 config = context.config
@@ -24,7 +25,18 @@ def run_migrations_offline():
 def do_run_migrations(connection):
     context.configure(connection=connection, target_metadata=target_metadata)
     with context.begin_transaction():
-        context.run_migrations()
+        # Early revisions assumed tables created by the application (notably
+        # speakers before 004). Use the same bootstrap as startup only on an
+        # empty schema targeting head. Never stamp an existing installation.
+        if (
+            context.get_revision_argument() == context.get_head_revision()
+            and not inspect(connection).get_table_names()
+        ):
+            Base.metadata.create_all(connection)
+            indexes_029.install(connection)
+            context.get_context().stamp(context.script, context.get_head_revision())
+        else:
+            context.run_migrations()
 
 
 async def run_async_migrations():
