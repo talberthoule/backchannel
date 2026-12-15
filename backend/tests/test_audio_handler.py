@@ -8,13 +8,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, call, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import numpy as np
 
 from app.models import CallSegment, TranscriptEntry
 from app.services.agents.orchestrator import AgentOrchestrator
-from app.ws import audio_handler, audio_messages
+from app.ws import audio_handler, audio_messages, audio_persistence
 from app.ws.audio_pipeline import _AudioPipelineState
 from app.ws.audio_handler import (
     _decode_audio_frame,
@@ -306,14 +306,7 @@ class AudioPipelineOrderingTests(unittest.IsolatedAsyncioTestCase):
         never = asyncio.Event()
         queue = asyncio.Queue()
         pending = deque()
-        writers = {
-            track: MagicMock(
-                append=MagicMock(
-                    side_effect=lambda _pcm, track=track: events.append(track)
-                )
-            )
-            for track in ("mixed", "mic", "system")
-        }
+        writers = MagicMock(append=AsyncMock(side_effect=lambda *_: events.append("queued")))
         # The real state object, not a hand-rolled double: a stand-in silently
         # drifts from _AudioPipelineState, and a field added to production code
         # then raises AttributeError here before the gateway is ever reached,
@@ -353,7 +346,7 @@ class AudioPipelineOrderingTests(unittest.IsolatedAsyncioTestCase):
                 await task
 
         self.assertEqual(
-            ["mixed", "mic", "system", "gateway"],
+            ["queued", "gateway"],
             events,
         )
         self.assertEqual([True], gateway_saw_queued_frame)
@@ -368,10 +361,7 @@ class AudioPipelineOrderingTests(unittest.IsolatedAsyncioTestCase):
     async def test_persists_before_gateway_and_stops_worker_before_finalize(self):
         events = []
         segment_id = uuid.uuid4()
-        writers = {
-            track: MagicMock(append=MagicMock(side_effect=lambda pcm, track=track: events.append(track)))
-            for track in ("mixed", "mic", "system")
-        }
+        writers = MagicMock(append=AsyncMock(side_effect=lambda *_: events.append("queued")))
         websocket = MagicMock(
             send_json=AsyncMock(),
             receive=AsyncMock(
@@ -401,7 +391,7 @@ class AudioPipelineOrderingTests(unittest.IsolatedAsyncioTestCase):
         async def finalize(*_args, **kwargs):
             events.append("finalize")
             self.assertEqual(segment_id, kwargs["call_segment_id"])
-            self.assertIs(writers, kwargs["audio_writers"])
+            self.assertIs(writers.finish.return_value, kwargs["audio_paths"])
             self.assertEqual("system-diarizer", kwargs["sys_diarizer"])
             self.assertEqual("skip_analysis", kwargs["drain_mode"])
 
@@ -427,9 +417,7 @@ class AudioPipelineOrderingTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(
             [
-                "mixed",
-                "mic",
-                "system",
+                "queued",
                 "gateway",
                 ("worker", b"\x01\x02"),
                 "worker_stopped",
@@ -816,6 +804,16 @@ class FinalizeCallDrainModeTests(unittest.IsolatedAsyncioTestCase):
             stats={"jobs": 0, "emitted": 0, "failed": 0},
         )
 
+        audio_paths = asyncio.get_running_loop().create_future()
+        original_execute = db.execute
+
+        async def execute(statement):
+            if statement._for_update_arg is not None:
+                self.assertTrue(audio_paths.done(), "disk I/O under the session row lock")
+            return await original_execute(statement)
+
+        db.execute = execute
+        asyncio.get_running_loop().call_soon(audio_paths.set_result, {"audio_path": "old-call.wav"})
         with (
             patch("app.ws.audio_handler.async_session", return_value=db),
             patch("app.ws.audio_persistence.flush_diarizer_segments", return_value=[]),
@@ -826,10 +824,12 @@ class FinalizeCallDrainModeTests(unittest.IsolatedAsyncioTestCase):
                 MagicMock(),
                 orchestrator,
                 transcription_queue,
+                audio_paths=audio_paths,
                 call_segment_id=owned_id,
                 drain_mode="minimal",
             )
 
+        self.assertEqual(owned.audio_path, "old-call.wav")
         self.assertIsNotNone(owned.ended_at)
         self.assertEqual("active", session.state)
         self.assertIsNone(session.ended_at)
@@ -1050,7 +1050,7 @@ class CallSegmentStartTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("app.ws.audio_handler.async_session", return_value=db),
-            patch("app.ws.audio_handler.SegmentAudioWriter", return_value=MagicMock()),
+            patch("app.ws.audio_persistence.SegmentAudioWriter", return_value=MagicMock()),
         ):
             await audio_handler._start_call_segment(session_id)
 
@@ -1069,7 +1069,7 @@ class CallSegmentStartTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("app.ws.audio_handler.async_session", return_value=db),
-            patch("app.ws.audio_handler.SegmentAudioWriter", return_value=MagicMock()),
+            patch("app.ws.audio_persistence.SegmentAudioWriter", return_value=MagicMock()),
         ):
             await audio_handler._start_call_segment(session_id)
 
@@ -1092,7 +1092,7 @@ class CallSegmentStartTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("app.ws.audio_handler.async_session", return_value=db),
             patch(
-                "app.ws.audio_handler.SegmentAudioWriter",
+                "app.ws.audio_persistence.SegmentAudioWriter",
                 side_effect=writers,
             ) as writer_class,
             patch(
@@ -1104,17 +1104,9 @@ class CallSegmentStartTests(unittest.IsolatedAsyncioTestCase):
 
         segment_id, result_writers = result
         self.assertEqual(db.added[0].id, segment_id)
-        self.assertEqual(
-            {"mixed": writers[0], "mic": writers[1], "system": writers[2]},
-            result_writers,
-        )
-        writer_class.assert_has_calls(
-            [
-                call(session_id, 3),
-                call(session_id, 3, track="mic"),
-                call(session_id, 3, track="sys"),
-            ]
-        )
+        self.assertIsInstance(result_writers, audio_persistence.SegmentRecorder)
+        writer_class.assert_called_once_with(session_id, 3)
+        await result_writers.finish()
         self.assertEqual(2, len(db.added))
         segment, marker = db.added
         self.assertIsInstance(segment, CallSegment)
@@ -1138,7 +1130,7 @@ class CallSegmentStartTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("app.ws.audio_handler.async_session", return_value=db),
-            patch("app.ws.audio_handler.SegmentAudioWriter") as writer_class,
+            patch("app.ws.audio_persistence.SegmentAudioWriter") as writer_class,
         ):
             result = await start_call_segment(session_id)
 
@@ -1149,25 +1141,25 @@ class CallSegmentStartTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SegmentAudioPersistenceTests(unittest.TestCase):
-    def test_pre_split_frames_write_all_aligned_files(self):
+    def test_pre_split_frames_write_only_mixed(self):
         writers = {
             "mixed": MagicMock(),
             "mic": MagicMock(),
             "system": MagicMock(),
         }
 
-        audio_handler._append_audio_frames(
+        audio_persistence._append_audio_frames(
             writers,
             (b"mixed", b"mic", b"\x00" * len(b"system")),
             split_track_established=False,
         )
 
         writers["mixed"].append.assert_called_once_with(b"mixed")
-        writers["mic"].append.assert_called_once_with(b"mic")
-        writers["system"].append.assert_called_once_with(b"\x00" * len(b"system"))
+        writers["mic"].append.assert_not_called()
+        writers["system"].append.assert_not_called()
 
     def test_auxiliary_append_failure_keeps_mixed_writer_active(self):
-        self.assertTrue(hasattr(audio_handler, "_append_audio_frames"))
+        self.assertTrue(hasattr(audio_persistence, "_append_audio_frames"))
         writers = {
             "mixed": MagicMock(),
             "mic": MagicMock(),
@@ -1176,7 +1168,7 @@ class SegmentAudioPersistenceTests(unittest.TestCase):
         writers["mic"].append.side_effect = OSError("mic disk error")
 
         with self.assertLogs("app.ws.audio_handler", level="WARNING"):
-            audio_handler._append_audio_frames(
+            audio_persistence._append_audio_frames(
                 writers,
                 (b"mixed", b"mic", b"system"),
             )
@@ -1195,7 +1187,7 @@ class SegmentAudioPersistenceTests(unittest.TestCase):
 
         try:
             with self.assertLogs("app.ws.audio_handler", level="WARNING"):
-                paths = audio_handler._close_audio_writers(
+                paths = audio_persistence._close_audio_writers(
                     writers,
                     split_track_established=True,
                 )
@@ -1207,14 +1199,14 @@ class SegmentAudioPersistenceTests(unittest.TestCase):
         self.assertEqual("audio/sys.wav", paths["system_audio_path"])
 
     def test_split_track_paths_are_retained(self):
-        self.assertTrue(hasattr(audio_handler, "_close_audio_writers"))
+        self.assertTrue(hasattr(audio_persistence, "_close_audio_writers"))
         writers = {
             "mixed": MagicMock(close=MagicMock(return_value="audio/mixed.wav")),
             "mic": MagicMock(close=MagicMock(return_value="audio/mic.wav")),
             "system": MagicMock(close=MagicMock(return_value="audio/sys.wav")),
         }
 
-        paths = audio_handler._close_audio_writers(writers, split_track_established=True)
+        paths = audio_persistence._close_audio_writers(writers, split_track_established=True)
 
         self.assertEqual(
             {
@@ -1226,7 +1218,7 @@ class SegmentAudioPersistenceTests(unittest.TestCase):
         )
 
     def test_mic_only_track_files_are_removed(self):
-        self.assertTrue(hasattr(audio_handler, "_close_audio_writers"))
+        self.assertTrue(hasattr(audio_persistence, "_close_audio_writers"))
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             mic_path = root / "audio" / "mic.wav"
@@ -1241,7 +1233,7 @@ class SegmentAudioPersistenceTests(unittest.TestCase):
             }
 
             with patch("app.ws.audio_persistence.data_dir", return_value=root):
-                paths = audio_handler._close_audio_writers(
+                paths = audio_persistence._close_audio_writers(
                     writers,
                     split_track_established=False,
                 )

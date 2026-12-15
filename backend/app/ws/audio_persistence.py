@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import uuid
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from app.services.audio_store import SegmentAudioWriter
@@ -54,6 +56,8 @@ def _append_audio_frames(
     split_track_established: bool = True,
 ) -> None:
     for track, pcm in zip(("mixed", "mic", "system"), frames):
+        if not split_track_established and track != "mixed":
+            continue
         writer = audio_writers[track]
         if not writer:
             continue
@@ -61,10 +65,83 @@ def _append_audio_frames(
             writer.append(pcm)
         except Exception as exc:
             logger.warning("Disabling %s segment audio persistence: %s", track, type(exc).__name__)
-            try:
-                failed_path = writer.close()
-                if isinstance(failed_path, str):
-                    (data_dir() / failed_path).unlink(missing_ok=True)
-            except Exception:
-                pass
+            _discard_writer(writer)
             audio_writers[track] = None
+
+
+def _discard_writer(writer: SegmentAudioWriter) -> None:
+    try:
+        failed_path = writer.close()
+        if isinstance(failed_path, str):
+            (data_dir() / failed_path).unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
+class SegmentRecorder:
+    """One ordered disk worker per call. Bound outstanding frames without dropping audio."""
+
+    def __init__(self, session_id: uuid.UUID, number: int):
+        self._session_id = session_id
+        self._number = number
+        self._writers = {
+            "mixed": SegmentAudioWriter(session_id, number),
+            "mic": None,
+            "system": None,
+        }
+        self._split = False
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="call-wav")
+        self._slots = asyncio.Semaphore(64)
+        self._closed = False
+
+    def _enable_split(self) -> None:
+        # Before a share starts, mixed == mic. Replay the prefix from disk in
+        # chunks to preserve the sample offsets without holding the call in RAM.
+        self._split = True
+        mixed = self._writers["mixed"]
+        if mixed is None:
+            return  # A failed mixed file cannot provide an aligned prefix.
+        try:
+            self._writers["mic"] = SegmentAudioWriter(self._session_id, self._number, track="mic")
+            self._writers["system"] = SegmentAudioWriter(self._session_id, self._number, track="sys")
+            for chunk in mixed.pcm_chunks():
+                self._writers["mic"].append(chunk)
+                self._writers["system"].append(bytes(len(chunk)))
+        except Exception as exc:
+            logger.warning("Cannot align auxiliary call audio (%s)", type(exc).__name__)
+            for track in ("mic", "system"):
+                writer, self._writers[track] = self._writers[track], None
+                if writer is not None:
+                    _discard_writer(writer)
+
+    def _write(self, frames: tuple[bytes, bytes, bytes], split: bool) -> None:
+        if split and not self._split:
+            self._enable_split()
+        _append_audio_frames(self._writers, frames, self._split)
+
+    def _written(self, future: asyncio.Future) -> None:
+        self._slots.release()
+        if not future.cancelled() and (error := future.exception()) is not None:
+            logger.warning("Could not persist audio frame (%s)", type(error).__name__)
+
+    async def append(self, frames: tuple[bytes, bytes, bytes], split: bool) -> None:
+        await self._slots.acquire()
+        try:
+            if self._closed:
+                raise RuntimeError("Recording already closed")
+            future = asyncio.get_running_loop().run_in_executor(self._executor, self._write, frames, split)
+        except BaseException:
+            self._slots.release()
+            raise
+        future.add_done_callback(self._written)
+
+    def _close(self) -> dict[str, str | None]:
+        return _close_audio_writers(self._writers, self._split)
+
+    def finish(self) -> asyncio.Future[dict[str, str | None]]:
+        """Queue close behind all accepted frames, even if the socket is cancelled."""
+        self._closed = True
+        try:
+            return asyncio.get_running_loop().run_in_executor(self._executor, self._close)
+        finally:
+            self._executor.shutdown(wait=False)

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import uuid
@@ -15,7 +16,6 @@ from app.services.pii import shield
 from app.services.agents.orchestrator import AgentOrchestrator, drain_progress_percent
 from app.services.privacy import admitted_model_ids
 from app.services.session_manager import get_active_directives, get_document_summaries, get_next_sequence
-from app.services.audio_store import SegmentAudioWriter
 from app.services.speaker_assignment import (
     auto_speaker_would_create_new_speaker,
     is_unknown_auto_speaker,
@@ -29,8 +29,7 @@ from app.config import settings
 from app.services.ordered_transcription import OrderedTranscriptionQueue
 from app.services import runtime_activity
 from app.ws.audio_persistence import (
-    _append_audio_frames,
-    _close_audio_writers,
+    SegmentRecorder,
     _flush_remaining_audio,
 )
 from app.ws.audio_pipeline import (
@@ -251,7 +250,7 @@ async def _restore_session_after_refusal(session_id: uuid.UUID) -> str | None:
 
 async def _start_call_segment(
     session_id: uuid.UUID,
-) -> tuple[uuid.UUID, dict[str, SegmentAudioWriter | None]] | None:
+) -> tuple[uuid.UUID, SegmentRecorder] | None:
     async with async_session() as db:
         result = await db.execute(
             select(Session).where(Session.id == session_id).with_for_update()
@@ -276,11 +275,6 @@ async def _start_call_segment(
             started_at=datetime.now(timezone.utc),
         )
         db.add(segment)
-        audio_writers = {
-            "mixed": SegmentAudioWriter(session_id, segment_number),
-            "mic": SegmentAudioWriter(session_id, segment_number, track="mic"),
-            "system": SegmentAudioWriter(session_id, segment_number, track="sys"),
-        }
 
         if last_segment_number is not None:
             sequence = await get_next_sequence(session_id, db)
@@ -297,7 +291,7 @@ async def _start_call_segment(
         session.ended_at = None
 
         await db.commit()
-        return segment_id, audio_writers
+        return segment_id, SegmentRecorder(session_id, segment_number)
 
 
 async def _finalize_call(
@@ -306,7 +300,7 @@ async def _finalize_call(
     diarizer: Any,
     orchestrator: AgentOrchestrator,
     transcription_queue: OrderedTranscriptionQueue,
-    audio_writers: dict[str, SegmentAudioWriter | None] | None = None,
+    audio_paths: asyncio.Future[dict[str, str | None]] | None = None,
     sys_diarizer: Any = None,
     split_track_established: bool = False,
     drain_mode: str = "full",
@@ -417,6 +411,13 @@ async def _finalize_call(
         details=drain_result,
     )
 
+    paths = {}
+    if audio_paths is not None:
+        try:
+            paths = await asyncio.shield(audio_paths)
+        except Exception as exc:
+            logger.warning("Failed to finalize segment audio (%s)", type(exc).__name__)
+
     async with async_session() as db:
         result = await db.execute(
             select(Session).where(Session.id == session_id).with_for_update()
@@ -429,15 +430,8 @@ async def _finalize_call(
         )
         if owned_segment and owned_segment.ended_at is None:
             owned_segment.ended_at = datetime.now(timezone.utc)
-            if audio_writers:
-                try:
-                    for field, path in _close_audio_writers(
-                        audio_writers,
-                        split_track_established,
-                    ).items():
-                        setattr(owned_segment, field, path)
-                except Exception as e:
-                    logger.warning("Failed to finalize segment audio (%s)", type(e).__name__)
+            for field, path in paths.items():
+                setattr(owned_segment, field, path)
 
         newer_open_segment_id = None
         if owned_segment is not None:

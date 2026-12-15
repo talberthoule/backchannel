@@ -11,7 +11,7 @@ from fastapi import WebSocket
 
 from app.services.agents.activity import ActivityRegistry
 from app.services.agents.orchestrator import AgentOrchestrator
-from app.services.audio_store import SegmentAudioWriter
+from app.ws.audio_persistence import SegmentRecorder
 from app.services.ordered_transcription import OrderedTranscriptionQueue
 from app.services.track_mixer import TrackMixer
 from app.ws.audio_messages import _handle_audio_frame, _handle_text_message
@@ -288,7 +288,7 @@ async def _run_audio_pipeline(
     )
 
     call_segment_id: uuid.UUID | None = None
-    audio_writers: dict[str, SegmentAudioWriter | None] | None = None
+    recorder: SegmentRecorder | None = None
 
     try:
         await websocket.send_json(
@@ -337,7 +337,7 @@ async def _run_audio_pipeline(
 
         segment_start = await start_call_segment(session_id)
         if segment_start is not None:
-            call_segment_id, audio_writers = segment_start
+            call_segment_id, recorder = segment_start
 
         while not state.stopped:
             message = await _receive_websocket_message(websocket, session_id)
@@ -350,7 +350,7 @@ async def _run_audio_pipeline(
                     websocket,
                     orchestrator,
                     mixer,
-                    audio_writers,
+                    recorder,
                     diarization_queue,
                     pending_enqueued_at,
                     state,
@@ -381,6 +381,7 @@ async def _run_audio_pipeline(
         except Exception:
             pass
     finally:
+        audio_paths = recorder.finish() if recorder is not None else None
         await _cancel_gateway_reconnect(state)
 
         sys_diarizer = None
@@ -401,7 +402,7 @@ async def _run_audio_pipeline(
             orchestrator,
             transcription_queue,
             call_segment_id=call_segment_id,
-            audio_writers=audio_writers,
+            audio_paths=audio_paths,
             sys_diarizer=sys_diarizer,
             split_track_established=state.split_track_established,
             drain_mode=state.stop_drain_mode if state.stopped else "minimal",

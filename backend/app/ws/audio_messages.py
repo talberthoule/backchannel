@@ -14,8 +14,7 @@ from app.database import async_session
 from app.models import Directive
 from app.services.agents.activity import ActivityRegistry
 from app.services.agents.orchestrator import AgentOrchestrator
-from app.services.audio_store import SegmentAudioWriter
-from app.ws.audio_persistence import _append_audio_frames
+from app.ws.audio_persistence import SegmentRecorder
 from app.ws.audio_runtime import (
     _PCM_BYTES_PER_SECOND,
     _QueuedAudioFrame,
@@ -36,7 +35,7 @@ async def _handle_audio_frame(
     websocket: WebSocket,
     orchestrator: AgentOrchestrator,
     mixer: Any,
-    audio_writers: dict[str, SegmentAudioWriter | None] | None,
+    recorder: SegmentRecorder | None,
     queue: asyncio.Queue[_QueuedAudioFrame | None],
     pending_enqueued_at: deque[float],
     state: Any,
@@ -50,20 +49,13 @@ async def _handle_audio_frame(
         if audio_status_due:
             state.last_audio_status_at = now
 
-        mixed_frames = mixer.add(track, pcm_data)
-        if mixed_frames:
-            mixed, mic, system = mixed_frames
-            if audio_writers:
-                _append_audio_frames(
-                    audio_writers,
-                    (mixed, mic, system),
-                    state.split_track_established,
-                )
-
         state.split_track_established = _split_track_established_after_frame(
-            track,
-            state.split_track_established,
+            track, state.split_track_established,
         )
+        mixed_frames = mixer.add(track, pcm_data)
+        if mixed_frames and recorder is not None:
+            await recorder.append(mixed_frames, state.split_track_established)
+
         enqueued_at = monotonic()
         pending_enqueued_at.append(enqueued_at)
         queue.put_nowait(
@@ -113,7 +105,7 @@ async def _handle_audio_frame(
         if mixed_frames and state.gateway_available:
             state.gateway_available = await _send_gateway_audio(
                 orchestrator,
-                mixed,
+                mixed_frames[0],
             )
         audio_flow = _record_audio_flow(
             state.audio_bytes_by_track,
