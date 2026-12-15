@@ -6,6 +6,11 @@ import i18n, { changeLanguage, ENABLED_LOCALES, SUPPORTED_LOCALES } from "./inde
 const fakeDocument = { documentElement: { lang: "" } };
 globalThis.document = fakeDocument;
 
+test("English is available before any optional language chunk is requested", () => {
+  assert.equal(i18n.hasResourceBundle("en", "translation"), true);
+  assert.equal(i18n.hasResourceBundle("de", "translation"), false);
+});
+
 test("every supplied and validated catalog is active", () => {
   assert.deepEqual([...ENABLED_LOCALES], [...SUPPORTED_LOCALES]);
 });
@@ -48,6 +53,7 @@ test("the public switcher accepts every enabled locale", async () => {
   for (const locale of ENABLED_LOCALES) {
     await changeLanguage(locale);
     assert.equal(i18n.language, locale);
+    assert.equal(i18n.hasResourceBundle(locale, "translation"), true, locale);
   }
   await changeLanguage("en");
 });

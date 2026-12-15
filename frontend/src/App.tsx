@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import i18n from "./i18n";
 import Layout from "./components/Layout";
 import AppOverlays from "./components/AppOverlays";
-import ManagementView, { type AdminTab } from "./components/ManagementView";
+import type { AdminTab } from "./components/ManagementView";
 import WelcomeView from "./components/WelcomeView";
-import PreCallView from "./components/PreCall/PreCallView";
 import ActiveCallView from "./components/ActiveCall/ActiveCallView";
-import PostCallView from "./components/PostCall/PostCallView";
 import { SILENT_AUDIO_LEVEL, startSingleFlight, useAudioCapture } from "./hooks/useAudioCapture";
 import { useWebSocket } from "./hooks/useWebSocket";
 import { reconcileRefusedSession, useSession } from "./hooks/useSession";
@@ -100,6 +98,10 @@ function backgroundPostProcessing(prev: PostProcessingProgress): PostProcessingP
     confirmed: false,
   };
 }
+
+const PreCallView = lazy(() => import("./components/PreCall/PreCallView"));
+const ManagementView = lazy(() => import("./components/ManagementView"));
+const PostCallView = lazy(() => import("./components/PostCall/PostCallView"));
 
 // A drain that outlived the client's patience is still bounded work, so poll
 // briefly rather than forever, and stop the moment it lands.
@@ -1169,7 +1171,9 @@ export default function App() {
       onRefreshGroups={refreshGroups}
       onRefreshSessions={refreshSessions}
     >
-      {renderContent()}
+      <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+        {renderContent()}
+      </Suspense>
       <AppOverlays
         update={desktopUpdate}
         newSessionOpen={showNewSession}

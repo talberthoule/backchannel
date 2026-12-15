@@ -1,19 +1,6 @@
-import i18n from "i18next";
+import i18n, { type BackendModule } from "i18next";
 import { initReactI18next } from "react-i18next";
 import en from "../locales/en/translation.json" with { type: "json" };
-import de from "../locales/de/translation.json" with { type: "json" };
-import fr from "../locales/fr/translation.json" with { type: "json" };
-import es from "../locales/es/translation.json" with { type: "json" };
-import it from "../locales/it/translation.json" with { type: "json" };
-import ptBR from "../locales/pt-BR/translation.json" with { type: "json" };
-import zhCN from "../locales/zh-CN/translation.json" with { type: "json" };
-import ja from "../locales/ja/translation.json" with { type: "json" };
-import ko from "../locales/ko/translation.json" with { type: "json" };
-import nl from "../locales/nl/translation.json" with { type: "json" };
-import ru from "../locales/ru/translation.json" with { type: "json" };
-import pl from "../locales/pl/translation.json" with { type: "json" };
-import tr from "../locales/tr/translation.json" with { type: "json" };
-import ca from "../locales/ca/translation.json" with { type: "json" };
 import {
   ENABLED_LOCALES,
   LANGUAGE_STORAGE_KEY,
@@ -35,21 +22,36 @@ export {
   type SupportedLocale,
 } from "./language.ts";
 
-const resources = {
-  en: { translation: en },
-  de: { translation: de },
-  fr: { translation: fr },
-  es: { translation: es },
-  it: { translation: it },
-  "pt-BR": { translation: ptBR },
-  "zh-CN": { translation: zhCN },
-  ja: { translation: ja },
-  ko: { translation: ko },
-  nl: { translation: nl },
-  ru: { translation: ru },
-  pl: { translation: pl },
-  tr: { translation: tr },
-  ca: { translation: ca },
+// English is the synchronous fallback. The explicit map gives Vite one
+// independently cached chunk per other language and keeps imports bounded.
+const catalogs = {
+  "de": () => import("../locales/de/translation.json", { with: { type: "json" } }),
+  "fr": () => import("../locales/fr/translation.json", { with: { type: "json" } }),
+  "es": () => import("../locales/es/translation.json", { with: { type: "json" } }),
+  "it": () => import("../locales/it/translation.json", { with: { type: "json" } }),
+  "pt-BR": () => import("../locales/pt-BR/translation.json", { with: { type: "json" } }),
+  "zh-CN": () => import("../locales/zh-CN/translation.json", { with: { type: "json" } }),
+  "ja": () => import("../locales/ja/translation.json", { with: { type: "json" } }),
+  "ko": () => import("../locales/ko/translation.json", { with: { type: "json" } }),
+  "nl": () => import("../locales/nl/translation.json", { with: { type: "json" } }),
+  "ru": () => import("../locales/ru/translation.json", { with: { type: "json" } }),
+  "pl": () => import("../locales/pl/translation.json", { with: { type: "json" } }),
+  "tr": () => import("../locales/tr/translation.json", { with: { type: "json" } }),
+  "ca": () => import("../locales/ca/translation.json", { with: { type: "json" } }),
+} satisfies Record<Exclude<SupportedLocale, "en">, () => Promise<unknown>>;
+
+const localeBackend: BackendModule = {
+  type: "backend",
+  init() {},
+  read(language, _namespace, callback) {
+    if (language === "en") return callback(null, en);
+    if (!Object.prototype.hasOwnProperty.call(catalogs, language)) return callback(null, {});
+    const load = catalogs[language as keyof typeof catalogs];
+    void load().then(
+      (module) => callback(null, module.default),
+      (error) => callback(error, false),
+    );
+  },
 };
 
 export const initialLanguage = resolveInitialLanguage({
@@ -58,8 +60,10 @@ export const initialLanguage = resolveInitialLanguage({
   enabled: ENABLED_LOCALES,
 });
 
-void i18n.use(initReactI18next).init({
-  resources,
+export const languageReady = i18n.use(localeBackend).use(initReactI18next).init({
+  resources: { en: { translation: en } },
+  partialBundledLanguages: true,
+  load: "currentOnly",
   lng: initialLanguage,
   fallbackLng: "en",
   supportedLngs: [...SUPPORTED_LOCALES],

@@ -1,9 +1,11 @@
-import SafeMarkdown from "./SafeMarkdown";
+import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   DesktopUpdateController,
   DesktopUpdateStatus,
 } from "../types";
+
+const SafeMarkdown = lazy(() => import("./SafeMarkdown"));
 
 const primaryButton = "min-h-11 rounded-lg bg-brand-teal px-4 py-2 font-body text-sm font-semibold text-white transition-colors motion-reduce:transition-none hover:bg-brand-teal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal-light focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-brand-light-gray-1 disabled:text-brand-mid-gray";
 const secondaryButton = "min-h-11 rounded-lg border border-brand-light-gray-1 px-4 py-2 font-body text-sm font-semibold text-brand-dark-gray transition-colors motion-reduce:transition-none hover:border-brand-teal hover:text-brand-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal-light focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
@@ -162,7 +164,9 @@ function DesktopUpdateBody({ update }: { update: DesktopUpdateController }) {
                 {t("desktopUpdate.reviewIncluded")}
               </summary>
               <div className="chat-markdown mt-3 border-t border-brand-light-gray-1/70 pt-3 font-body text-sm text-brand-dark-gray">
-                <SafeMarkdown>{status.available_notes}</SafeMarkdown>
+                <Suspense fallback={<p className="whitespace-pre-wrap">{status.available_notes}</p>}>
+                  <SafeMarkdown>{status.available_notes}</SafeMarkdown>
+                </Suspense>
               </div>
             </details>
           )}

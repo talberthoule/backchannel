@@ -34,7 +34,6 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import MeetingSearch from "./MeetingSearch";
 import type { MeetingSource, Session, SessionGroup } from "../types";
 import * as api from "../services/api";
 import { useConfirm } from "./ConfirmProvider";
@@ -162,6 +161,8 @@ function usePrefersReducedMotion(): boolean {
 
 // Everything a keyboard can land on inside the drawer, for the focus trap.
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const MeetingSearch = React.lazy(() => import("./MeetingSearch"));
+
 const SIDEBAR_ID = "bc-sidebar";
 
 // ── Pure helpers (exported for tests) ──────────────────────────────────
@@ -1238,16 +1239,18 @@ export default function Layout({
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6">{children}</main>
         {searchOpen && (
-          <MeetingSearch
-            onClose={() => {
-              setSearchOpen(false);
-              if (!isDesktop) requestAnimationFrame(() => hamburgerRef.current?.focus());
-            }}
-            onSelect={(source) => {
-              setSearchOpen(false);
-              onSelectSession(source.session_id, source);
-            }}
-          />
+          <React.Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+            <MeetingSearch
+              onClose={() => {
+                setSearchOpen(false);
+                if (!isDesktop) requestAnimationFrame(() => hamburgerRef.current?.focus());
+              }}
+              onSelect={(source) => {
+                setSearchOpen(false);
+                onSelectSession(source.session_id, source);
+              }}
+            />
+          </React.Suspense>
         )}
       </div>
     </div>

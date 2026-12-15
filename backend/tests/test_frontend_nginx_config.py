@@ -21,6 +21,10 @@ class FrontendNginxConfigTests(unittest.TestCase):
         config = config_path.read_text(encoding="utf-8")
         api_block_match = re.search(r"location /api/ \{(?P<body>.*?)\n    \}", config, flags=re.DOTALL)
 
+        self.assertIn("gzip on;", config)
+        self.assertIn('add_header Cache-Control $asset_cache;', config)
+        self.assertIn('    /index.html "no-cache";', config)
+        self.assertIn("proxy_http_version 1.1;", api_block_match.group("body"))
         self.assertIn("location ^~ /api/integrations {", config)
         self.assertIn("map $http_upgrade $connection_upgrade", config)
         self.assertIn("proxy_set_header Connection $connection_upgrade;", config)

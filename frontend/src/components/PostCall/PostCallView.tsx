@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import i18n from "../../i18n";
 import type { CallSegment, Directive, Document, ModelPricingResponse, PostProcessingProgress, Question, Session, SessionSynthesis, Speaker, TokenUsageSummary, TranscriptEntry } from "../../types";
 import TranscriptReview from "./TranscriptReview";
 import CallAudioPanel from "./CallAudioPanel";
-import MeetingChat from "./MeetingChat";
 import QuestionSummary from "./QuestionSummary";
 import BriefingView from "./BriefingView";
 import OverviewView, { type OverviewTarget } from "./OverviewView";
@@ -80,6 +79,8 @@ function formatFileSize(mimeType: string): string {
 // Overview is the landing worksheet: the executive read over everything the
 // session captured. Insights stays the raw record behind it.
 type Tab = "overview" | "briefing" | "insights" | "transcript" | "chat" | "speakers" | "directives" | "documents" | "tokens";
+
+const MeetingChat = lazy(() => import("./MeetingChat"));
 
 export default function PostCallView({
   searchSource,
@@ -465,7 +466,11 @@ export default function PostCallView({
           initialFilter={insightsFilter}
         />
       )}
-      {activeTab === "chat" && <MeetingChat key={session.id} session={session} history={chatHistory} />}
+      {activeTab === "chat" && (
+        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+          <MeetingChat key={session.id} session={session} history={chatHistory} />
+        </Suspense>
+      )}
       {activeTab === "transcript" && (
         <>
           <CallAudioPanel session={session} segments={segments} onRetranscribed={() => onRetranscribed?.()} />
