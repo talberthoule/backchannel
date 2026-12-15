@@ -124,32 +124,11 @@ def _sync_orchestrator_speaker(orchestrator: AgentOrchestrator, speaker: Speaker
     orchestrator.speakers.append(_speaker_context(speaker))
 
 
-async def _would_create_new_speaker(
-    session_id: uuid.UUID,
-    auto_id: str,
-    auto_speaker_map: dict[str, str],
-) -> bool:
-    if auto_id in auto_speaker_map:
-        return False
-
-    async with async_session() as db:
-        result = await db.execute(
-            select(Speaker).where(Speaker.session_id == session_id).order_by(Speaker.created_at)
-        )
-        speakers = list(result.scalars().all())
-
-    return auto_speaker_would_create_new_speaker(auto_id, auto_speaker_map, speakers)
-
-
-async def _should_defer_new_speaker(
-    session_id: uuid.UUID,
-    auto_id: str,
-    auto_speaker_map: dict[str, str],
-    pcm_bytes: bytes,
-    text: str,
-) -> bool:
-    would_create = await _would_create_new_speaker(session_id, auto_id, auto_speaker_map)
-    return would_create and should_defer_new_speaker_segment(pcm_bytes, text)
+def _should_defer_new_speaker(auto_id, auto_speaker_map, speakers, pcm_bytes, text):
+    return (
+        auto_speaker_would_create_new_speaker(auto_id, auto_speaker_map, speakers)
+        and should_defer_new_speaker_segment(pcm_bytes, text)
+    )
 
 
 def _normalize_speaker_auto_id(auto_id: str) -> tuple[str, bool]:
@@ -481,107 +460,78 @@ def _create_transcript_emitter(
     orchestrator: AgentOrchestrator,
     speaker_rows: list[Speaker],
 ):
-    # Map auto-assigned speaker IDs ("auto_1", "auto_2") to DB Speaker rows
-    auto_speaker_map: dict[str, str] = {}  # "auto_1" -> str(speaker.id)
-    # Also track speaker names for transcript buffer
-    speaker_name_map: dict[str, str] = {}  # str(speaker.id) -> speaker.name
-    speaker_type_map: dict[str, str] = {}  # str(speaker.id) -> team/external
-    # Per-call, because the window is only meaningful within one conversation.
+    auto_speaker_map: dict[str, str] = {}
+    identities = {}
     deduper = build_transcript_deduper(settings)
 
-    async def _resolve_auto_speaker(auto_id: str) -> str | None:
-        """Map diarizer's auto-assigned IDs to DB Speaker rows."""
-        if auto_id in auto_speaker_map:
-            return auto_speaker_map[auto_id]
-
-        async with async_session() as db:
-            result = await db.execute(
-                select(Speaker).where(Speaker.session_id == session_id).order_by(Speaker.created_at)
-            )
-            speakers = list(result.scalars().all())
-
-        mapped_speaker = resolve_existing_auto_speaker(auto_id, auto_speaker_map, speakers)
-        if mapped_speaker:
-            speaker_name_map[str(mapped_speaker.id)] = mapped_speaker.name
-            speaker_type_map[str(mapped_speaker.id)] = mapped_speaker.speaker_type
-            _sync_orchestrator_speaker(orchestrator, mapped_speaker)
-            logger.info("Mapped detected voice to a registered speaker")
-            return str(mapped_speaker.id)
-
-        # No speaker row is auto-assigned to the user without voice enrollment.
-        # First detected voice stays a generic participant.
-
-        # More speakers than registered — auto-create a new Speaker row
-        color = _SPEAKER_COLORS[len(speakers) % len(_SPEAKER_COLORS)]
-        name_prefix = "Remote Participant" if auto_id.startswith("sys_") else "Participant"
-        async with async_session() as db:
-            new_speaker = Speaker(
-                session_id=session_id,
-                name=f"{name_prefix} {len(speakers) + 1}",
-                color=color,
-                is_user=False,
-                speaker_type="external",
-            )
-            db.add(new_speaker)
-            await db.commit()
-            await db.refresh(new_speaker)
-            auto_speaker_map[auto_id] = str(new_speaker.id)
-            speaker_name_map[str(new_speaker.id)] = new_speaker.name
-            speaker_type_map[str(new_speaker.id)] = new_speaker.speaker_type
-            _sync_orchestrator_speaker(orchestrator, new_speaker)
-            logger.info("Created a participant for a new voice")
-            return str(new_speaker.id)
+    async def _speaker(db, auto_id, pcm, text):
+        result = await db.execute(
+            select(Speaker).where(Speaker.session_id == session_id).order_by(Speaker.created_at)
+        )
+        speakers = list(result.scalars().all())
+        if _should_defer_new_speaker(auto_id, auto_speaker_map, speakers, pcm, text):
+            return None
+        # Keep the assignment tentative until the speaker and text commit.
+        existing = resolve_existing_auto_speaker(auto_id, auto_speaker_map.copy(), speakers)
+        if existing:
+            return existing
+        prefix = "Remote Participant" if auto_id.startswith("sys_") else "Participant"
+        speaker = Speaker(
+            session_id=session_id,
+            name=f"{prefix} {len(speakers) + 1}",
+            color=_SPEAKER_COLORS[len(speakers) % len(_SPEAKER_COLORS)],
+            is_user=False,
+            speaker_type="external",
+        )
+        db.add(speaker)
+        await db.flush()
+        return speaker
 
     async def _emit_transcript(speaker_auto_id: str, pcm_bytes: bytes, text: str):
-        """Persist an already-transcribed diarized segment in original audio order."""
-        # Protect the buffer and the stored row before any processing (ALP-352).
-        # Keep diagnostics content-free even when the shield is disabled.
+        """Persist shield values, speaker and transcript in one transaction."""
+        assignment = None
         async with async_session() as db:
             text = await shield.protect_text(db, session_id, text)
-            await db.commit()
-        # Ahead of speaker resolution on purpose: a suppressed twin must not
-        # get as far as auto-creating the phantom speaker it would be
-        # attributed to (ALP-301).
-        if not deduper.admit(text):
-            logger.info("Suppressed duplicate transcript (%d chars)", len(text))
-            return
-        speaker_auto_id, split_track_mic = _normalize_speaker_auto_id(speaker_auto_id)
-        local_mic_speaker = resolve_live_mic_speaker(speaker_auto_id, speaker_rows, split_track_mic)
-        if is_unknown_auto_speaker(speaker_auto_id):
-            speaker_id, speaker_name, speaker_type = None, "Unknown", None
-        elif local_mic_speaker is not None:
-            # Keep the mic ID out of auto_speaker_map so remote ordering remains intact.
-            speaker_id, speaker_name, speaker_type = _speaker_identity(local_mic_speaker)
-        else:
-            if await _should_defer_new_speaker(session_id, speaker_auto_id, auto_speaker_map, pcm_bytes, text):
-                logger.info(
-                    "Deferring short one-off new-speaker segment (%d bytes, %d chars)",
-                    len(pcm_bytes), len(text),
-                )
+            # Suppression precedes speaker creation. Preserve any newly minted
+            # shield tokens for the deduplication window even on early returns.
+            if not deduper.admit(text):
+                await db.commit()
+                logger.info("Suppressed duplicate transcript (%d chars)", len(text))
                 return
-
-            speaker_id = await _resolve_auto_speaker(speaker_auto_id)
-            speaker_name = speaker_name_map.get(speaker_id, "Unknown") if speaker_id else "Unknown"
-            speaker_type = speaker_type_map.get(speaker_id) if speaker_id else None
-
-        async with async_session() as db:
+            auto_id, split_mic = _normalize_speaker_auto_id(speaker_auto_id)
+            mic = resolve_live_mic_speaker(auto_id, speaker_rows, split_mic)
+            if is_unknown_auto_speaker(auto_id):
+                identity = (None, "Unknown", None)
+            elif mic is not None:
+                identity = _speaker_identity(mic)
+            elif auto_id in identities:
+                identity = identities[auto_id]
+            else:
+                assignment = await _speaker(db, auto_id, pcm_bytes, text)
+                if assignment is None:
+                    await db.commit()
+                    logger.info("Deferring short new-speaker segment (%d chars)", len(text))
+                    return
+                identity = _speaker_identity(assignment)
+            speaker_id, speaker_name, speaker_type = identity
             seq = await get_next_sequence(session_id, db)
             entry = TranscriptEntry(
-                session_id=session_id,
-                text=text,
-                sequence=seq,
+                session_id=session_id, text=text, sequence=seq,
                 speaker_id=uuid.UUID(speaker_id) if speaker_id else None,
             )
             db.add(entry)
             await db.commit()
-            await db.refresh(entry)
+            if assignment is not None:
+                auto_speaker_map[auto_id] = speaker_id
+                identities[auto_id] = identity
+                _sync_orchestrator_speaker(orchestrator, assignment)
             transcript_payload = {
                 "id": str(entry.id),
                 "session_id": str(entry.session_id),
                 "text": entry.text,
                 "timestamp": entry.timestamp.isoformat(),
                 "sequence": entry.sequence,
-                "speaker_id": str(entry.speaker_id) if entry.speaker_id else None,
+                "speaker_id": speaker_id,
             }
 
         # Feed transcript to orchestrator for text agents

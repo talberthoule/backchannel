@@ -83,25 +83,29 @@ class NativeImportTests(unittest.IsolatedAsyncioTestCase):
         db = Mock(execute=AsyncMock(return_value=Mock()), commit=AsyncMock())
         db.execute.return_value.scalars.return_value.all.return_value = []
         config = Mock(language="auto", batch_model_id=FLUID)
+        draft = imports.AudioDraft(Mock(), config)
         transcriber = Mock(transcribe_segment=AsyncMock(return_value="Yes, absolutely"))
         with (
             patch.object(imports.settings, "NEMOTRON_DIARIZATION_CLI", "helper"),
             patch.object(imports, "convert_to_pcm16", return_value=pcm),
-            patch.object(imports, "_persist_import_audio"),
+            patch.object(imports, "_stage_wav", return_value=None),
             patch.object(imports, "diarize_import", return_value=segments) as native,
             patch.object(imports, "get_transcription_runtime_config", return_value=config),
             patch.object(imports, "create_transcriber", return_value=transcriber),
             patch.object(imports, "get_next_sequence", return_value=1),
             patch.object(imports.shield, "protect_text", return_value="Yes, absolutely"),
         ):
-            count = await imports._transcribe_audio_diarized(b"file", "wav", uuid.uuid4(), db, persist_audio=True)
+            sid = uuid.uuid4()
+            count = await imports._transcribe_audio_diarized(b"file", "wav", sid, None, persist_audio=True, draft=draft)
+            db.add.assert_not_called()
+            await imports._persist_diarized_segments(draft.turns, sid, db)
         native.assert_called_once_with(pcm, "helper", None)
         self.assertEqual(count, 1)
         db.add.assert_called_once()
         entry = db.add.call_args.args[0]
         self.assertIsNone(entry.speaker_id)
         self.assertEqual(entry.text, "Yes, absolutely")
-        db.commit.assert_awaited_once()
+        db.commit.assert_not_awaited()
 
     def test_turns_are_time_sorted_nonoverlapping_and_bounded(self):
         pcm = bytes(32000 * 30)

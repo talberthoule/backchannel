@@ -4,25 +4,26 @@ import re
 import uuid
 import os
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from collections import deque
 from collections.abc import Callable
 from contextlib import aclosing
 from datetime import datetime, timezone
+from dataclasses import dataclass, field
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile
-from sqlalchemy import select
+from sqlalchemy import delete, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import async_session, get_db
 from app.services.nemotron_diarization import diarize_import
-from app.models import CallSegment, Speaker, TranscriptEntry
-from app.services.pii import shield
-from app.services.audio_store import SegmentAudioWriter
+from app.models import CallSegment, Session, Speaker, TranscriptEntry
+from app.services.pii import shield, vault
+from app.services.secrets import data_dir
 from app.services.batch_transcriber import BatchTranscriber, TranscriptionError
 from app.services.file_parsing import parse_docx, parse_markdown, parse_text
-from app.services.audio_utils import convert_to_pcm16
+from app.services.audio_utils import convert_to_pcm16, make_wav_header
 from app.services.uploads import IMPORT_SECONDS, read_document, stage_audio
 from app.services.local_transcriber import create_transcriber
 from app.services.diarizer_factory import create_diarizer
@@ -35,9 +36,9 @@ from app.services.speaker_assignment import (
     resolve_existing_auto_speaker,
     resolve_live_mic_speaker,
 )
-from app.services.speaker_ghost_filter import should_defer_new_speaker_segment
+from app.services.speaker_ghost_filter import defer_short_turn, should_defer_new_speaker_segment
 from app.services.speaker_diarizer import DiarizedSegment, SpeakerRegistry
-from app.services.transcription_runtime import get_transcription_runtime_config
+from app.services.transcription_runtime import TranscriptionRuntimeConfig, get_transcription_runtime_config
 from app.services import runtime_activity, transcription_jobs
 
 logger = logging.getLogger(__name__)
@@ -76,25 +77,81 @@ def should_skip_import_ghost_speaker_segment(
     )
 
 
-async def _persist_import_audio(pcm_data: bytes, session_id: uuid.UUID, db: AsyncSession) -> None:
-    """Store imported audio as a call segment WAV so it can be replayed/re-transcribed."""
+@dataclass
+class _Turn:
+    auto_id: str
+    byte_count: int
+    text: str = field(repr=False)
+    local: bool
+    mapping: dict[str, str]
+    established: set[str] | None
+
+
+@dataclass
+class AudioDraft:
+    """In memory only. Never send draft strings to logs, progress or disk."""
+    runtime: DiarizerRuntimeConfig
+    transcription: TranscriptionRuntimeConfig
+    turns: list[_Turn] = field(default_factory=list, repr=False)
+    wav: Path | None = None
+
+
+async def prepare_audio(db, *, probe_sortformer: bool) -> AudioDraft:
+    return AudioDraft(
+        await get_diarizer_runtime_config(db, probe_sortformer=probe_sortformer),
+        await get_transcription_runtime_config(db),
+    )
+
+
+def _stage_wav(session_id, pcm):
+    # A private random path cannot overwrite a recording if a call resumes.
+    directory = data_dir() / "audio" / str(session_id)
+    directory.mkdir(parents=True, exist_ok=True)
+    stream = NamedTemporaryFile(dir=directory, prefix="import_", suffix=".wav", delete=False)
+    path = Path(stream.name)
+    try:
+        with stream:
+            stream.write(make_wav_header(pcm))
+            stream.write(pcm)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    return path
+
+
+async def _stage_recording(draft, session_id, pcm):
+    # Cancelling the coroutine cannot interrupt a thread writing the WAV.
+    # Always hand the closed file to the job's cleanup block.
+    writing = asyncio.create_task(asyncio.to_thread(_stage_wav, session_id, pcm))
+    try:
+        draft.wav = await asyncio.shield(writing)
+    except asyncio.CancelledError:
+        draft.wav = await writing
+        raise
+
+
+async def _persist_import_audio(path, session_id, db):
     result = await db.execute(
-        select(CallSegment.segment_number)
-        .where(CallSegment.session_id == session_id)
-        .order_by(CallSegment.segment_number.desc())
-        .limit(1)
+        select(CallSegment.segment_number).where(CallSegment.session_id == session_id)
+        .order_by(CallSegment.segment_number.desc()).limit(1)
     )
     seg_num = (result.scalar_one_or_none() or 0) + 1
-
-    def write_wav():
-        writer = SegmentAudioWriter(session_id, seg_num)
-        writer.append(pcm_data)
-        return writer.close()
-
-    rel_path = await asyncio.to_thread(write_wav)
     now = datetime.now(timezone.utc)
-    db.add(CallSegment(session_id=session_id, segment_number=seg_num, started_at=now, ended_at=now, audio_path=rel_path))
-    await db.flush()
+    db.add(CallSegment(
+        session_id=session_id, segment_number=seg_num, started_at=now, ended_at=now,
+        audio_path=str(path.relative_to(data_dir())),
+    ))
+
+
+async def transcript_versions(db, session_id, *, lock=False):
+    # A PostgreSQL row version changes on edits even if the row count is
+    # unchanged. Keep only identifiers and versions during long replays.
+    query = select(TranscriptEntry.id, literal_column("xmin::text")).where(
+        TranscriptEntry.session_id == session_id
+    ).order_by(TranscriptEntry.id)
+    if lock:
+        query = query.with_for_update()
+    return (await db.execute(query)).all()
 
 
 async def _diarize_pcm(
@@ -167,75 +224,101 @@ async def _ordered_transcriptions(segments, transcriber, cancel_check):
             await asyncio.gather(*(task for _, task in pending), return_exceptions=True)
 
 
-async def _persist_diarized_segments(
-    segments: list[tuple[DiarizedSegment, bool, dict[str, str]]],
-    session_id: uuid.UUID,
-    db: AsyncSession,
-    transcriber,
-    speakers: list[Speaker],
-    cancel_check: Callable[[], None] | None = None,
-    entry_callback: Callable[[int], None] | None = None,
-    established: set[str] | None = None,
-) -> int:
-    count = 0
+async def _collect_turns(segments, transcriber, cancel_check, entry_callback, established=None):
+    turns = []
     async with aclosing(_ordered_transcriptions(segments, transcriber, cancel_check)) as results:
-        async for (seg, local_track, auto_speaker_map), text in results:
-            if not text:
-                continue
+        async for (seg, local_track, mapping), text in results:
             if cancel_check:
                 cancel_check()
-            text = await shield.protect_text(db, session_id, text)
+            if text:
+                turns.append(_Turn(seg.speaker_id, len(seg.pcm_bytes), text, local_track, mapping, established))
+                if entry_callback:
+                    entry_callback(len(turns))
+    return turns
 
-            local_speaker = resolve_live_mic_speaker(seg.speaker_id, speakers, local_track)
-            unknown_speaker = _unconfirmed_speaker(seg.speaker_id, established)
-            if (
-                established is None
-                and not local_speaker
-                and not unknown_speaker
-                and should_skip_import_ghost_speaker_segment(
-                    seg.speaker_id, auto_speaker_map, speakers, seg.pcm_bytes, text
-                )
-            ):
-                continue
 
-            mapped_speaker = (
-                None
-                if local_speaker or unknown_speaker
-                else resolve_existing_auto_speaker(seg.speaker_id, auto_speaker_map, speakers)
-            )
-            if local_speaker:
-                speaker_id_str = str(local_speaker.id)
-            elif unknown_speaker:
-                speaker_id_str = None
-            elif mapped_speaker:
-                speaker_id_str = str(mapped_speaker.id)
-            else:
-                color = _SPEAKER_COLORS[len(speakers) % len(_SPEAKER_COLORS)]
-                new_speaker = Speaker(
-                    session_id=session_id,
-                    name=f"Participant {len(speakers) + 1}",
-                    color=color,
-                    is_user=False,
-                    speaker_type="external",
-                )
-                db.add(new_speaker)
-                await db.flush()
-                speakers.append(new_speaker)
-                auto_speaker_map[seg.speaker_id] = str(new_speaker.id)
-                speaker_id_str = str(new_speaker.id)
+def _assign_turn(turn, session_id, speakers):
+    local = resolve_live_mic_speaker(turn.auto_id, speakers, turn.local)
+    if local:
+        return local.id, False
+    if _unconfirmed_speaker(turn.auto_id, turn.established):
+        return None, False
+    if (turn.established is None
+            and import_segment_would_create_new_speaker(turn.auto_id, turn.mapping, speakers)
+            and defer_short_turn(turn.byte_count, turn.text)):
+        return None, True
+    mapped = resolve_existing_auto_speaker(turn.auto_id, turn.mapping, speakers)
+    if not mapped:
+        mapped = Speaker(
+            id=uuid.uuid4(), session_id=session_id, name=f"Participant {len(speakers) + 1}",
+            color=_SPEAKER_COLORS[len(speakers) % len(_SPEAKER_COLORS)],
+            is_user=False, speaker_type="external",
+        )
+        speakers.append(mapped)
+        turn.mapping[turn.auto_id] = str(mapped.id)
+    return mapped.id, False
 
-            seq = await get_next_sequence(session_id, db)
-            db.add(
-                TranscriptEntry(
-                    session_id=session_id,
-                    text=text,
-                    sequence=seq,
-                    speaker_id=uuid.UUID(speaker_id_str) if speaker_id_str else None,
-                )
-            )
-            count += 1
-            if entry_callback:
-                entry_callback(count)
+
+async def _persist_diarized_segments(turns, session_id, db, cancel_check=None, *, versions=None, wav=None):
+    # Decode, diarization and all provider calls have completed before the
+    # writer begins. Finish shielding before locking the existing transcript.
+    result = await db.execute(
+        select(Speaker).where(Speaker.session_id == session_id).order_by(Speaker.created_at)
+    )
+    speakers = list(result.scalars().all())
+    existing = len(speakers)
+    entries = []
+    for turn in turns:
+        if cancel_check:
+            cancel_check()
+        turn.text = await shield.protect_text(db, session_id, turn.text)
+        speaker_id, skip = _assign_turn(turn, session_id, speakers)
+        if not skip:
+            entries.append(TranscriptEntry(session_id=session_id, text=turn.text, speaker_id=speaker_id))
+    if not entries:
+        return 0
+    if versions is not None or wav is not None:
+        state = await db.scalar(select(Session.state).where(Session.id == session_id).with_for_update())
+        if not state or state == "active":
+            raise ValueError("The meeting is active or unavailable. Nothing was changed.")
+    if cancel_check:
+        cancel_check()
+    if versions is not None:
+        if await transcript_versions(db, session_id, lock=True) != versions:
+            raise ValueError("The transcript changed during processing. The current transcript was kept.")
+        await db.execute(delete(TranscriptEntry).where(TranscriptEntry.session_id == session_id))
+        start = 1
+    else:
+        start = await get_next_sequence(session_id, db)
+    if wav is not None:
+        await _persist_import_audio(wav, session_id, db)
+    for speaker in speakers[existing:]:
+        db.add(speaker)
+    for sequence, entry in enumerate(entries, start):
+        entry.sequence = sequence
+        db.add(entry)
+    return len(entries)
+
+
+async def save_audio_draft(db, draft, job, *, versions=None):
+    job.check_canceled()
+    try:
+        count = await _persist_diarized_segments(
+            draft.turns, job.session_id, db, job.check_canceled, versions=versions, wav=draft.wav,
+        )
+        if not count:
+            raise ValueError("No speech was transcribed; the existing transcript was kept.")
+        await db.flush()
+        job.check_canceled()
+        await db.commit()
+    except BaseException:
+        # A rejected or cancelled replacement may have minted tokens. Do
+        # not reuse a mapping whose insert was rolled back.
+        await db.rollback()
+        vault.invalidate(job.session_id)
+        shield.invalidate_roster(job.session_id)
+        raise
+    job.update_entries(count)
     return count
 
 
@@ -243,7 +326,7 @@ async def _transcribe_audio_diarized(
     file_bytes: bytes | Path,
     source_format: str,
     session_id: uuid.UUID,
-    db: AsyncSession,
+    db: AsyncSession | None,
     model_id: str | None = None,
     persist_audio: bool = False,
     probe_sortformer: bool = True,
@@ -255,6 +338,7 @@ async def _transcribe_audio_diarized(
     entry_callback: Callable[[int], None] | None = None,
     commit: bool = True,
     stored_recording: bool = False,
+    draft: AudioDraft | None = None,
 ) -> int:
     """Transcribe audio using diarization pipeline. Returns count of entries created."""
     # Convert to PCM16 16kHz mono
@@ -268,8 +352,12 @@ async def _transcribe_audio_diarized(
         pcm_data = await asyncio.to_thread(convert_to_pcm16, file_bytes, source_format)
 
     del file_bytes
+    if draft is not None:
+        runtime_config = draft.runtime
     if persist_audio:
-        await _persist_import_audio(pcm_data, session_id, db)
+        if draft is None:
+            raise ValueError("Imported audio requires a staged job")
+        await _stage_recording(draft, session_id, pcm_data)
 
     established = None
     if persist_audio and settings.NEMOTRON_DIARIZATION_CLI:
@@ -285,31 +373,23 @@ async def _transcribe_audio_diarized(
         segments = await _diarize_pcm(pcm_data, diarizer, cancel_check)
         del diarizer
     del pcm_data
-    transcription_config = await get_transcription_runtime_config(db)
+    transcription_config = draft.transcription if draft else await get_transcription_runtime_config(db)
     transcriber = create_transcriber(
         model_id or transcription_config.batch_model_id,
         session_id=session_id,
         language=transcription_config.language,
     )
 
-    result = await db.execute(
-        select(Speaker).where(Speaker.session_id == session_id).order_by(Speaker.created_at)
-    )
-    speakers = list(result.scalars().all())
-
     if auto_speaker_map is None:
         auto_speaker_map = {}
-    count = await _persist_diarized_segments(
-        [(segment, local_track, auto_speaker_map) for segment in segments],
-        session_id,
-        db,
-        transcriber,
-        speakers,
-        cancel_check,
-        entry_callback,
-        established=established,
+    turns = await _collect_turns(
+        [(seg, local_track, auto_speaker_map) for seg in segments],
+        transcriber, cancel_check, entry_callback, established,
     )
-
+    if draft is not None:
+        draft.turns.extend(turns)
+        return len(turns)
+    count = await _persist_diarized_segments(turns, session_id, db, cancel_check)
     if commit:
         await db.commit()
     return count
@@ -319,7 +399,7 @@ async def _transcribe_split_audio_diarized(
     mic_file_bytes: bytes | Path,
     system_file_bytes: bytes | Path,
     session_id: uuid.UUID,
-    db: AsyncSession,
+    db: AsyncSession | None,
     model_id: str,
     mic_registry: SpeakerRegistry,
     remote_registry: SpeakerRegistry,
@@ -329,20 +409,16 @@ async def _transcribe_split_audio_diarized(
     cancel_check: Callable[[], None] | None = None,
     entry_callback: Callable[[int], None] | None = None,
     commit: bool = True,
+    draft: AudioDraft | None = None,
 ) -> int:
     mic_diarizer = await asyncio.to_thread(create_diarizer, runtime_config.effective_live_diarizer, registry=mic_registry)
     system_diarizer = await asyncio.to_thread(create_diarizer, runtime_config.effective_live_diarizer, registry=remote_registry)
-    transcription_config = await get_transcription_runtime_config(db)
+    transcription_config = draft.transcription if draft else await get_transcription_runtime_config(db)
     transcriber = create_transcriber(
         model_id or transcription_config.batch_model_id,
         session_id=session_id,
         language=transcription_config.language,
     )
-    result = await db.execute(
-        select(Speaker).where(Speaker.session_id == session_id).order_by(Speaker.created_at)
-    )
-    speakers = list(result.scalars().all())
-
     ordered_segments = []
     emitted_order = 0
     tracks = (
@@ -362,15 +438,14 @@ async def _transcribe_split_audio_diarized(
     del tracks, diarizer, mic_diarizer, system_diarizer
 
     ordered_segments.sort(key=lambda item: (item[0], item[1]))
-    count = await _persist_diarized_segments(
+    turns = await _collect_turns(
         [(segment, local_track, speaker_map) for _, _, segment, local_track, speaker_map in ordered_segments],
-        session_id,
-        db,
-        transcriber,
-        speakers,
-        cancel_check,
-        entry_callback,
+        transcriber, cancel_check, entry_callback,
     )
+    if draft is not None:
+        draft.turns.extend(turns)
+        return len(turns)
+    count = await _persist_diarized_segments(turns, session_id, db, cancel_check)
     if commit:
         await db.commit()
     return count
@@ -397,23 +472,22 @@ async def _process_audio_import(
     try:
         with runtime_activity.track("audio import"):
             job.start()
-            async with async_session() as db:
+            async with async_session() as reader:
+                draft = await prepare_audio(reader, probe_sortformer=False)
+            try:
                 count = await _transcribe_audio_diarized(
-                    content,
-                    source_format,
-                    session_id,
-                    db,
-                    model_id=job.model_id,
-                    persist_audio=True,
-                    probe_sortformer=False,
-                    cancel_check=job.check_canceled,
-                    entry_callback=job.update_entries,
-                    commit=False,
+                    content, source_format, session_id, None, model_id=job.model_id,
+                    persist_audio=True, probe_sortformer=False, cancel_check=job.check_canceled,
+                    entry_callback=job.update_entries, commit=False, draft=draft,
                 )
                 if count == 0:
                     raise ValueError("No speech detected in audio file")
-                job.check_canceled()
-                await db.commit()
+                async with async_session() as writer:
+                    count = await save_audio_draft(writer, draft, job)
+                    draft.wav = None  # The committed segment now owns the file.
+            finally:
+                if draft.wav is not None:
+                    await asyncio.to_thread(draft.wav.unlink, missing_ok=True)
             job.finish_segment(count)
             job.complete()
     except transcription_jobs.JobCanceled:
@@ -421,7 +495,7 @@ async def _process_audio_import(
     except ValueError as exc:
         job.fail(str(exc))
     except Exception:
-        logger.exception("Audio import job %s failed", job.id)
+        logger.error("Audio import job %s failed", job.id)
         job.fail("Audio import failed. Check the application logs for details.")
 
 
@@ -452,9 +526,9 @@ async def import_transcript(
         raise HTTPException(400, "No text content found in file")
 
     count = 0
+    seq = await get_next_sequence(session_id, db)
     for text in segments:
-        seq = await get_next_sequence(session_id, db)
-        entry = TranscriptEntry(session_id=session_id, text=await shield.protect_text(db, session_id, text), sequence=seq)
+        entry = TranscriptEntry(session_id=session_id, text=await shield.protect_text(db, session_id, text), sequence=seq + count)
         db.add(entry)
         count += 1
 
@@ -467,7 +541,7 @@ async def import_audio(
     session_id: uuid.UUID,
     file: UploadFile,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Import an audio file — diarizes and transcribes via acoustic fingerprinting."""
     filename = file.filename or ""

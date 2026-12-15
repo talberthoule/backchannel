@@ -1,5 +1,8 @@
 import asyncio
 import io
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import threading
 import unittest
 import uuid
@@ -7,6 +10,7 @@ from unittest.mock import ANY, AsyncMock, Mock, patch
 
 from fastapi import BackgroundTasks
 
+from app.routers import imports
 from app.routers.imports import _diarize_pcm, _transcribe_audio_diarized, import_audio
 
 
@@ -15,6 +19,44 @@ class FakeUpload:
 
     def __init__(self):
         self.file = io.BytesIO(b"audio")
+
+
+class RecordingStagingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cancellation_while_writing_retains_private_file_for_cleanup(self):
+        draft = Mock(wav=None)
+        started, resume = threading.Event(), threading.Event()
+        write = imports._stage_wav
+
+        def paused_write(*args):
+            started.set()
+            self.assertTrue(resume.wait(5))
+            return write(*args)
+
+        with (
+            TemporaryDirectory() as folder,
+            patch.object(imports, "data_dir", return_value=Path(folder)),
+            patch.object(imports, "_stage_wav", side_effect=paused_write),
+        ):
+            task = asyncio.create_task(imports._stage_recording(draft, uuid.uuid4(), bytes(1600)))
+            self.assertTrue(await asyncio.to_thread(started.wait, 5))
+            task.cancel()
+            resume.set()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+            self.assertEqual(b"RIFF", draft.wav.read_bytes()[:4])
+            if os.name == "posix":
+                self.assertEqual(0, draft.wav.stat().st_mode & 0o077)
+            draft.wav.unlink()
+
+    async def test_failed_wav_write_leaves_no_partial_audio(self):
+        with (
+            TemporaryDirectory() as folder,
+            patch.object(imports, "data_dir", return_value=Path(folder)),
+            patch.object(imports, "make_wav_header", side_effect=OSError),
+        ):
+            with self.assertRaises(OSError):
+                imports._stage_wav(uuid.uuid4(), bytes(1600))
+            self.assertFalse(list(Path(folder).rglob("*.wav")))
 
 
 class AudioImportRuntimeBoundaryTests(unittest.TestCase):
@@ -64,9 +106,14 @@ class AudioImportRuntimeBoundaryTests(unittest.TestCase):
             ),
         ):
             asyncio.run(import_audio(session_id, FakeUpload(), background_tasks, db))
-            with patch("app.routers.imports.async_session", return_value=SessionContext()):
+            with (
+                patch("app.routers.imports.async_session", return_value=SessionContext()),
+                patch("app.routers.imports.prepare_audio", return_value=Mock(wav=None)) as prepare,
+                patch("app.routers.imports.save_audio_draft", return_value=1),
+            ):
                 asyncio.run(background_tasks())
 
+        prepare.assert_awaited_once_with(ANY, probe_sortformer=False)
         self.assertFalse(transcribe.await_args.args[0].exists())
         transcribe.assert_awaited_once_with(
             ANY,
@@ -79,6 +126,7 @@ class AudioImportRuntimeBoundaryTests(unittest.TestCase):
             cancel_check=ANY,
             entry_callback=ANY,
             commit=False,
+            draft=ANY,
         )
 
         with (

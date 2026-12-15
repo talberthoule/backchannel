@@ -4,12 +4,15 @@ import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import delete, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session, get_db
 from app.models import CallSegment, Session, TranscriptEntry
-from app.routers.imports import _transcribe_audio_diarized, _transcribe_split_audio_diarized
+from app.routers.imports import (
+    AudioDraft, _transcribe_audio_diarized, _transcribe_split_audio_diarized,
+    prepare_audio, save_audio_draft, transcript_versions,
+)
 from app.services.diarizer_runtime import get_diarizer_runtime_config
 from app.services.llm import registry_entry
 from app.services.privacy import is_local_model
@@ -39,8 +42,9 @@ async def _transcribe_stored_segments(
     db: AsyncSession,
     model_id: str,
     job: transcription_jobs.TranscriptionJob | None = None,
+    draft: AudioDraft | None = None,
 ) -> int:
-    runtime_config = await get_diarizer_runtime_config(db)
+    runtime_config = draft.runtime if draft else await get_diarizer_runtime_config(db)
     mic_registry = SpeakerRegistry(threshold=runtime_config.speaker_similarity_threshold)
     remote_registry = SpeakerRegistry(threshold=runtime_config.speaker_similarity_threshold)
     mic_speaker_map: dict[str, str] = {}
@@ -57,6 +61,7 @@ async def _transcribe_stored_segments(
                 "cancel_check": job.check_canceled,
                 "entry_callback": lambda count, start=segment_start: job.update_entries(start + count),
                 "commit": False,
+                "draft": draft,
             }
         mic_path = await asyncio.to_thread(_stored_audio_path, segment.mic_audio_path)
         system_path = await asyncio.to_thread(_stored_audio_path, segment.system_audio_path)
@@ -157,24 +162,20 @@ async def _run_retranscription_job(
     try:
         with runtime_activity.track("retranscription"):
             job.start()
-            async with async_session() as db:
-                segments = await asyncio.to_thread(_available_segments, await _stored_segments(session_id, db))
-                if not segments:
-                    raise FileNotFoundError("No stored audio for this session")
-                await db.execute(delete(TranscriptEntry).where(TranscriptEntry.session_id == session_id))
-                total = await _transcribe_stored_segments(
-                    segments,
-                    session_id,
-                    db,
-                    job.model_id,
-                    job,
-                )
-                if total == 0:
-                    raise ValueError(
-                        "No speech was transcribed; the existing transcript was kept."
-                    )
-                job.check_canceled()
-                await db.commit()
+            async with async_session() as reader:
+                segments = await _stored_segments(session_id, reader)
+                versions = await transcript_versions(reader, session_id)
+                draft = await prepare_audio(reader, probe_sortformer=True)
+            segments = await asyncio.to_thread(_available_segments, segments)
+            if not segments:
+                raise FileNotFoundError("No stored audio for this session")
+            total = await _transcribe_stored_segments(
+                segments, session_id, None, job.model_id, job, draft,
+            )
+            if not total:
+                raise ValueError("No speech was transcribed; the existing transcript was kept.")
+            async with async_session() as writer:
+                total = await save_audio_draft(writer, draft, job, versions=versions)
             job.complete()
             logger.info(
                 "Re-transcribed session %s: %s entries via %s",
@@ -189,7 +190,7 @@ async def _run_retranscription_job(
     except ValueError as exc:
         job.fail(str(exc))
     except Exception:
-        logger.exception("Re-transcription job %s failed", job.id)
+        logger.error("Re-transcription job %s failed", job.id)
         job.fail("Re-transcription failed. Check the application logs for details.")
 
 
@@ -198,7 +199,7 @@ async def retranscribe_session(
     session_id: uuid.UUID,
     body: RetranscribeIn,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Replay stored segment audio through diarization + the chosen transcriber.
 

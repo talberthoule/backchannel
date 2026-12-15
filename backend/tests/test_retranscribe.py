@@ -617,12 +617,7 @@ if __name__ == "__main__":
 
 
 class RetranscribeReadinessGuardTests(unittest.IsolatedAsyncioTestCase):
-    """Re-transcribe deletes every transcript entry before it replays audio.
-
-    So a transcriber that cannot run turns the button into "erase". That is
-    what emptied a finished session on v0.6.2, where the bundled local runtime
-    could not read its data files and every job failed (ALP-376).
-    """
+    """Reject unusable runtimes before queuing a replay (ALP-376)."""
 
     def _db(self):
         db = SimpleNamespace()
@@ -782,6 +777,8 @@ class RetranscribeJobBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(retranscribe, "async_session", return_value=SessionContext()),
+            patch.object(retranscribe, "prepare_audio", new=AsyncMock()),
+            patch.object(retranscribe, "transcript_versions", new=AsyncMock(return_value=[])),
             patch.object(
                 retranscribe,
                 "_stored_segments",
@@ -823,6 +820,8 @@ class RetranscribeJobBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(retranscribe, "async_session", return_value=SessionContext()),
+            patch.object(retranscribe, "prepare_audio", new=AsyncMock()),
+            patch.object(retranscribe, "transcript_versions", new=AsyncMock(return_value=[])),
             patch.object(
                 retranscribe,
                 "_stored_segments",

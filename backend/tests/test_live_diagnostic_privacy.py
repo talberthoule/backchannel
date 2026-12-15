@@ -30,11 +30,11 @@ class LiveDiagnosticPrivacyTests(unittest.IsolatedAsyncioTestCase):
         db.execute = AsyncMock(return_value=MagicMock())
         db.commit = AsyncMock()
 
-        async def refresh(entry):
+        def assign_defaults(entry):
             entry.id = uuid.uuid4()
             entry.timestamp = datetime.now(timezone.utc)
 
-        db.refresh = refresh
+        db.add.side_effect = assign_defaults
         deduper = MagicMock()
         deduper.admit.side_effect = [False, True, True]
         with (
