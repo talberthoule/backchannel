@@ -17,6 +17,8 @@ audio gateway, whose input is almost entirely audio, at the text rate.
 """
 
 import logging
+from contextlib import contextmanager
+from contextvars import ContextVar
 import uuid
 from typing import Any, Iterable, NamedTuple
 
@@ -243,6 +245,29 @@ def normalize_usage(usage: Any, source: str = "") -> UsageCounts | None:
     )
 
 
+_usage_capture = ContextVar("usage_capture", default=None)
+
+
+@contextmanager
+def capture_usage(session_id, source):
+    """Count only committed calls belonging to this task's batch."""
+    totals = [0, 0, 0]
+    token = _usage_capture.set((str(session_id), source, totals))
+    try:
+        yield totals
+    finally:
+        _usage_capture.reset(token)
+
+
+def _tally(session_id, source, usage):
+    capture = _usage_capture.get()
+    if capture is not None and capture[:2] == (str(session_id), source):
+        totals = capture[2]
+        totals[0] += usage.input_tokens
+        totals[1] += usage.output_tokens
+        totals[2] += usage.total_tokens
+
+
 async def record_token_usage(
     session_id: uuid.UUID | str | None,
     source: str,
@@ -268,6 +293,7 @@ async def record_token_usage(
                 audio_output_tokens=normalized.audio_output_tokens,
             ))
             await db.commit()
+            _tally(session_id, source, normalized)
     except Exception:
         logger.exception("Failed to record token usage for %s", source)
 

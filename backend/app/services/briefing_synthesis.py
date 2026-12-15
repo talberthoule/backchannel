@@ -653,26 +653,22 @@ def _format_signal_history(
 
 
 def _bounded_json(items: list[dict], budget: int) -> str:
-    kept: list[dict] = []
-    rendered = json.dumps(
-        {"items": [], "truncated": bool(items)},
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
+    prefix = '{"items":['
+    suffix = '],"truncated":true}'
+    kept = []
+    used = len(prefix) + len(suffix)
     for item in reversed(items):
-        candidate = [item, *kept]
-        candidate_rendered = json.dumps(
-            {"items": candidate, "truncated": len(candidate) < len(items)},
-            ensure_ascii=False,
-            separators=(",", ":"),
-        )
-        if len(candidate_rendered) > budget:
+        encoded = json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+        # The last item switches "true" to the one-character-longer "false".
+        used += len(encoded) + bool(kept) + (len(kept) + 1 == len(items))
+        if used > budget:
             if not kept:
-                rendered = _clip_newest_item(item, budget) or rendered
+                return _clip_newest_item(item, budget) or prefix + suffix
             break
-        kept = candidate
-        rendered = candidate_rendered
-    return rendered
+        kept.append(encoded)
+    if len(kept) == len(items):
+        suffix = '],"truncated":false}'
+    return prefix + ",".join(reversed(kept)) + suffix
 
 
 def _clip_newest_item(item: dict, budget: int) -> str | None:
@@ -727,6 +723,10 @@ def _merge_signal_history(
 ) -> list[dict]:
     merged = [dict(item) for item in existing if isinstance(item, dict)]
     captured = captured_at.isoformat()
+    positions = {}
+    for index, item in enumerate(merged):
+        identity = _signal_identity(item.get("title") or item.get("summary"))
+        positions.setdefault((item.get("section"), identity), index)
 
     for section in SIGNAL_HISTORY_SECTIONS:
         for item in getattr(output, section):
@@ -735,18 +735,7 @@ def _merge_signal_history(
             if not identity:
                 continue
             key = (section, identity)
-            index = next(
-                (
-                    index
-                    for index, saved in enumerate(merged)
-                    if (
-                        saved.get("section"),
-                        _signal_identity(saved.get("title") or saved.get("summary")),
-                    )
-                    == key
-                ),
-                None,
-            )
+            index = positions.get(key)
             previous = merged[index] if index is not None else {}
             saved = {
                 "section": section,
@@ -762,6 +751,7 @@ def _merge_signal_history(
                 "model_id": model_id,
             }
             if index is None:
+                positions[key] = len(merged)
                 merged.append(saved)
             else:
                 merged[index] = saved

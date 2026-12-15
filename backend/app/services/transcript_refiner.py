@@ -17,6 +17,7 @@ entry and the original stands. The transcriber's text is kept in
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from collections import Counter
@@ -119,13 +120,15 @@ async def refine_batch(
     context: list[TranscriptEntry],
     *,
     source: str = REFINER_SOURCE,
+    labels: dict[str, str] | None = None,
 ) -> list[TranscriptEntry]:
     """Refine ``entries`` in place (not committed). Returns the changed rows."""
     from app.services.llm import generate_json
 
     if not entries:
         return []
-    labels = await _speaker_labels(db, session_id)
+    if labels is None:
+        labels = await _speaker_labels(db, session_id)
 
     def label(entry: TranscriptEntry) -> str:
         return labels.get(str(entry.speaker_id), "Unknown") if entry.speaker_id else "Unknown"
@@ -136,8 +139,9 @@ async def refine_batch(
     )
     reply = await generate_json(
         model_id,
-        f"{SYSTEM_PROMPT}\n\n{prompt}",
+        prompt,
         RefinementReply,
+        system=SYSTEM_PROMPT,
         session_id=session_id,
         source=source,
     )
@@ -167,7 +171,7 @@ async def refine_session(
 ) -> list[TranscriptEntry]:
     """Refine every unrefined entry of a session, oldest first, in batches.
 
-    Rows are flushed per batch and committed once at the end by the caller's
+    Rows are flushed per window and committed once at the end by the caller's
     session. ``limit`` caps the number of entries considered (a live cycle
     works on a recent window; a post-import pass takes them all).
     """
@@ -187,23 +191,36 @@ async def refine_session(
     pending = [r for r in rows if is_refinable(r)]
     if not pending:
         return []
+    labels = await _speaker_labels(db, session_id)
     index = {r.id: i for i, r in enumerate(rows)}
     changed: list[TranscriptEntry] = []
-    for start in range(0, len(pending), batch_size):
-        batch = pending[start:start + batch_size]
-        first = index[batch[0].id]
-        if limit is None:
-            context = rows[max(0, first - CONTEXT_ENTRIES):first]
-        else:
-            previous = query.where(TranscriptEntry.sequence < batch[0].sequence).order_by(
-                TranscriptEntry.sequence.desc()
-            ).limit(CONTEXT_ENTRIES)
-            context = list(reversed((await db.execute(previous)).scalars().all()))
-        try:
-            changed.extend(await refine_batch(db, session_id, model_id, batch, context, source=source))
-        except Exception as exc:  # noqa: BLE001 - a failed batch leaves the originals standing
-            logger.warning("Transcript refinement batch failed (%s). Originals kept", type(exc).__name__)
-            continue
+    width = 1 if model_id.startswith(("endpoint:", "openai-compatible")) else 3
+    for start in range(0, len(pending), batch_size * width):
+        work = []
+        for offset in range(start, min(len(pending), start + batch_size * width), batch_size):
+            batch = pending[offset:offset + batch_size]
+            if limit is None:
+                first = index[batch[0].id]
+                context = rows[max(0, first - CONTEXT_ENTRIES):first]
+            else:
+                previous = query.where(TranscriptEntry.sequence < batch[0].sequence).order_by(
+                    TranscriptEntry.sequence.desc()
+                ).limit(CONTEXT_ENTRIES)
+                context = list(reversed((await db.execute(previous)).scalars().all()))
+            work.append((batch, context))
+        # The disjoint batches only read preloaded labels and rows. The
+        # parent is the only task to perform session I/O or flush changes.
+        results = await asyncio.gather(*(
+            refine_batch(db, session_id, model_id, batch, context, source=source, labels=labels)
+            for batch, context in work
+        ), return_exceptions=True)
+        for result in results:
+            if isinstance(result, asyncio.CancelledError):
+                raise result
+            if isinstance(result, Exception):
+                logger.warning("Transcript refinement batch failed (%s). Originals kept", type(result).__name__)
+            else:
+                changed.extend(result)
         await db.flush()
     return changed
 

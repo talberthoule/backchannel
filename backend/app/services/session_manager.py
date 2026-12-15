@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import uuid
 
@@ -34,6 +35,7 @@ async def get_document_summaries(session_id: uuid.UUID, db: AsyncSession) -> str
         return ""
 
     summaries = []
+    pending = []
     filled = False
     settings = await shield.get_settings(db)
     for doc in docs:
@@ -41,19 +43,27 @@ async def get_document_summaries(session_id: uuid.UUID, db: AsyncSession) -> str
         if doc.summary:
             summary = await shield.protect_text(db, session_id, doc.summary, settings=settings)
             summaries.append(f"### {filename}\n{summary}")
-            continue
-        if settings.enabled or not doc.gemini_file_uri:
-            continue
-        try:
-            summary = await summarize_document(doc.gemini_file_uri, session_id=session_id)
-        except Exception as e:
-            logger.error("Document summarization failed (%s)", type(e).__name__)
+        elif not settings.enabled and doc.gemini_file_uri:
+            pending.append((len(summaries), doc, filename))
             summaries.append(f"### {filename}\n(Summary unavailable)")
-            continue
-        doc.summary = summary
-        doc.summary_source = "gemini"
-        filled = True
-        summaries.append(f"### {filename}\n{summary}")
+
+    for start in range(0, len(pending), 3):
+        window = pending[start:start + 3]
+        # Only the remote calls overlap. Each rechecks Privacy First and PII
+        # Shield. Keep the session and all writes on the caller's task.
+        results = await asyncio.gather(*(
+            summarize_document(doc.gemini_file_uri, session_id=session_id) for _, doc, _ in window
+        ), return_exceptions=True)
+        for (index, doc, filename), summary in zip(window, results):
+            if isinstance(summary, asyncio.CancelledError):
+                raise summary
+            if isinstance(summary, Exception):
+                logger.error("Document summarization failed (%s)", type(summary).__name__)
+                continue
+            doc.summary = summary
+            doc.summary_source = "gemini"
+            filled = True
+            summaries[index] = f"### {filename}\n{summary}"
 
     # Protecting a pre-shield document can mint new tokens. Persist them
     # before a separate model session reads the vault.

@@ -1,6 +1,7 @@
 """Transcript refinement: the acceptance rule that keeps tokens intact, and
 the batch flow that writes accepted rewrites back."""
 
+import asyncio
 import os
 import unittest
 import uuid
@@ -85,6 +86,8 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
         kwargs = call.call_args.kwargs
         self.assertEqual(kwargs["session_id"], sid)
         self.assertEqual(kwargs["source"], refiner.REFINER_SOURCE)
+        self.assertEqual(kwargs["system"], refiner.SYSTEM_PROMPT)
+        self.assertNotIn(refiner.SYSTEM_PROMPT, call.call_args.args[1])
         self.assertIn("[PERSON_1]", call.call_args.args[1])
 
     async def test_refine_session_batches_pending_rows_and_survives_a_failed_batch(self):
@@ -98,7 +101,7 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
         db.flush = AsyncMock()
         calls = []
 
-        async def fake_batch(db_, sid_, model, batch, context, *, source):
+        async def fake_batch(db_, sid_, model, batch, context, *, source, labels):
             calls.append(([e.sequence for e in batch], [c.sequence for c in context]))
             if batch[0].sequence == 2:
                 raise RuntimeError("provider down")
@@ -106,11 +109,35 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
                 e.raw_text, e.text, e.refined_at = e.text, e.text.capitalize() + ".", "now"
             return list(batch)
 
-        with patch.object(refiner, "refine_batch", fake_batch):
+        with patch.object(refiner, "refine_batch", fake_batch), patch.object(refiner, "_speaker_labels", return_value={}) as labels:
             changed = await refiner.refine_session(db, sid, "m", batch_size=2)
+        labels.assert_awaited_once_with(db, sid)
         self.assertEqual(calls, [([2, 3], [1]), ([4, 5], [1, 2, 3])])
         self.assertEqual([e.sequence for e in changed], [4, 5])
         self.assertEqual(rows[3].text, "Line 4 [person_1].")
+
+    async def test_hosted_calls_overlap_but_local_endpoints_stay_serial(self):
+        rows = [_entry(f"line {i}", i) for i in range(8)]
+        db = MagicMock(flush=AsyncMock())
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = rows
+        db.execute = AsyncMock(return_value=result)
+        active = peak = 0
+
+        async def batch(*args, **kwargs):
+            nonlocal active, peak
+            active += 1
+            peak = max(peak, active)
+            await asyncio.sleep(0)
+            active -= 1
+            return args[3]
+
+        for model, expected in (("hosted", 3), ("endpoint:lab:model", 1)):
+            peak = 0
+            with patch.object(refiner, "refine_batch", batch), patch.object(refiner, "_speaker_labels", return_value={}):
+                changed = await refiner.refine_session(db, uuid.uuid4(), model, batch_size=2)
+            self.assertEqual(peak, expected)
+            self.assertEqual(changed, rows)
 
     async def test_limit_takes_the_most_recent_pending_rows(self):
         sid = uuid.uuid4()
@@ -122,11 +149,11 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
         db.flush = AsyncMock()
         seen = []
 
-        async def fake_batch(db_, sid_, model, batch, context, *, source):
+        async def fake_batch(db_, sid_, model, batch, context, *, source, labels):
             seen.extend(e.sequence for e in batch)
             return []
 
-        with patch.object(refiner, "refine_batch", fake_batch):
+        with patch.object(refiner, "refine_batch", fake_batch), patch.object(refiner, "_speaker_labels", return_value={}) as labels:
             await refiner.refine_session(db, sid, "m", limit=3)
         self.assertEqual(seen, [5, 6, 7])
 

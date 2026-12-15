@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Iterable
 
@@ -31,7 +32,10 @@ from app.services.privacy import (
     admitted_model_ids,
     get_local_only,
 )
-from app.services.speaker_context_enhancer import run_speaker_context_batch
+from app.services.speaker_context_enhancer import (
+    SpeakerContext, load_speaker_context, run_speaker_context_batch,
+)
+from app.services.token_usage import capture_usage
 
 REVALIDATION_BATCH_SIZE = 25
 logger = logging.getLogger(__name__)
@@ -436,24 +440,68 @@ async def get_latest_revalidation_run(
     )).scalars().first()
 
 
+@dataclass(frozen=True, repr=False)
+class _Plan:
+    context: SpeakerContext
+    primary: str
+    fallbacks: list[str]
+
+
+async def _plan(db, session_id):
+    primary = await agent_model_id("synthesizer") or ""
+    local_only = await get_local_only(db)
+    return _Plan(
+        await load_speaker_context(db, session_id),
+        primary,
+        await select_fallback_models(primary, db, local_only) if primary else [],
+    )
+
+
+async def _process_insights(run, batch_id, plan):
+    # Each task owns its transaction, including failure recovery. The lock
+    # only protects the queued -> running transition, never the model call.
+    async with async_session() as db:
+        batch = await db.get(SpeakerRevalidationBatch, batch_id, with_for_update=True)
+        if batch and batch.run_id == run.id and batch.status == "queued":
+            await _run_batch(db, run, batch, plan=plan)
+
+
+async def _insight_windows(run, ids):
+    try:
+        async with async_session() as db:
+            plan = await _plan(db, run.session_id)
+    except Exception as exc:
+        # Use the normal per-batch retry and failure path if preload failed.
+        # Never leave a run permanently marked running on a lookup failure.
+        logger.warning("Speaker context preload failed (%s)", type(exc).__name__)
+        plan = None
+    width = 1 if not plan or plan.primary.startswith(("endpoint:", "openai-compatible")) else 2
+    for start in range(0, len(ids), width):
+        async with asyncio.TaskGroup() as group:
+            for batch_id in ids[start:start + width]:
+                group.create_task(_process_insights(run, batch_id, plan))
+
+
 async def run_revalidation(run_id: uuid.UUID) -> None:
     async with async_session() as db:
         run = await get_revalidation_run(run_id, db)
         if not run:
             return
-        session = await db.get(Session, run.session_id)
+        ids = [b.id for b in run.batches if b.kind == "insights" and b.status == "queued"]
+    if ids:
+        await _insight_windows(run, ids)
 
-        for batch in run.batches:
-            if batch.status != "queued":
-                continue
-            if batch.kind == "briefing" and any(
-                prior.kind == "insights" and prior.status != "completed"
-                for prior in run.batches
-            ):
-                break
-            await _run_batch(db, run, batch)
-
+    async with async_session() as db:
+        run = await get_revalidation_run(run_id, db)
+        if not run or any(b.status == "running" for b in run.batches):
+            return
+        session_id = run.session_id
+        if all(b.status == "completed" for b in run.batches if b.kind == "insights"):
+            for batch in run.batches:
+                if batch.kind == "briefing" and batch.status == "queued":
+                    await _run_batch(db, run, batch)
         await db.refresh(run, attribute_names=["batches", "mapping_revision"])
+        session = await db.get(Session, session_id, populate_existing=True)
         finalize_run_state(run, run.batches, session, run.mapping_revision)
         await db.commit()
 
@@ -499,6 +547,8 @@ async def _enhance_insights_with_fallback(
     session_id: uuid.UUID,
     item_ids: list[uuid.UUID],
     mapping_revision_id: uuid.UUID,
+    *,
+    plan: _Plan | None = None,
 ) -> dict:
     """Run one insight batch, retrying a rate limit and falling back a model.
 
@@ -526,11 +576,11 @@ async def _enhance_insights_with_fallback(
     hand that default down as an override on every insights batch and quietly
     undo the selectable model.
     """
-    primary = await agent_model_id("synthesizer")
+    primary = plan.primary if plan else await agent_model_id("synthesizer")
     if not primary:
         raise LLMModelNotSelected("synthesizer")
-    local_only = await get_local_only(db)
-    models = [primary, *await select_fallback_models(primary, db, local_only)]
+    fallbacks = plan.fallbacks if plan else await select_fallback_models(primary, db, await get_local_only(db))
+    models = [primary, *fallbacks]
     last_error: Exception | None = None
     for model_id in models:
         for delay in (0.0, *_RATE_LIMIT_RETRY_DELAYS):
@@ -538,7 +588,8 @@ async def _enhance_insights_with_fallback(
                 await asyncio.sleep(delay)
             try:
                 metrics = await run_speaker_context_batch(
-                    session_id, item_ids, mapping_revision_id, db, model_id=model_id
+                    session_id, item_ids, mapping_revision_id, db, model_id=model_id,
+                    **({"context": plan.context} if plan else {}),
                 )
                 if model_id != primary:
                     logger.info(
@@ -583,7 +634,10 @@ async def _run_batch(
     db: AsyncSession,
     run: SpeakerRevalidationRun,
     batch: SpeakerRevalidationBatch,
+    *,
+    plan: _Plan | None = None,
 ) -> None:
+    batch_id = batch.id
     started = datetime.now(timezone.utc)
     batch.status = "running"
     batch.attempts += 1
@@ -592,12 +646,11 @@ async def _run_batch(
     await db.commit()
     try:
         if batch.kind == "insights":
-            metrics = await _enhance_insights_with_fallback(
-                db,
-                run.session_id,
-                [uuid.UUID(item_id) for item_id in batch.item_ids],
-                run.mapping_revision_id,
-            )
+            with capture_usage(run.session_id, "speaker_context_enhancer") as captured:
+                metrics = await _enhance_insights_with_fallback(
+                    db, run.session_id, [uuid.UUID(item_id) for item_id in batch.item_ids],
+                    run.mapping_revision_id, plan=plan,
+                )
             batch.processed_entries = metrics["processed_entries"]
             batch.applied_operations = metrics["applied_operations"]
             batch.enhanced_insights = metrics["enhanced_insights"]
@@ -611,22 +664,25 @@ async def _run_batch(
             stored.speaker_mapping_revision_id = run.mapping_revision_id
 
         completed = datetime.now(timezone.utc)
-        usage = (await db.execute(
-            select(
-                func.coalesce(func.sum(TokenUsage.input_tokens), 0),
-                func.coalesce(func.sum(TokenUsage.output_tokens), 0),
-                func.coalesce(func.sum(TokenUsage.total_tokens), 0),
-            ).where(
-                TokenUsage.session_id == run.session_id,
-                TokenUsage.source.in_(
-                    ["speaker_context_enhancer"]
-                    if batch.kind == "insights"
-                    else ["brief_meeting_lens", "brief_discovery_lens", "brief_arbiter"]
-                ),
-                TokenUsage.created_at >= started,
-                TokenUsage.created_at <= completed,
-            )
-        )).one()
+        if plan is not None and batch.kind == "insights":
+            usage = captured
+        else:
+            usage = (await db.execute(
+                select(
+                    func.coalesce(func.sum(TokenUsage.input_tokens), 0),
+                    func.coalesce(func.sum(TokenUsage.output_tokens), 0),
+                    func.coalesce(func.sum(TokenUsage.total_tokens), 0),
+                ).where(
+                    TokenUsage.session_id == run.session_id,
+                    TokenUsage.source.in_(
+                        ["speaker_context_enhancer"]
+                        if batch.kind == "insights"
+                        else ["brief_meeting_lens", "brief_discovery_lens", "brief_arbiter"]
+                    ),
+                    TokenUsage.created_at >= started,
+                    TokenUsage.created_at <= completed,
+                )
+            )).one()
         batch.input_tokens, batch.output_tokens, batch.total_tokens = usage
         batch.duration_ms = max(0, int((completed - started).total_seconds() * 1000))
         batch.completed_at = completed
@@ -634,7 +690,7 @@ async def _run_batch(
         await db.commit()
     except Exception as exc:
         await db.rollback()
-        failed = await db.get(SpeakerRevalidationBatch, batch.id)
+        failed = await db.get(SpeakerRevalidationBatch, batch_id)
         failed.status = "failed"
         failed.error_message = batch_failure_reason(exc)
         failed.duration_ms = max(
@@ -643,4 +699,4 @@ async def _run_batch(
         )
         failed.completed_at = datetime.now(timezone.utc)
         await db.commit()
-        logger.exception("Speaker revalidation batch %s failed", batch.id)
+        logger.warning("Speaker revalidation batch %s failed (%s)", batch_id, type(exc).__name__)

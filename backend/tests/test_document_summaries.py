@@ -1,5 +1,6 @@
 """ALP-181: persisted document summaries and the Privacy First excerpt path."""
 
+import asyncio
 import unittest
 import uuid
 from pathlib import Path
@@ -53,6 +54,30 @@ class GetDocumentSummariesTests(unittest.IsolatedAsyncioTestCase):
             text = await session_manager.get_document_summaries(doc.session_id, db)
         self.assertEqual("### [EMAIL_1]\nAsk [EMAIL_1].", text)
         summarize.assert_not_awaited()
+
+    async def test_pending_documents_run_in_bounded_windows_preserving_positions(self):
+        docs = [_doc(filename=str(n), gemini_file_uri=f"files/{n}") for n in range(8)]
+        db = _db_returning(docs)
+        active = peak = 0
+
+        async def summarize(uri, **_):
+            nonlocal active, peak
+            active += 1
+            peak = max(peak, active)
+            await asyncio.sleep(0)
+            active -= 1
+            if uri == "files/1":
+                raise ValueError("fixture")
+            return uri
+
+        with patch.object(session_manager, "summarize_document", side_effect=summarize):
+            result = await session_manager.get_document_summaries(docs[0].session_id, db)
+        self.assertEqual(peak, 3)
+        self.assertEqual([row for row in result.splitlines() if row.startswith("###")],
+                         [f"### {n}" for n in range(8)])
+        self.assertIn("### 1\n(Summary unavailable)", result)
+        self.assertFalse(docs[1].summary)
+        db.commit.assert_awaited_once()
 
     async def test_summary_computed_once_then_served_from_storage(self):
         doc = _doc()

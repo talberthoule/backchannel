@@ -185,8 +185,8 @@ class SpeakerContextEnhancerFailureTests(unittest.IsolatedAsyncioTestCase):
             execute=AsyncMock(
                 side_effect=[
                     _ListResult([speaker]),
-                    _ListResult([question]),
                     _ListResult([]),
+                    _ListResult([question]),
                 ]
             ),
         )
@@ -239,7 +239,7 @@ class SpeakerContextEnhancerFailureTests(unittest.IsolatedAsyncioTestCase):
 
         async def _execute(query):
             call_count["n"] += 1
-            if call_count["n"] == 2:
+            if call_count["n"] == 3:
                 captured["questions"] = query
             return _ListResult([])
 

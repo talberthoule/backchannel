@@ -1,5 +1,6 @@
 import json
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
@@ -139,12 +140,43 @@ def build_enhancement_prompt(
     )
 
 
+@dataclass(frozen=True, repr=False)
+class SpeakerContext:
+    session_id: uuid.UUID
+    speakers: list[dict]
+    transcript: list[dict]
+    meeting: str
+
+
+async def load_speaker_context(db, session_id):
+    session = await db.get(Session, session_id)
+    if not session:
+        raise ValueError("Session not found")
+    roster = await db.execute(
+        select(Speaker).where(Speaker.session_id == session_id).order_by(Speaker.created_at)
+    )
+    transcript = await db.execute(
+        select(TranscriptEntry)
+        .where(TranscriptEntry.session_id == session_id)
+        .options(selectinload(TranscriptEntry.speaker))
+        .order_by(TranscriptEntry.sequence)
+    )
+    return SpeakerContext(
+        session_id,
+        [_speaker_dict(s) for s in roster.scalars().all()],
+        [_transcript_dict(e) for e in transcript.scalars().all()],
+        build_meeting_context_text(session),
+    )
+
+
 async def run_speaker_context_batch(
     session_id: uuid.UUID,
     question_ids: list[uuid.UUID],
     mapping_revision_id: uuid.UUID,
     apply_db: AsyncSession,
     model_id: str | None = None,
+    *,
+    context: SpeakerContext | None = None,
 ) -> dict:
     """Revalidate one assigned insight batch in the caller's transaction.
 
@@ -155,14 +187,10 @@ async def run_speaker_context_batch(
     needing to know anything about that policy.
     """
     async with async_session() as db:
-        session = await db.get(Session, session_id)
-        if not session:
-            raise ValueError("Session not found")
-
-        speakers_result = await db.execute(
-            select(Speaker).where(Speaker.session_id == session_id).order_by(Speaker.created_at)
-        )
-        speakers = [_speaker_dict(speaker) for speaker in speakers_result.scalars().all()]
+        context = context or await load_speaker_context(db, session_id)
+        if context.session_id != session_id:
+            raise ValueError("Transcript context belongs to a different session")
+        speakers = context.speakers
         questions_result = await db.execute(
             select(Question)
             .where(
@@ -173,31 +201,20 @@ async def run_speaker_context_batch(
                 # rewritten by it either (ALP-178).
                 Question.item_type != ASKED_ITEM_TYPE,
             )
-            .options(selectinload(Question.speaker))
             .order_by(Question.created_at)
         )
         questions = list(questions_result.scalars().all())
-        transcript_result = await db.execute(
-            select(TranscriptEntry)
-            .where(TranscriptEntry.session_id == session_id)
-            .options(selectinload(TranscriptEntry.speaker))
-            .order_by(TranscriptEntry.sequence)
-        )
-        transcript_entries = list(transcript_result.scalars().all())
         aliases = build_speaker_aliases(speakers)
         system, prompt = build_enhancement_prompt(
             speakers,
             [_insight_dict(question, aliases) for question in questions],
-            [_transcript_dict(entry) for entry in transcript_entries],
-            build_meeting_context_text(session),
+            context.transcript,
+            context.meeting,
         )
 
     # The synthesizer owns this kind of work: both reconcile and enrich saved
     # insights through the same operation vocabulary, so this pass runs
     # whatever model that agent is set to rather than pinning its own.
-    # ponytail: re-read once per batch, not once per run. A nine-row table
-    # behind four heavier queries; hoist into speaker_revalidation._run_batch's
-    # caller if a run ever grows enough batches for it to matter.
     # An explicit override wins and skips the lookup entirely: the caller has
     # already decided which model this attempt uses, and re-resolving would
     # hand back the very model it is falling back from.

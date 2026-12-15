@@ -92,8 +92,8 @@ class SpeakerContextEnhancerModelTests(unittest.IsolatedAsyncioTestCase):
             execute=AsyncMock(
                 side_effect=[
                     _ListResult([speaker]),
-                    _ListResult([question]),
                     _ListResult([]),
+                    _ListResult([question]),
                 ]
             ),
         )
