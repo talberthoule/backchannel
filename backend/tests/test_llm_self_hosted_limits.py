@@ -386,8 +386,7 @@ class OutputBudgetNegotiationTests(unittest.IsolatedAsyncioTestCase):
             await llm.generate_json(SELF_HOSTED, "Prompt", BriefLensOutput)
         self.assertEqual(1, len(fake.posts))
 
-    async def test_the_server_explanation_survives_in_the_error(self):
-        # Losing the body is what reduced a context refusal to a bare HTTP 400.
+    async def test_server_explanations_stay_internal(self):
         request = httpx.Request("POST", "http://localhost:1234/v1/chat/completions")
         fake = FakeHTTPX(
             [httpx.Response(400, request=request, json={"error": "model not loaded"})]
@@ -396,7 +395,9 @@ class OutputBudgetNegotiationTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(httpx.HTTPStatusError) as ctx:
             await llm.generate_json(SELF_HOSTED, "Prompt", BriefLensOutput)
-        self.assertIn("model not loaded", str(ctx.exception))
+        self.assertIn("HTTP 400", str(ctx.exception))
+        self.assertNotIn("model not loaded", str(ctx.exception))
+        self.assertIn("model not loaded", ctx.exception.response.text)
 
 
 if __name__ == "__main__":

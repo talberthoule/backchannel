@@ -28,11 +28,12 @@ class LLMRouterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("gemini says", reply)
         call.assert_awaited_once()
 
-    async def test_unknown_model_defaults_to_google(self):
+    async def test_unknown_model_has_no_cloud_fallback(self):
         with mock.patch.object(llm, "_resolve_key", mock.AsyncMock(return_value="k")), \
              mock.patch.object(llm, "_call_google", mock.AsyncMock(return_value=("ok", None))) as call:
-            await llm.generate_text("gemini-9.9-legacy-preview", "hello")
-        call.assert_awaited_once()
+            with self.assertRaisesRegex(ValueError, "registered text model"):
+                await llm.generate_text("gemini-9.9-legacy-preview", "hello")
+        call.assert_not_awaited()
 
     async def test_attributed_call_records_provider_usage(self):
         usage = {"prompt_tokens": 8, "completion_tokens": 2, "total_tokens": 10}
@@ -83,13 +84,8 @@ class LLMRouterTests(unittest.IsolatedAsyncioTestCase):
     def test_provider_for(self):
         self.assertEqual("openai", llm.provider_for("gpt-5.5"))
         self.assertEqual("google", llm.provider_for("gemini-3.5-flash"))
-        self.assertEqual("google", llm.provider_for("something-unknown"))
-
-    def test_provider_for_infers_openai_for_legacy_ids(self):
-        # Ids removed from the registry but possibly stored in agent_configs
-        self.assertEqual("openai", llm.provider_for("gpt-5"))
-        self.assertEqual("openai", llm.provider_for("gpt-5-mini"))
-        self.assertEqual("openai", llm.provider_for("openai-realtime"))
+        for unknown in ("something-unknown", "gpt-5", "gpt-5-mini", "openai-realtime", "local-unknown"):
+            self.assertEqual("unknown", llm.provider_for(unknown))
 
     def test_registry_has_key_requirements(self):
         from app.config import MODEL_REGISTRY

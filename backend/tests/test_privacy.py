@@ -22,8 +22,8 @@ class TestLocalModelDetection(unittest.TestCase):
         self.assertFalse(is_local_model("gpt-5.5"))
         self.assertFalse(is_local_model("gemini-3.1-flash-live-preview"))
 
-    def test_unknown_ids_fall_back_to_prefix(self):
-        self.assertTrue(is_local_model("local-future-model"))
+    def test_unknown_ids_are_never_local(self):
+        self.assertFalse(is_local_model("local-future-model"))
         self.assertFalse(is_local_model("some-unknown-model"))
 
     def test_default_local_batch_model_is_local_and_batch_capable(self):

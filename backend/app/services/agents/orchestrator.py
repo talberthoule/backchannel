@@ -423,7 +423,7 @@ class AgentOrchestrator:
                 session_id=session_id,
                 language=transcription_language,
             )
-        elif gw_model:
+        elif provider_for(gw_model) == "google":
             self.audio_gateway = GeminiLiveSession(
                 model_override=gw_model,
                 session_id=session_id,

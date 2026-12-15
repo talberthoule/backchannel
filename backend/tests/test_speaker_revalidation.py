@@ -744,14 +744,21 @@ class EnhanceInsightsWithFallbackTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SelfHostedQuotaWireFormatTests(unittest.TestCase):
-    """Classification against the message shape ALP-154 actually produces.
+    """Recognize both historical error records and the current safe category."""
 
-    _raise_for_status now embeds the server's own body instead of httpx's bare
-    status line, so the words the split keys on come from the provider rather
-    than from a reason phrase. That makes the hard-cap versus rate-limit call
-    sharper, and it is worth pinning: a wording change upstream would silently
-    turn hard caps back into pointless same-model retries.
-    """
+    def test_current_errors_keep_the_retry_decision_without_the_body(self):
+        import httpx
+        from app.services.llm import _raise_for_status
+
+        for reason, retry in (("quota", False), ("spending cap", False), ("rate limit", True)):
+            response = httpx.Response(
+                429, request=httpx.Request("POST", self.URL), text=f"{reason} private text"
+            )
+            with self.assertRaises(httpx.HTTPStatusError) as caught:
+                _raise_for_status(response)
+            self.assertNotIn("private text", str(caught.exception))
+            self.assertTrue(is_quota_error(caught.exception))
+            self.assertEqual(is_rate_limit_error(caught.exception), retry)
 
     URL = "https://api.example.com/v1/chat/completions"
 

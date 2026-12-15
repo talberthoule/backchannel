@@ -72,6 +72,7 @@ class CredentialExposureTests(unittest.TestCase):
             self.settings_store[key] = value
 
         self.patches = [
+            mock.patch("app.services.privacy_state.get_app_setting", fake_get),
             mock.patch.object(secrets_mod, "get_app_setting", fake_get),
             mock.patch.object(secrets_mod, "set_app_setting", fake_set),
             mock.patch.object(provider_health, "get_app_setting", fake_get),
@@ -104,6 +105,25 @@ class CredentialExposureTests(unittest.TestCase):
         for value in values:
             self.assertNotIn(value, text)
         self.assertNotIn("gAAAA", text, "a Fernet ciphertext escaped into a response")
+
+    def test_privacy_first_blocks_public_probes_before_keys_or_network(self):
+        self.settings_store["privacy.local_only"] = "true"
+        self.db.rows["remote"] = CustomEndpoint(id="remote", base_url="https://models.example")
+        with mock.patch.object(self.credentials_router, "run_connection_test") as connect, \
+             mock.patch.object(self.credentials_router, "set_secret") as save, \
+             mock.patch.object(self.credentials_router, "get_provider_key") as key, \
+             mock.patch.object(self.endpoints_router, "probe") as probe, \
+             mock.patch.object(self.endpoints_router, "decrypt_value") as decrypt, \
+             mock.patch.object(self.credentials_router, "resolve_base_url", return_value="https://models.example"):
+            for provider in ("google", "openai", "openai-compatible"):
+                path = "/api/credentials/" + provider
+                self.assertEqual(self.client.put(path, json={"api_key": SECRET}).status_code, 409)
+                self.assertEqual(self.client.post(path + "/test").status_code, 409)
+            response = self.client.post("/api/endpoints/probe", json={"base_url": "https://models.example"})
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(self.client.post("/api/endpoints/remote/test").status_code, 409)
+            for action in (connect, save, key, probe, decrypt):
+                action.assert_not_called()
 
     def test_saved_key_is_never_returned(self):
         with mock.patch.object(

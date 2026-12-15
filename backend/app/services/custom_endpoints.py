@@ -13,18 +13,19 @@ payload, and the prefix lets the synchronous parts of the registry (llm.provider
 route an id to the OpenAI-compatible dialect without touching the database.
 """
 
-import ipaddress
 import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from urllib.parse import urlparse
 
 import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import CustomEndpoint
+from app.services.endpoint_network import (
+    EndpointError, endpoint_client, is_on_prem, normalize_base_url, validate_base_url,
+)
 from app.services.privacy_state import get_local_only
 from app.services.redaction import exempt_from_redaction, redact_text
 from app.services.secrets import decrypt_value, encrypt_value
@@ -36,16 +37,6 @@ MODEL_PREFIX = "endpoint"
 # name fails validation with a clear message instead of a database error.
 MAX_MODEL_ID_LENGTH = 160
 MAX_ENDPOINT_SLUG = 24
-
-# Hostname suffixes that only resolve inside a home, lab, or office network.
-_PRIVATE_SUFFIXES = (".local", ".internal", ".lan", ".home.arpa")
-# Docker Desktop's alias for the machine hosting the container.
-_DOCKER_HOST_ALIASES = ("host.docker.internal", "gateway.docker.internal")
-
-
-class EndpointError(ValueError):
-    """Invalid endpoint definition or unavailable saved endpoint."""
-
 
 @dataclass(frozen=True)
 class EndpointTarget:
@@ -83,77 +74,6 @@ def parse_model_id(model_id: str) -> tuple[str, str] | None:
 def slugify(name: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")
     return slug[:MAX_ENDPOINT_SLUG].strip("-")
-
-
-def normalize_base_url(raw: str) -> str:
-    return (raw or "").strip().rstrip("/")
-
-
-def validate_base_url(raw: str) -> str:
-    url = normalize_base_url(raw)
-    if not url:
-        raise EndpointError("Base URL is required")
-    if not url.startswith(("http://", "https://")):
-        raise EndpointError("Base URL must start with http:// or https://")
-    if not urlparse(url).netloc:
-        raise EndpointError("Base URL must include a host, e.g. http://localhost:1234/v1")
-    return url
-
-
-def _numeric_ipv4(host: str) -> ipaddress.IPv4Address | None:
-    """Interpret a dot-less host as a single-integer inet_aton IPv4.
-
-    glibc/musl ``getaddrinfo`` (which httpx uses) still routes a bare-integer,
-    ``0x`` hex, or leading-zero octal host to a real address, so both
-    "134744072" and "0x08080808" reach 8.8.8.8. Those must be judged by their
-    value, not mistaken for a single-label LAN hostname. Returns the address, or
-    None when the host is not such a numeric form (e.g. a genuine hostname).
-    """
-    h = host.lower()
-    try:
-        if h.startswith("0x"):
-            value = int(h, 16)
-        elif h.startswith("0") and len(h) > 1:
-            value = int(h, 8)
-        else:
-            value = int(h, 10)
-    except ValueError:
-        return None
-    if not 0 <= value <= 0xFFFFFFFF:
-        return None
-    return ipaddress.IPv4Address(value)
-
-
-def is_on_prem(base_url: str) -> bool:
-    """True when the URL can only be reached from this machine or its network.
-
-    Drives Privacy First: a model served from localhost or the LAN never leaves
-    the perimeter, so it stays usable when outside API calls are turned off. A
-    public hostname is treated as off-prem even though it speaks the same
-    protocol, because it may well be a hosted inference provider.
-    """
-    host = (urlparse(base_url).hostname or "").lower()
-    if not host:
-        return False
-    if host in _DOCKER_HOST_ALIASES or host.endswith(_PRIVATE_SUFFIXES):
-        return True
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        if "." in host:
-            # A dotted name that is not a canonical IP is a public hostname.
-            return False
-        # No dot: either an alternate IP encoding (judge by its real value) or a
-        # genuine single-label LAN hostname.
-        numeric = _numeric_ipv4(host)
-        if numeric is None:
-            return True
-        address = numeric
-    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
-        # ::ffff:8.8.8.8 must be judged by its embedded IPv4 on every
-        # interpreter version, not by the IPv6 wrapper.
-        address = address.ipv4_mapped
-    return address.is_loopback or address.is_private or address.is_link_local
 
 
 def normalize_models(raw: list | None) -> list[dict]:
@@ -364,16 +284,20 @@ async def probe(base_url: str, api_key: str = "", timeout: float = 10.0) -> tupl
     except EndpointError as exc:
         return False, str(exc), []
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with endpoint_client(url, timeout=timeout) as client:
             response = await client.get(f"{url}/models", headers=auth_headers(api_key))
             response.raise_for_status()
             payload = response.json()
+    except EndpointError as exc:
+        return False, str(exc), []
     except httpx.HTTPStatusError as exc:
         return False, f"Server returned HTTP {exc.response.status_code}", []
     except httpx.ConnectError:
         return False, f"Could not connect to {redact_text(url)}. Is the server running and reachable?", []
-    except Exception as exc:  # noqa: BLE001 - surfaced to the operator, minus any credential
-        return False, redact_text(str(exc))[:300], []
+    except Exception:
+        return False, "The server did not return a usable model list.", []
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        return False, "Expected a list of models in the server response.", []
     served = [
         str(item.get("id"))
         for item in (payload.get("data") or [])
@@ -417,6 +341,10 @@ async def endpoint_models(db: AsyncSession) -> list[dict]:
     for endpoint in await list_endpoints(db):
         if not endpoint.enabled:
             continue
+        try:
+            validate_base_url(endpoint.base_url)
+        except EndpointError:
+            continue  # Keep old entries editable without breaking the model picker.
         for model in normalize_models(endpoint.models):
             entries.append(
                 _registry_entry(
@@ -442,6 +370,10 @@ async def endpoint_model_entry(db: AsyncSession, model_id: str) -> dict | None:
     endpoint_id, wire = parsed
     endpoint = await db.get(CustomEndpoint, endpoint_id)
     if endpoint is None or endpoint.deleted_at is not None or not endpoint.enabled:
+        return None
+    try:
+        validate_base_url(endpoint.base_url)
+    except EndpointError:
         return None
     model = next((m for m in normalize_models(endpoint.models) if m["id"] == wire), None)
     if model is None:

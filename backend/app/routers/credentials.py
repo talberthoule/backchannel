@@ -3,6 +3,8 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.services.endpoint_network import EndpointError, validate_base_url
+from app.services.privacy_state import get_local_only
 from app.services.llm_endpoint import (
     OPENAI_COMPATIBLE_PROVIDER,
     get_endpoint_config,
@@ -45,6 +47,19 @@ def _check_provider(provider: str):
         raise HTTPException(status_code=404, detail=f"Unknown provider: {provider}")
 
 
+async def _connection_url(db: AsyncSession, provider: str) -> str:
+    local_only = await get_local_only(db)
+    if local_only and provider == "google":
+        raise HTTPException(status_code=409, detail="Privacy First blocks Google connection tests.")
+    url = await resolve_base_url(db, provider)
+    if provider == "google":
+        return url
+    try:
+        return validate_base_url(url, local_only=local_only)
+    except EndpointError as exc:
+        raise HTTPException(status_code=409 if local_only else 400, detail=str(exc)) from exc
+
+
 @router.get("")
 async def list_credentials(db: AsyncSession = Depends(get_db)):
     return [await get_provider_status(db, provider) for provider in PROVIDERS]
@@ -72,6 +87,7 @@ async def save_credential(provider: str, body: CredentialIn, db: AsyncSession = 
     key = body.api_key.strip()
     if not key:
         raise HTTPException(status_code=400, detail="api_key must not be empty")
+    url = await _connection_url(db, provider)
     try:
         await set_secret(db, f"credentials.{provider}.api_key", key)
     except MasterKeyUnavailable as exc:
@@ -79,7 +95,7 @@ async def save_credential(provider: str, body: CredentialIn, db: AsyncSession = 
         # replaced; say so, with the file to remove, instead of a bare 500.
         raise HTTPException(status_code=503, detail=master_key_recovery_message(exc)) from exc
     await db.commit()
-    ok, message = await run_connection_test(provider, key, await resolve_base_url(db, provider))
+    ok, message = await run_connection_test(provider, key, url)
     await record_test_outcome(db, provider, key, ok)
     info = await get_provider_status(db, provider)
     info["message"] = "Saved - connection verified" if ok else f"Saved, but the connection test failed: {message}"
@@ -96,11 +112,12 @@ async def delete_credential(provider: str, db: AsyncSession = Depends(get_db)):
 @router.post("/{provider}/test")
 async def test_credential(provider: str, db: AsyncSession = Depends(get_db)):
     _check_provider(provider)
+    url = await _connection_url(db, provider)
     key = await get_provider_key(db, provider)
     # A self-hosted OpenAI-compatible server is usually unauthenticated, so a
     # missing key must not short-circuit its connection test.
     if not key and requires_api_key(provider):
         return {"ok": False, "message": "No API key configured"}
-    ok, message = await run_connection_test(provider, key, await resolve_base_url(db, provider))
+    ok, message = await run_connection_test(provider, key, url)
     await record_test_outcome(db, provider, key, ok)
     return {"ok": ok, "message": message}

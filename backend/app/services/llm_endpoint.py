@@ -39,6 +39,7 @@ from app.services.custom_endpoints import (
     resolve_target,
     resolve_target_standalone,
 )
+from app.services.endpoint_network import validate_base_url as validate_destination
 from app.services.secrets import get_secret
 
 logger = logging.getLogger(__name__)
@@ -100,9 +101,7 @@ def auth_headers(key: str) -> dict:
 
 def validate_base_url(raw: str) -> str:
     url = normalize_base_url(raw)
-    if url and not url.startswith(("http://", "https://")):
-        raise ValueError("Base URL must start with http:// or https://")
-    return url
+    return validate_destination(url) if url else ""
 
 
 async def resolve_base_url(db: AsyncSession, provider: str) -> str:

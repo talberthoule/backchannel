@@ -22,6 +22,8 @@ from app.services.custom_endpoints import (
     to_dict,
     update_endpoint,
 )
+from app.services.endpoint_network import validate_base_url
+from app.services.privacy_state import get_local_only
 from app.services.redaction import redact_text
 from app.services.secrets import MasterKeyUnavailable, decrypt_value, master_key_recovery_message
 
@@ -128,10 +130,19 @@ async def remove(endpoint_id: str, db: AsyncSession = Depends(get_db)):
     await db.commit()
 
 
+async def _check_probe(db: AsyncSession, url: str) -> None:
+    local_only = await get_local_only(db)
+    try:
+        validate_base_url(url, local_only=local_only)
+    except EndpointError as exc:
+        raise HTTPException(status_code=409 if local_only else 400, detail=str(exc)) from exc
+
+
 @router.post("/{endpoint_id}/test")
 async def test(endpoint_id: str, db: AsyncSession = Depends(get_db)):
     """Probe a saved endpoint and record the outcome for its status badge."""
     endpoint = await _require(db, endpoint_id)
+    await _check_probe(db, endpoint.base_url)
     ok, message, served = await probe(endpoint.base_url, decrypt_value(endpoint.api_key))
     # probe() already scrubs its messages; scrubbing again here means a
     # future message source cannot reintroduce the key into this response.
@@ -143,12 +154,13 @@ async def test(endpoint_id: str, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/probe")
-async def probe_unsaved(body: ProbeIn):
+async def probe_unsaved(body: ProbeIn, db: AsyncSession = Depends(get_db)):
     """Check a base URL before it is saved, and list what it serves.
 
     This is what lets the add form fill in the model list from the server
     instead of asking the user to type wire names by hand.
     """
+    await _check_probe(db, body.base_url)
     ok, message, served = await probe(body.base_url, body.api_key.strip())
     return {
         "ok": ok,

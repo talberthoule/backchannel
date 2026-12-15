@@ -20,7 +20,8 @@ from google.genai import types
 from pydantic import BaseModel
 
 from app.config import MODEL_REGISTRY, current_model_id, settings
-from app.services.custom_endpoints import is_endpoint_model
+from app.services.custom_endpoints import parse_model_id
+from app.services.endpoint_network import endpoint_client, validate_base_url
 from app.services.llm_endpoint import (
     OPENAI_COMPATIBLE_PROVIDER,
     OpenAIEndpoint,
@@ -62,7 +63,7 @@ def _is_self_hosted(model_id: str) -> bool:
     Self-hosted servers are the slow, small-budget case: they run on whatever
     hardware the user has rather than a provider's fleet.
     """
-    return is_endpoint_model(model_id)
+    return parse_model_id(model_id) is not None
 
 
 def _request_timeout(model_id: str) -> float:
@@ -145,16 +146,12 @@ def registry_entry(model_id: str) -> dict | None:
 def provider_for(model_id: str) -> str:
     # Custom endpoint models are not in the static registry: their ids encode
     # which saved endpoint serves them, and they all speak the OpenAI dialect.
-    if is_endpoint_model(model_id):
+    if parse_model_id(model_id):
         return OPENAI_COMPATIBLE_PROVIDER
     entry = registry_entry(model_id)
     if entry:
         return entry["provider"].lower()
-    # Ids no longer in the registry may persist in agent_configs rows; infer
-    # the provider by prefix so stored OpenAI ids keep routing correctly.
-    if model_id.startswith(("gpt-", "openai-", "o1", "o3", "o4")):
-        return "openai"
-    return "google"
+    return "unknown"
 
 
 async def _resolve_key(provider: str) -> str:
@@ -183,9 +180,15 @@ async def _prepare_call(model_id: str, feature: str, source: str = "") -> _CallT
     if not model_id.strip():
         raise LLMModelNotSelected(source)
     provider = provider_for(model_id)
-    if provider != "local" and await is_local_only() and not await allows_local_only(model_id):
+    if provider in {"unknown", "local"}:
+        raise ValueError("Choose a registered text model in Admin -> Agents.")
+    local_only = await is_local_only()
+    if local_only and not await allows_local_only(model_id):
         raise LocalOnlyModeError(feature, model_id, source)
     endpoint = await resolve_endpoint(provider, model_id) if is_openai_shaped(provider) else None
+    if endpoint:
+        # Recheck the actual row in case its URL changed after admission.
+        validate_base_url(endpoint.base_url, local_only=local_only)
     key = endpoint.api_key if endpoint and endpoint.api_key is not None else await _resolve_key(provider)
     if not key and requires_api_key(provider):
         raise LLMKeyMissing(provider)
@@ -216,7 +219,7 @@ async def _call_openai(model_id: str, endpoint: OpenAIEndpoint, prompt: str, sys
     if temperature is not None and not model_id.startswith("gpt-6"):
         payload["temperature"] = temperature
     _apply_output_budget(payload, model_id)
-    async with httpx.AsyncClient(timeout=_request_timeout(model_id)) as client:
+    async with endpoint_client(endpoint.base_url, timeout=_request_timeout(model_id)) as client:
         resp = await client.post(
             f"{endpoint.base_url}/chat/completions",
             headers=auth_headers(key),
@@ -548,18 +551,16 @@ def _rejects_output_budget(exc: httpx.HTTPStatusError) -> bool:
 
 
 def _raise_for_status(resp: httpx.Response) -> None:
-    """raise_for_status, but keep the server's explanation.
-
-    httpx's own message names only the status and the URL, so the reason the
-    call failed is thrown away exactly when it is most needed. That is what
-    reduced a context-window refusal to a bare "HTTP 400" in the briefing.
-    """
+    """Keep the response for retry logic without echoing server text or URLs."""
     if resp.is_success:
         return
-    detail = (resp.text or "").strip()
+    reason = ""
+    if resp.status_code == 429:
+        body = resp.text.lower()
+        capped = any(term in body for term in ("quota", "resource_exhausted", "spending cap"))
+        reason = " (quota exceeded)" if capped and "rate limit" not in body else " (rate limit)"
     raise httpx.HTTPStatusError(
-        f"HTTP {resp.status_code} from {resp.request.url}"
-        + (f": {detail[:400]}" if detail else ""),
+        f"HTTP {resp.status_code} from model server{reason}",
         request=resp.request,
         response=resp,
     )
@@ -595,7 +596,7 @@ async def _openai_json(
         if response_format is not None:
             payload["response_format"] = response_format
         _apply_output_budget(payload, model_id, _json_budget_by_base_url.get(endpoint.base_url))
-        async with httpx.AsyncClient(timeout=_request_timeout(model_id)) as client:
+        async with endpoint_client(endpoint.base_url, timeout=_request_timeout(model_id)) as client:
             resp = await client.post(
                 f"{endpoint.base_url}/chat/completions",
                 headers=auth_headers(key),

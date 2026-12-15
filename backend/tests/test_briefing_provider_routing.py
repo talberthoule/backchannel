@@ -51,7 +51,7 @@ class FakeHTTPX:
         self.responses = list(responses)
         self.posts = []
 
-    def __call__(self, timeout=None):
+    def __call__(self, timeout=None, **kwargs):
         return self
 
     async def __aenter__(self):

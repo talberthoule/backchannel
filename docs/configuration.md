@@ -139,13 +139,16 @@ its own connections, storage and logging.
   (Gemini Live, OpenAI Realtime) are always skipped.
 - Analysis agents are skipped **unless** they are pointed at a model served by
   a self-hosted endpoint on your own machine or network (see below). The gate
-  is `allows_local_only()` in `backend/app/services/privacy.py`: it admits the
-  bundled ONNX models and any endpoint model whose base URL resolves to
-  loopback, a private network, a single-label LAN hostname, a `.local` /
-  `.internal` / `.lan` / `.home.arpa` name, or `host.docker.internal`. An
-  endpoint reachable only over the public internet is treated as cloud even
-  though it speaks the same protocol, because it may be a hosted inference
-  provider.
+  admits registered local models and named endpoints on loopback, a private
+  IPv4 network or an IPv6 unique local network. Single-label LAN hosts and
+  names ending in `.local`, `.internal`, `.lan` or `.home.arpa` qualify only
+  when every resolved address is local. This includes `host.docker.internal`.
+  Backchannel checks the addresses at connection time, including when you
+  test a server. Cloud metadata and link-local addresses are always blocked.
+  Choose a server you trust. A local server can forward requests upstream.
+- Privacy First blocks public connection tests, including the automatic
+  check when you save a provider key. OpenAI-compatible connections go
+  directly to the checked address and ignore proxy environment variables.
 - `generate_text` raises `LocalOnlyModeError` for any model that fails that
   test, so post-import analysis, meeting chat, insight enhancement, and
   document summarization return HTTP 409/400 with an explanatory message.

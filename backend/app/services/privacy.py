@@ -51,7 +51,7 @@ def is_local_model(model_id: str) -> bool:
     entry = next((m for m in MODEL_REGISTRY if m["id"] == model_id), None)
     if entry:
         return entry["provider"].lower() == "local"
-    return model_id.startswith("local-")
+    return False
 
 
 async def allows_local_only(model_id: str) -> bool:

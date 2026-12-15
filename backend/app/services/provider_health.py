@@ -14,6 +14,7 @@ import httpx
 
 from app.services.app_settings import get_app_setting, set_app_setting
 from app.services.redaction import redact_text
+from app.services.endpoint_network import EndpointError, endpoint_client, validate_base_url
 from app.services.llm_endpoint import (
     auth_headers,
     fallback_base_url,
@@ -48,11 +49,15 @@ async def run_connection_test(provider: str, key: str, base_url: str = "") -> tu
             client = genai.Client(api_key=key)
             await client.aio.models.list(config={"page_size": 1})
         else:
-            url = normalize_base_url(base_url) or fallback_base_url()
-            async with httpx.AsyncClient(timeout=15) as client:
+            url = validate_base_url(normalize_base_url(base_url) or fallback_base_url())
+            async with endpoint_client(url, timeout=15) as client:
                 resp = await client.get(f"{url}/models", headers=auth_headers(key))
                 resp.raise_for_status()
         return True, "Connection successful"
+    except EndpointError as exc:
+        return False, str(exc)
+    except httpx.HTTPStatusError as exc:
+        return False, f"Server returned HTTP {exc.response.status_code}"
     except Exception as e:
         # The message is shown in Admin and stored on the endpoint row, so it
         # is scrubbed here rather than trusting every SDK to omit the key.
