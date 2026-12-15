@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { AudioSendStats, StopDrainMode, WSMessage } from "../types";
 import type { AudioTrack } from "./useAudioCapture";
 
@@ -22,15 +22,10 @@ export const STOP_SILENCE_TIMEOUT_MS = 180000;
  * Manages a WebSocket connection to the backend for a single call session.
  * Handles binary frames (audio) and JSON messages (questions, transcripts, status).
  */
-export function useWebSocket() {
+export function useWebSocket(onMessage: (message: WSMessage, sessionId: string) => void) {
+  const handler = useRef(onMessage);
+  useLayoutEffect(() => { handler.current = onMessage; }, [onMessage]);
   const [status, setStatus] = useState<WSStatus>("disconnected");
-  const [messages, setMessages] = useState<WSMessage[]>([]);
-  const [audioStats, setAudioStats] = useState<AudioSendStats>({
-    chunksSent: 0,
-    bytesSent: 0,
-    chunksDropped: 0,
-    lastSentAt: null,
-  });
   const wsRef = useRef<WebSocket | null>(null);
   const connectionTokenRef = useRef(0);
   const stopCompletionRef = useRef<((outcome: StopOutcome) => void) | null>(null);
@@ -41,7 +36,6 @@ export function useWebSocket() {
     chunksDropped: 0,
     lastSentAt: null,
   });
-  const lastAudioStatsPublishRef = useRef(0);
 
   const resetAudioStats = useCallback(() => {
     const empty = {
@@ -51,15 +45,6 @@ export function useWebSocket() {
       lastSentAt: null,
     };
     audioStatsRef.current = empty;
-    lastAudioStatsPublishRef.current = 0;
-    setAudioStats(empty);
-  }, []);
-
-  const publishAudioStats = useCallback((force = false) => {
-    const now = Date.now();
-    if (!force && now - lastAudioStatsPublishRef.current < 1000) return;
-    lastAudioStatsPublishRef.current = now;
-    setAudioStats({ ...audioStatsRef.current });
   }, []);
 
   const resolveStop = useCallback((outcome: StopOutcome) => {
@@ -93,7 +78,6 @@ export function useWebSocket() {
     }
 
     setStatus("connecting");
-    setMessages([]);
     resetAudioStats();
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -114,17 +98,19 @@ export function useWebSocket() {
         return;
       }
 
+      let msg: WSMessage;
       try {
-        const msg = JSON.parse(event.data as string) as WSMessage;
-        setMessages((prev) => [...prev, msg]);
+        msg = JSON.parse(event.data as string) as WSMessage;
         // Any traffic proves the backend is alive and working.
         armStopDeadline();
         if (msg.type === "status" && msg.data.state === "completed") {
           resolveStop("completed");
         }
       } catch {
-        console.warn("Unparseable WS message", event.data);
+        console.warn("Unparseable WebSocket message");
+        return;
       }
+      handler.current(msg, sessionId);
     };
 
     ws.onerror = () => {
@@ -138,7 +124,7 @@ export function useWebSocket() {
       setStatus("disconnected");
       wsRef.current = null;
     };
-  }, [resolveStop, resetAudioStats]);
+  }, [armStopDeadline, resolveStop, resetAudioStats]);
 
   const disconnect = useCallback(() => {
     connectionTokenRef.current += 1;
@@ -148,8 +134,7 @@ export function useWebSocket() {
       wsRef.current = null;
     }
     setStatus("disconnected");
-    publishAudioStats(true);
-  }, [resolveStop, publishAudioStats]);
+  }, [resolveStop]);
 
   const sendAudio = useCallback((data: ArrayBuffer, track: 0 | 1 = 0) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -170,8 +155,7 @@ export function useWebSocket() {
         chunksDropped: audioStatsRef.current.chunksDropped + 1,
       };
     }
-    publishAudioStats();
-  }, [publishAudioStats]);
+  }, []);
 
   const sendDirective = useCallback((text: string) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -201,5 +185,5 @@ export function useWebSocket() {
     });
   }, [resolveStop, armStopDeadline]);
 
-  return { connect, disconnect, sendAudio, sendDirective, sendTrackState, sendStop, status, messages, audioStats };
+  return { connect, disconnect, sendAudio, sendDirective, sendTrackState, sendStop, status, audioStatsRef };
 }

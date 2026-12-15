@@ -1,14 +1,14 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import type { WhatsNew } from "../hooks/useWhatsNew";
-import type { DesktopUpdateController, MeetingType } from "../types";
-import type { ModelDownloadsController } from "../hooks/useModelDownloads";
+import type { MeetingType } from "../types";
+import { useAppUpdates } from "../hooks/useAppUpdates";
+import { useModelDownloads } from "../hooks/useModelDownloads";
 import { DesktopUpdateBanner } from "./DesktopUpdate";
 import { ModelDownloadsBanner } from "./ModelDownloads";
 import NewSessionModal from "./NewSessionModal";
 
 interface Props {
-  update: DesktopUpdateController;
   newSessionOpen: boolean;
   onCloseNewSession: () => void;
   onCreateSession: (name: string, meetingType: MeetingType) => Promise<void>;
@@ -16,12 +16,10 @@ interface Props {
   whatsNew: WhatsNew | null;
   onOpenUpdate: () => void;
   onAcknowledgeUpdate: () => void;
-  downloads: ModelDownloadsController;
   onOpenPrivacy: () => void;
 }
 
 export default function AppOverlays({
-  update,
   newSessionOpen,
   onCloseNewSession,
   onCreateSession,
@@ -29,10 +27,11 @@ export default function AppOverlays({
   whatsNew,
   onOpenUpdate,
   onAcknowledgeUpdate,
-  downloads,
   onOpenPrivacy,
 }: Props) {
   const { t } = useTranslation();
+  const update = useAppUpdates();
+  const downloads = useModelDownloads();
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("view") !== "about") return;

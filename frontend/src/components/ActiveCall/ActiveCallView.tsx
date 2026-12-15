@@ -9,6 +9,7 @@ import DirectiveBar from "./DirectiveBar";
 import PostProcessingProgress from "./PostProcessingProgress";
 import QuestionList from "./QuestionList";
 import SynthesisSignals from "./SynthesisSignals";
+import type { InterimTranscript } from "../../lib/interimTranscript";
 import TranscriptPanel from "./TranscriptPanel";
 
 interface ActiveCallViewProps {
@@ -38,7 +39,8 @@ interface ActiveCallViewProps {
   systemAudioActive?: boolean;
   isCapturing: boolean;
   isStarting: boolean;
-  audioStats: AudioSendStats;
+  audioStatsRef: React.RefObject<AudioSendStats>;
+  interim?: InterimTranscript;
   backendAudioStatus: string | null;
   captureError: string | null;
   status: string;
@@ -84,6 +86,44 @@ function useSessionTimer(startedAt: string | null) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+function SessionTimer({ startedAt }: { startedAt: string | null }) {
+  return <>{useSessionTimer(startedAt)}</>;
+}
+
+function useClock() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return now;
+}
+
+function InsightCountdown({ activity }: { activity: AgentActivitySnapshot }) {
+  const { t } = useTranslation();
+  const now = useClock();
+  return <>{activityEmptyMessage(activity, false, now) || t("activeCall.noActiveItems")}</>;
+}
+
+function AudioDetails({ stats }: { stats: React.RefObject<AudioSendStats> }) {
+  const { t } = useTranslation();
+  const now = useClock();
+  const audioStats = stats.current;
+  if (!audioStats) return null;
+  const audioSeconds = Math.round(audioStats.bytesSent / 32000);
+  const lastAudioAge =
+    audioStats.lastSentAt
+      ? Math.max(0, Math.round((now - new Date(audioStats.lastSentAt).getTime()) / 1000))
+      : null;
+  return (
+    <p className="mt-1 font-body text-xs text-brand-gray">
+      {t("activeCall.audioSent")} {audioSeconds}s / {audioStats.chunksSent} {t("activeCall.chunks")}
+      {audioStats.chunksDropped > 0 ? t("activeCall.droppedChunks", { value: audioStats.chunksDropped }) : ""}
+      {lastAudioAge !== null ? t("activeCall.lastAudio", { value: lastAudioAge }) : ""}
+    </p>
+  );
+}
+
 export default function ActiveCallView({
   session,
   documents,
@@ -110,7 +150,8 @@ export default function ActiveCallView({
   systemAudioActive,
   isCapturing,
   isStarting,
-  audioStats,
+  audioStatsRef,
+  interim,
   backendAudioStatus,
   captureError,
   status,
@@ -128,7 +169,6 @@ export default function ActiveCallView({
   const [endMenuOpen, setEndMenuOpen] = useState(false);
   const endMenuRef = useRef<HTMLDivElement | null>(null);
   const debugRef = useRef<HTMLDivElement | null>(null);
-  const timerDisplay = useSessionTimer(callSegmentStart);
   const postProcessingActive = postProcessing?.active ?? false;
   // Once the user has ended the call, a closed socket is the expected outcome
   // rather than a fault, so it must not be reported as one. Raw socket status
@@ -137,11 +177,6 @@ export default function ActiveCallView({
   // sixteen seconds while the post-call refreshes were still running).
   const backendDisconnected =
     !ending && (status === "disconnected" || status === "error");
-  const audioSeconds = Math.round(audioStats.bytesSent / 32000);
-  const lastAudioAge =
-    audioStats.lastSentAt
-      ? Math.max(0, Math.round((Date.now() - new Date(audioStats.lastSentAt).getTime()) / 1000))
-      : null;
   const captureStatus = ending
     ? null
     : isStarting
@@ -193,10 +228,9 @@ export default function ActiveCallView({
     return () => document.removeEventListener("mousedown", handlePointerDown);
   }, [debugOpen]);
 
-  const emptyInsightMessage = activityEmptyMessage(
-    activity,
-    normalizedQuestions.length > 0,
-  );
+  const emptyInsightMessage = normalizedQuestions.length === 0 && activity
+    ? <InsightCountdown activity={activity} />
+    : undefined;
 
   return (
     <div className="flex h-full flex-col bg-canvas">
@@ -250,11 +284,7 @@ export default function ActiveCallView({
                 <p className="font-mono text-[9px] uppercase tracking-wider text-brand-mid-gray">
                   {t("activeCall.details")}
                 </p>
-                <p className="mt-1 font-body text-xs text-brand-gray">
-                  {t("activeCall.audioSent")} {audioSeconds}s / {audioStats.chunksSent} {t("activeCall.chunks")}
-                  {audioStats.chunksDropped > 0 ? t("activeCall.droppedChunks", { value: audioStats.chunksDropped }) : ""}
-                  {lastAudioAge !== null ? t("activeCall.lastAudio", { value: lastAudioAge }) : ""}
-                </p>
+                <AudioDetails stats={audioStatsRef} />
                 {backendAudioStatus && (
                   <p className="mt-1 break-words font-body text-xs text-brand-mid-gray">
                     {backendAudioStatus}
@@ -275,7 +305,7 @@ export default function ActiveCallView({
           {/* Session timer */}
           <div className={`flex items-center gap-2 ${backendDisconnected ? "opacity-40" : ""}`}>
             <span className="font-mono text-lg font-semibold tabular-nums text-brand-dark-gray">
-              {timerDisplay}
+              <SessionTimer startedAt={callSegmentStart} />
             </span>
             {backendDisconnected && (
               <span className="font-body text-[10px] font-semibold uppercase tracking-wide text-red-600">
@@ -422,6 +452,7 @@ export default function ActiveCallView({
         >
           <TranscriptPanel
             transcripts={transcripts}
+            interim={interim}
             speakers={speakers}
             collapsed={transcriptCollapsed}
             onToggleCollapse={toggleTranscript}

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import i18n from "../i18n";
 
 // One small primitive for the app's destructive-action guard: an accessible
@@ -98,8 +98,10 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
 
   const danger = dialog?.tone !== "default";
 
+  const value = useMemo(() => ({ confirm, notice, toast }), [confirm, notice, toast]);
+
   return (
-    <ConfirmContext.Provider value={{ confirm, notice, toast }}>
+    <ConfirmContext.Provider value={value}>
       {children}
 
       {dialog && (

@@ -1,11 +1,17 @@
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import "../../i18n";
 import type { Speaker, TranscriptEntry } from "../../types";
 import { findTranscriptMatches } from "./transcriptSearch";
 import TranscriptRow from "./TranscriptRow";
 
+import type { InterimTranscript } from "../../lib/interimTranscript";
+
+const noPreview = () => null;
+const noUpdates = () => () => {};
+
 interface TranscriptPanelProps {
+  interim?: InterimTranscript;
   transcripts: TranscriptEntry[];
   speakers: Speaker[];
   collapsed?: boolean;
@@ -18,7 +24,7 @@ export const TRANSCRIPT_PAGE_SIZE = 40;
 const GHOST_BUTTON =
   "flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-brand-mid-gray transition-colors hover:bg-brand-light-gray-2 hover:text-brand-teal focus:ring-2 focus:ring-brand-teal-light disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-brand-mid-gray";
 
-export default memo(function TranscriptPanel({ transcripts, speakers, collapsed = false, onToggleCollapse }: TranscriptPanelProps) {
+export default memo(function TranscriptPanel({ transcripts, interim, speakers, collapsed = false, onToggleCollapse }: TranscriptPanelProps) {
   const { t } = useTranslation();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
@@ -55,7 +61,12 @@ export default memo(function TranscriptPanel({ transcripts, speakers, collapsed 
         Math.max(searchTailStart, activeMatch - TRANSCRIPT_PAGE_SIZE + 1),
       )
     : Math.min(historyStart ?? latestStart, latestStart);
-  const visibleEntries = transcripts.slice(visibleStart, visibleStart + TRANSCRIPT_PAGE_SIZE);
+  const source = !collapsed && !searchActive && historyStart === null ? interim : undefined;
+  const preview = useSyncExternalStore(source?.subscribe ?? noUpdates, source?.getSnapshot ?? noPreview, noPreview);
+  const visibleEntries = useMemo(
+    () => transcripts.slice(visibleStart, visibleStart + TRANSCRIPT_PAGE_SIZE),
+    [transcripts, visibleStart],
+  );
 
   useEffect(() => {
     if (historyStart !== null && historyStart > latestStart) setHistoryStart(latestStart);
@@ -70,7 +81,7 @@ export default memo(function TranscriptPanel({ transcripts, speakers, collapsed 
       // Interim messages arrive frequently: no repeated smooth-scroll animation.
       container.scrollTop = container.scrollHeight;
     }
-  }, [transcripts, searchActive, historyStart, collapsed]);
+  }, [transcripts, preview, searchActive, historyStart, collapsed]);
 
   useEffect(() => {
     if (resetScrollRef.current && !searchActive && historyStart !== null && scrollContainerRef.current) {
@@ -274,7 +285,7 @@ export default memo(function TranscriptPanel({ transcripts, speakers, collapsed 
         aria-label={t("activeCall.transcriptEntries")}
         className="min-h-0 flex-1 overflow-y-auto p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal-light"
       >
-        {transcripts.length === 0 ? (
+        {transcripts.length === 0 && !preview ? (
           <p className="py-8 text-center font-body text-sm text-brand-mid-gray">
             {t("activeCall.waitingForSpeech")}
           </p>
@@ -293,6 +304,10 @@ export default memo(function TranscriptPanel({ transcripts, speakers, collapsed 
                 />
               );
             })}
+            {preview && (
+              <TranscriptRow key="preview" entry={preview} index={transcripts.length}
+                speaker={undefined} query="" currentMatch={false} />
+            )}
           </div>
         )}
       </div>

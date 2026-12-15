@@ -7,16 +7,17 @@ import type { AdminTab } from "./components/ManagementView";
 import WelcomeView from "./components/WelcomeView";
 import ActiveCallView from "./components/ActiveCall/ActiveCallView";
 import { SILENT_AUDIO_LEVEL, startSingleFlight, useAudioCapture } from "./hooks/useAudioCapture";
+import { createInterimTranscript } from "./lib/interimTranscript";
 import { useWebSocket } from "./hooks/useWebSocket";
 import { reconcileRefusedSession, useSession } from "./hooks/useSession";
 import { useSpeechRecognition } from "./hooks/useSpeechRecognition";
-import { useAppUpdates } from "./hooks/useAppUpdates";
-import { useModelDownloads } from "./hooks/useModelDownloads";
+import { AppUpdateProvider } from "./hooks/useAppUpdates";
+import { useWhatsNew } from "./hooks/useWhatsNew";
 import { useConfirm } from "./components/ConfirmProvider";
 import * as api from "./services/api";
 import { parseSavedDrainSummary } from "./lib/postProcessingSummary";
 import { resolveStoredAskModel } from "./lib/askModelSelection";
-import type { AgentActivitySnapshot, MeetingSource, ModelInfo, PostProcessingProgress, Question, Session, SessionGroup, SessionSynthesis, StopDrainMode, TranscriptEntry, WSStatusData } from "./types";
+import type { AgentActivitySnapshot, MeetingSource, ModelInfo, PostProcessingProgress, Question, Session, SessionGroup, SessionSynthesis, StopDrainMode, TranscriptEntry, WSMessage, WSStatusData } from "./types";
 
 function idlePostProcessing(): PostProcessingProgress {
   return {
@@ -179,6 +180,10 @@ function delay(ms: number) {
 }
 
 export default function App() {
+  return <AppUpdateProvider><Workspace /></AppUpdateProvider>;
+}
+
+function Workspace() {
   const { t } = useTranslation();
   const [sessions, setSessions] = useState<Session[]>([]);
   const [groups, setGroups] = useState<SessionGroup[]>([]);
@@ -188,7 +193,6 @@ export default function App() {
   const [liveSessionId, setLiveSessionId] = useState<string | null>(null);
   const [showOfferings, setShowOfferings] = useState(false);
   const [showKnowledge, setShowKnowledge] = useState(false);
-  const modelDownloads = useModelDownloads();
   const [showAdmin, setShowAdmin] = useState(false);
   const [adminTab, setAdminTab] = useState<AdminTab>("agents");
   // True only while Admin was opened from the welcome checklist's "Add API
@@ -199,8 +203,7 @@ export default function App() {
     whatsNew,
     bannerOpen,
     acknowledge: acknowledgeWhatsNew,
-    desktopUpdate,
-  } = useAppUpdates();
+  } = useWhatsNew();
   const { confirm, notice } = useConfirm();
 
   const {
@@ -225,8 +228,8 @@ export default function App() {
 
   const { startCapture, stopCapture, isCapturing, audioLevelRef, systemAudioLevelRef, systemAudioActive } = useAudioCapture();
   const [captureSystemAudio, setCaptureSystemAudio] = useState(true);
-  const { connect, disconnect, sendAudio, sendDirective, sendTrackState, sendStop, status, messages, audioStats } =
-    useWebSocket();
+  const { connect, disconnect, sendAudio, sendDirective, sendTrackState, sendStop, status, audioStatsRef } =
+    useWebSocket(handleSocketMessage);
   const { startListening, stopListening } = useSpeechRecognition();
 
   const [liveQuestions, setLiveQuestions] = useState<Question[]>([]);
@@ -235,7 +238,7 @@ export default function App() {
   // saved and the live lists, because the saved copy of a row would
   // otherwise shadow the refined live one in mergeTranscripts.
   const [refinedEntries, setRefinedEntries] = useState<Record<string, TranscriptEntry>>({});
-  const [interimText, setInterimText] = useState("");
+  const [interim] = useState(createInterimTranscript);
   const [runtimeSynthesis, setRuntimeSynthesis] = useState<SessionSynthesis | null>(null);
   const [runtimeActivity, setRuntimeActivity] = useState<AgentActivitySnapshot | null>(null);
   const [processingTranscript, setProcessingTranscript] = useState(false);
@@ -274,178 +277,162 @@ export default function App() {
     api.listGroups().then(setGroups).catch(console.error);
   }, []);
 
-  // Process incoming WebSocket messages — questions and transcripts
-  const processedCount = useRef(0);
-  useEffect(() => {
-    if (messages.length < processedCount.current) {
-      processedCount.current = 0;
-    }
-    const newMessages = messages.slice(processedCount.current);
-    processedCount.current = messages.length;
-    const messageSessionId = liveSessionIdRef.current ?? runtimeSessionIdRef.current ?? "";
-
-    for (const msg of newMessages) {
-      if (msg.type === "question") {
-        const q: Question = {
-          id: msg.data.id,
-          session_id: messageSessionId,
-          item_type: (msg.data.item_type as any) || "question",
-          lens_label: msg.data.lens_label || "",
-          question: msg.data.question,
-          rationale: msg.data.rationale,
-          source_context: msg.data.source_context,
-          speaker_id: msg.data.speaker_id ?? null,
-          directive_id: msg.data.directive_id,
-          starred: false,
-          dismissed: false,
-          created_at: msg.data.timestamp,
-          answered: false,
-          answer_summary: "",
-          needs_followup: false,
-          followup_question: "",
-          is_followup: msg.data.is_followup || false,
-          agent_source: msg.data.agent_source,
-          offering_match: msg.data.offering_match || "",
-          vote: msg.data.vote ?? 0,
-          enhanced: msg.data.enhanced ?? false,
-        };
-        setLiveQuestions((prev) => [q, ...prev]);
-      } else if (msg.type === "question_answered") {
-        setLiveQuestions((prev) =>
-          prev.map((q) =>
-            q.id === msg.data.id
+  function handleSocketMessage(msg: WSMessage, messageSessionId: string) {
+    if (msg.type === "question") {
+      const q: Question = {
+        id: msg.data.id,
+        session_id: messageSessionId,
+        item_type: (msg.data.item_type as any) || "question",
+        lens_label: msg.data.lens_label || "",
+        question: msg.data.question,
+        rationale: msg.data.rationale,
+        source_context: msg.data.source_context,
+        speaker_id: msg.data.speaker_id ?? null,
+        directive_id: msg.data.directive_id,
+        starred: false,
+        dismissed: false,
+        created_at: msg.data.timestamp,
+        answered: false,
+        answer_summary: "",
+        needs_followup: false,
+        followup_question: "",
+        is_followup: msg.data.is_followup || false,
+        agent_source: msg.data.agent_source,
+        offering_match: msg.data.offering_match || "",
+        vote: msg.data.vote ?? 0,
+        enhanced: msg.data.enhanced ?? false,
+      };
+      setLiveQuestions((prev) => [q, ...prev]);
+    } else if (msg.type === "question_answered") {
+      setLiveQuestions((prev) =>
+        prev.map((q) =>
+          q.id === msg.data.id
+            ? {
+                ...q,
+                answered: true,
+                answer_summary: msg.data.answer_summary,
+                needs_followup: msg.data.needs_followup,
+                followup_question: msg.data.followup_question,
+              }
+            : q
+        )
+      );
+    } else if (msg.type === "transcript") {
+      // Diarized transcript arrived from backend — clear interim text since this replaces it
+      interim.clear();
+      setLiveTranscripts((prev) => [...prev, msg.data]);
+      if (
+        messageSessionId === activeSessionId &&
+        msg.data.speaker_id &&
+        !speakers.some((s) => s.id === msg.data.speaker_id)
+      ) {
+        void refreshSpeakers();
+      }
+    } else if (msg.type === "transcript_updated") {
+      if (msg.data.id) {
+        const refined = msg.data;
+        setRefinedEntries((prev) => ({ ...prev, [refined.id as string]: refined }));
+      }
+    } else if (msg.type === "interim_transcript") {
+      interim.append(msg.data.text);
+    } else if (msg.type === "agent_activity") {
+      setRuntimeActivity(msg.data);
+    } else if (msg.type === "status") {
+      if (msg.data.state === "post_processing" || msg.data.state === "finalizing") {
+        setPostProcessing((prev) => progressFromStatus(prev, msg.data));
+      } else if (msg.data.state === "completed") {
+        setPostProcessing((prev) => completePostProcessing(prev, msg.data.message, msg.data.details));
+      } else if (msg.data.state === "error") {
+        setPostProcessing((prev) => ({
+          ...prev,
+          active: false,
+          state: "error",
+          message: msg.data.message || t("processing.failed"),
+          completedAt: null,
+          confirmed: false,
+        }));
+      } else if (msg.data.state === "transcription_unready") {
+        // Backend refused the call and closed the socket. Undo the
+        // optimistic start so the session is not stranded active with no
+        // call segment, and surface the reason in both views.
+        setStartError(msg.data.message);
+        setCaptureError(msg.data.message);
+        stopCapture();
+        disconnect();
+        liveSessionIdRef.current = null;
+        setLiveSessionId(null);
+        interim.clear();
+        const refusedSessionId = messageSessionId || activeSessionId;
+        const refusalMessage = msg.data.message;
+        if (refusedSessionId) {
+          void (async () => {
+            const problem = await reconcileRefusedSession(
+              refusedSessionId,
+              savedTranscripts.length,
+              { getSession: api.getSession, updateSession: api.updateSession },
+            );
+            if (problem) {
+              setStartError(
+                t("app.refusalRecovery", { message: refusalMessage, problem }),
+              );
+            }
+            await refreshSession().catch((err) =>
+              console.error("Session refresh after refused call failed", err),
+            );
+            await api
+              .listSessions()
+              .then(setSessions)
+              .catch((err) =>
+                console.error("Session list refresh after refused call failed", err),
+              );
+          })();
+        }
+      } else if (msg.data.state === "transcription_error") {
+        setCaptureError(msg.data.message);
+      } else if (
+        msg.data.state === "audio_received" ||
+        msg.data.state === "audio_segment" ||
+        msg.data.state === "transcript_saved"
+      ) {
+        setBackendAudioStatus(msg.data.message);
+      }
+    } else if (msg.type === "insight_updated" || msg.type === "insight_elevated") {
+      const d = msg.data;
+      setLiveQuestions((prev) => {
+        const exists = prev.some((q) => q.id === d.id);
+        if (exists) {
+          return prev.map((q) =>
+            q.id === d.id
               ? {
                   ...q,
-                  answered: true,
-                  answer_summary: msg.data.answer_summary,
-                  needs_followup: msg.data.needs_followup,
-                  followup_question: msg.data.followup_question,
+                  item_type: d.item_type || q.item_type,
+                  lens_label: d.lens_label ?? q.lens_label,
+                  question: d.question || q.question,
+                  rationale: d.rationale || q.rationale,
+                  source_context: d.source_context || q.source_context,
+                  speaker_id: d.speaker_id ?? q.speaker_id,
+                  answered: d.answered ?? q.answered,
+                  answer_summary: d.answer_summary || q.answer_summary,
+                  needs_followup: d.needs_followup ?? q.needs_followup,
+                  followup_question: d.followup_question || q.followup_question,
+                  dismissed: d.dismissed ?? q.dismissed,
+                  enrichment_notes: d.enrichment_notes || q.enrichment_notes,
+                  revision_count: d.revision_count ?? q.revision_count,
+                  updated_at: d.updated_at || new Date().toISOString(),
+                  agent_source: d.agent_source || q.agent_source,
+                  offering_match: d.offering_match || q.offering_match,
+                  vote: d.vote ?? q.vote,
+                  enhanced: d.enhanced ?? q.enhanced,
                 }
               : q
-          )
-        );
-      } else if (msg.type === "transcript") {
-        // Diarized transcript arrived from backend — clear interim text since this replaces it
-        setInterimText("");
-        setLiveTranscripts((prev) => [...prev, msg.data]);
-        if (
-          messageSessionId === activeSessionId &&
-          msg.data.speaker_id &&
-          !speakers.some((s) => s.id === msg.data.speaker_id)
-        ) {
-          void refreshSpeakers();
+          );
         }
-      } else if (msg.type === "transcript_updated") {
-        if (msg.data.id) {
-          const refined = msg.data;
-          setRefinedEntries((prev) => ({ ...prev, [refined.id as string]: refined }));
-        }
-      } else if (msg.type === "interim_transcript") {
-        // Live API real-time transcription — show instantly as interim preview
-        // Append new text, but cap length to avoid unbounded growth between batches
-        setInterimText((prev) => {
-          const combined = prev + msg.data.text;
-          return combined.length > 500 ? combined.slice(-500) : combined;
-        });
-      } else if (msg.type === "agent_activity") {
-        setRuntimeActivity(msg.data);
-      } else if (msg.type === "status") {
-        if (msg.data.state === "post_processing" || msg.data.state === "finalizing") {
-          setPostProcessing((prev) => progressFromStatus(prev, msg.data));
-        } else if (msg.data.state === "completed") {
-          setPostProcessing((prev) => completePostProcessing(prev, msg.data.message, msg.data.details));
-        } else if (msg.data.state === "error") {
-          setPostProcessing((prev) => ({
-            ...prev,
-            active: false,
-            state: "error",
-            message: msg.data.message || t("processing.failed"),
-            completedAt: null,
-            confirmed: false,
-          }));
-        } else if (msg.data.state === "transcription_unready") {
-          // Backend refused the call and closed the socket. Undo the
-          // optimistic start so the session is not stranded active with no
-          // call segment, and surface the reason in both views.
-          setStartError(msg.data.message);
-          setCaptureError(msg.data.message);
-          stopCapture();
-          disconnect();
-          liveSessionIdRef.current = null;
-          setLiveSessionId(null);
-          setInterimText("");
-          const refusedSessionId = messageSessionId || activeSessionId;
-          const refusalMessage = msg.data.message;
-          if (refusedSessionId) {
-            void (async () => {
-              const problem = await reconcileRefusedSession(
-                refusedSessionId,
-                savedTranscripts.length,
-                { getSession: api.getSession, updateSession: api.updateSession },
-              );
-              if (problem) {
-                setStartError(
-                  t("app.refusalRecovery", { message: refusalMessage, problem }),
-                );
-              }
-              await refreshSession().catch((err) =>
-                console.error("Session refresh after refused call failed", err),
-              );
-              await api
-                .listSessions()
-                .then(setSessions)
-                .catch((err) =>
-                  console.error("Session list refresh after refused call failed", err),
-                );
-            })();
-          }
-        } else if (msg.data.state === "transcription_error") {
-          setCaptureError(msg.data.message);
-        } else if (
-          msg.data.state === "audio_received" ||
-          msg.data.state === "audio_segment" ||
-          msg.data.state === "transcript_saved"
-        ) {
-          setBackendAudioStatus(msg.data.message);
-        }
-      } else if (msg.type === "insight_updated" || msg.type === "insight_elevated") {
-        const d = msg.data;
-        setLiveQuestions((prev) => {
-          const exists = prev.some((q) => q.id === d.id);
-          if (exists) {
-            return prev.map((q) =>
-              q.id === d.id
-                ? {
-                    ...q,
-                    item_type: d.item_type || q.item_type,
-                    lens_label: d.lens_label ?? q.lens_label,
-                    question: d.question || q.question,
-                    rationale: d.rationale || q.rationale,
-                    source_context: d.source_context || q.source_context,
-                    speaker_id: d.speaker_id ?? q.speaker_id,
-                    answered: d.answered ?? q.answered,
-                    answer_summary: d.answer_summary || q.answer_summary,
-                    needs_followup: d.needs_followup ?? q.needs_followup,
-                    followup_question: d.followup_question || q.followup_question,
-                    dismissed: d.dismissed ?? q.dismissed,
-                    enrichment_notes: d.enrichment_notes || q.enrichment_notes,
-                    revision_count: d.revision_count ?? q.revision_count,
-                    updated_at: d.updated_at || new Date().toISOString(),
-                    agent_source: d.agent_source || q.agent_source,
-                    offering_match: d.offering_match || q.offering_match,
-                    vote: d.vote ?? q.vote,
-                    enhanced: d.enhanced ?? q.enhanced,
-                  }
-                : q
-            );
-          }
-          return prev;
-        });
-      } else if (msg.type === "synthesis_updated") {
-        setRuntimeSynthesis(msg.data);
-      }
+        return prev;
+      });
+    } else if (msg.type === "synthesis_updated") {
+      setRuntimeSynthesis(msg.data);
     }
-  }, [messages, activeSessionId, speakers, refreshSpeakers, stopCapture, disconnect, savedTranscripts.length, refreshSession]);
+  }
 
   // Live Ask is its own explicit choice. Preserve a valid per-session choice,
   // but never borrow an agent row or silently pick the first text model.
@@ -490,13 +477,6 @@ export default function App() {
     [savedTranscripts, runtimeMatchesView, liveTranscripts, refinedEntries],
   );
 
-  // Combine final transcripts + current interim for display
-  const displayTranscripts = useMemo<TranscriptEntry[]>(
-    () => runtimeMatchesView && interimText
-      ? [...persistedAndLiveTranscripts, { text: interimText, timestamp: new Date().toISOString(), interim: true }]
-      : persistedAndLiveTranscripts,
-    [persistedAndLiveTranscripts, runtimeMatchesView, interimText],
-  );
   const reviewTranscripts = persistedAndLiveTranscripts;
   const liveSynthesis = newestSynthesis("live", savedLiveSynthesis, viewRuntimeSynthesis);
   const postCallSynthesis = newestSynthesis("post_call", savedSynthesis, viewRuntimeSynthesis);
@@ -524,7 +504,7 @@ export default function App() {
     setLiveSessionId(null);
     setLiveQuestions([]);
     setLiveTranscripts([]);
-    setInterimText("");
+    interim.clear();
     setRuntimeSynthesis(null);
     setRuntimeActivity(null);
     setProcessingTranscript(false);
@@ -535,8 +515,7 @@ export default function App() {
     setPostProcessing(idlePostProcessing());
     setPendingAsk(null);
     setAskError(null);
-    processedCount.current = messages.length;
-  }, [messages.length]);
+  }, [interim]);
 
   const handleNewSession = useCallback(() => {
     setShowNewSession(true);
@@ -750,7 +729,7 @@ export default function App() {
         setLiveSessionId(sessionId);
         setLiveQuestions([]);
         setLiveTranscripts([]);
-        setInterimText("");
+        interim.clear();
         setRuntimeSynthesis(null);
         setRuntimeActivity(null);
         setProcessingTranscript(false);
@@ -761,7 +740,6 @@ export default function App() {
         setPostProcessing(idlePostProcessing());
         setPendingAsk(null);
         setAskError(null);
-        processedCount.current = messages.length;
 
         // Start capture before the active view exposes Resume and End.
         await startAudioFeed(sessionId, true);
@@ -776,7 +754,7 @@ export default function App() {
         if (isCurrent()) setCallStarting(false);
       }
     });
-  }, [activeSessionId, messages.length, notice, refreshSession, refreshSessions, refreshSpeakers, speakers, startAudioFeed]);
+  }, [activeSessionId, interim, notice, refreshSession, refreshSessions, refreshSpeakers, speakers, startAudioFeed]);
 
   const handleStartCall = useCallback(() => beginCall(), [beginCall]);
 
@@ -789,7 +767,7 @@ export default function App() {
     if (runtimeSessionIdRef.current !== activeSessionId) {
       setLiveQuestions([]);
       setLiveTranscripts([]);
-      setInterimText("");
+      interim.clear();
       setRuntimeSynthesis(null);
       setRuntimeActivity(null);
     }
@@ -798,9 +776,8 @@ export default function App() {
     setRuntimeSessionId(activeSessionId);
     setLiveSessionId(activeSessionId);
     setCallSegmentStart((current) => reconnecting ? new Date().toISOString() : current ?? new Date().toISOString());
-    processedCount.current = messages.length;
     await startAudioFeed(activeSessionId, reconnecting);
-  }, [activeSessionId, audioStarting, isCapturing, messages.length, startAudioFeed, status, stopCapture]);
+  }, [activeSessionId, audioStarting, isCapturing, interim, startAudioFeed, status, stopCapture]);
 
   const handleProcessTranscript = useCallback(async () => {
     if (!activeSessionId) return;
@@ -875,7 +852,7 @@ export default function App() {
     disconnect();
     liveSessionIdRef.current = null;
     setLiveSessionId(null);
-    setInterimText("");
+    interim.clear();
 
     if (activeSessionId) {
       let completionConfirmed = stopOutcome === "completed";
@@ -1033,7 +1010,6 @@ export default function App() {
           adminTab={adminTab}
           adminOnboarding={adminOnboarding}
           highlightSince={whatsNew?.since ?? null}
-          desktopUpdate={desktopUpdate}
           onCloseAdmin={() => setShowAdmin(false)}
           onCloseOfferings={() => setShowOfferings(false)}
           onCloseKnowledge={() => setShowKnowledge(false)}
@@ -1087,7 +1063,8 @@ export default function App() {
             ending={endingCall}
             session={session}
             questions={allQuestions}
-            transcripts={displayTranscripts}
+            transcripts={persistedAndLiveTranscripts}
+            interim={runtimeMatchesView ? interim : undefined}
             onEndCall={handleEndCall}
             onResumeAudio={handleResumeAudio}
             onStarQuestion={handleStarQuestion}
@@ -1108,7 +1085,7 @@ export default function App() {
             systemAudioActive={liveSessionId === session.id && systemAudioActive}
             isCapturing={liveSessionId === session.id && isCapturing}
             isStarting={liveSessionId === session.id && audioStarting}
-            audioStats={audioStats}
+            audioStatsRef={audioStatsRef}
             backendAudioStatus={runtimeMatchesView ? backendAudioStatus : null}
             captureError={runtimeMatchesView ? captureError : null}
             status={liveSessionId === session.id ? status : "disconnected"}
@@ -1175,7 +1152,6 @@ export default function App() {
         {renderContent()}
       </Suspense>
       <AppOverlays
-        update={desktopUpdate}
         newSessionOpen={showNewSession}
         onCloseNewSession={() => setShowNewSession(false)}
         onCreateSession={handleCreateSession}
@@ -1183,7 +1159,6 @@ export default function App() {
         whatsNew={bannerOpen ? whatsNew : null}
         onOpenUpdate={() => openAdmin("about")}
         onAcknowledgeUpdate={acknowledgeWhatsNew}
-        downloads={modelDownloads}
         onOpenPrivacy={() => openAdmin("privacy")}
       />
     </Layout>

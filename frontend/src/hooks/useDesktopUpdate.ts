@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { stableStatus, startVisiblePolling } from "./visiblePolling";
 import * as api from "../services/desktopUpdateApi";
 import type {
   DesktopUpdateController,
@@ -27,10 +28,11 @@ export function useDesktopUpdate(pollMs = 5000): DesktopUpdateController {
   });
   const tokenRef = useRef("");
   const actionRef = useRef(false);
+  const revision = useRef(0);
   const mountedRef = useRef(true);
 
   const setIfMounted = useCallback((next: DesktopUpdateStatus) => {
-    if (mountedRef.current) setStatus(next);
+    if (mountedRef.current) setStatus(current => stableStatus(current, next));
   }, []);
 
   const fail = useCallback((error: unknown) => {
@@ -43,15 +45,6 @@ export function useDesktopUpdate(pollMs = 5000): DesktopUpdateController {
     }));
   }, []);
 
-  const refresh = useCallback(async () => {
-    if (actionRef.current) return;
-    try {
-      setIfMounted(await api.getDesktopUpdate());
-    } catch {
-      // A transient status poll must not erase the last actionable state.
-    }
-  }, [setIfMounted]);
-
   const token = useCallback(async () => {
     if (!tokenRef.current) tokenRef.current = await api.getDesktopInstanceToken();
     return tokenRef.current;
@@ -59,25 +52,29 @@ export function useDesktopUpdate(pollMs = 5000): DesktopUpdateController {
 
   useEffect(() => {
     mountedRef.current = true;
-    void refresh();
-    void api.getDesktopInstanceToken()
-      .then((value) => { tokenRef.current = value; })
-      .catch(() => {});
+    const stop = startVisiblePolling(async () => {
+      if (actionRef.current) return 1000;
+      const started = revision.current;
+      try {
+        const next = await api.getDesktopUpdate();
+        if (started !== revision.current) return 1000;
+        setIfMounted(next);
+        return next.enabled ? pollingInterval(next.state, pollMs) : null;
+      } catch {
+        // Retry a startup failure without erasing the last actionable state.
+        return pollMs;
+      }
+    });
     return () => {
       mountedRef.current = false;
+      revision.current++;
+      stop();
     };
-  }, [refresh]);
-
-  useEffect(() => {
-    const timer = window.setInterval(
-      () => { void refresh(); },
-      pollingInterval(status.state, pollMs),
-    );
-    return () => window.clearInterval(timer);
-  }, [pollMs, refresh, status.state]);
+  }, [pollMs, setIfMounted]);
 
   const check = useCallback(async () => {
     if (actionRef.current) return;
+    revision.current++;
     actionRef.current = true;
     setStatus((current) => ({ ...current, enabled: true, state: "checking", error: "" }));
     try {
@@ -93,6 +90,7 @@ export function useDesktopUpdate(pollMs = 5000): DesktopUpdateController {
   // asset is served anonymously, the same way the release portal serves it.
   const download = useCallback(async () => {
     if (actionRef.current) return;
+    revision.current++;
     actionRef.current = true;
     setStatus((current) => ({ ...current, state: "downloading", error: "" }));
     try {
@@ -106,6 +104,7 @@ export function useDesktopUpdate(pollMs = 5000): DesktopUpdateController {
 
   const cancel = useCallback(async () => {
     if (actionRef.current) return;
+    revision.current++;
     actionRef.current = true;
     try {
       setIfMounted(await api.cancelDesktopUpdate(await token()));
@@ -118,6 +117,7 @@ export function useDesktopUpdate(pollMs = 5000): DesktopUpdateController {
 
   const apply = useCallback(async () => {
     if (actionRef.current) return;
+    revision.current++;
     actionRef.current = true;
     try {
       const next = await api.applyDesktopUpdate(await token());

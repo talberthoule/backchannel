@@ -1,4 +1,4 @@
-import type { DesktopUpdateController } from "../types";
+import { useAppUpdates } from "../hooks/useAppUpdates";
 import AdminPanel, { type AdminTab } from "./AdminPanel";
 import KnowledgeManager from "./KnowledgeManager";
 import OfferingsManager from "./OfferingsManager";
@@ -12,7 +12,6 @@ interface Props {
   adminTab: AdminTab;
   adminOnboarding: boolean;
   highlightSince: string | null;
-  desktopUpdate: DesktopUpdateController;
   onCloseAdmin: () => void;
   onCloseKnowledge: () => void;
   onCloseOfferings: () => void;
@@ -27,13 +26,13 @@ export default function ManagementView({
   adminTab,
   adminOnboarding,
   highlightSince,
-  desktopUpdate,
   onCloseAdmin,
   onCloseKnowledge,
   onCloseOfferings,
   onAdminOnboardingContinue,
   onAdminTabChange,
 }: Props) {
+  const desktopUpdate = useAppUpdates();
   if (showAdmin) {
     return (
       <AdminPanel

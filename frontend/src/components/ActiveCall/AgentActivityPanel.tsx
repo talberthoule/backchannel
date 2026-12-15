@@ -164,16 +164,18 @@ export default function AgentActivityPanel({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now);
 
   useEffect(() => {
+    if (!open) return;
+    setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [open]);
 
   const stats = useMemo(
-    () => summarizeAgents(snapshot?.agents || [], now),
-    [snapshot, now],
+    () => summarizeAgents(snapshot?.agents || [], open ? now : Date.now()),
+    [snapshot, open, now],
   );
   const privacyBlocked = snapshot?.agents.filter(
     (agent) => agent.blocked_reason === "privacy_first",

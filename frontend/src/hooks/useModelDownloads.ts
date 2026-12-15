@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { stableStatus, startVisiblePolling } from "./visiblePolling";
 import * as api from "../services/api";
 import type { ModelDownload, ModelDownloadsStatus } from "../types";
 
@@ -28,42 +29,25 @@ export interface ModelDownloadsController {
  */
 export function useModelDownloads(): ModelDownloadsController {
   const [status, setStatus] = useState<ModelDownloadsStatus>(EMPTY);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stopped = useRef(false);
-
+  const generation = useRef(0);
   const refresh = useCallback(async () => {
+    const id = ++generation.current;
     try {
-      setStatus(await api.getModelDownloads());
+      const fresh = await api.getModelDownloads();
+      if (id === generation.current) setStatus(current => stableStatus(current, fresh));
+      return fresh.active > 0 ? ACTIVE_POLL_MS : IDLE_POLL_MS;
     } catch {
-      // A poll that cannot reach the backend says nothing new; keep the last
-      // reading rather than blanking a download the user is watching.
+      return IDLE_POLL_MS;
     }
   }, []);
 
   useEffect(() => {
-    stopped.current = false;
-    let cancelled = false;
-
-    const tick = async () => {
-      let next = IDLE_POLL_MS;
-      try {
-        const fresh = await api.getModelDownloads();
-        if (cancelled) return;
-        setStatus(fresh);
-        next = fresh.active > 0 ? ACTIVE_POLL_MS : IDLE_POLL_MS;
-      } catch {
-        // Keep polling; the backend may just be starting.
-      }
-      if (!cancelled && !stopped.current) timer.current = setTimeout(() => void tick(), next);
-    };
-
-    void tick();
+    const stop = startVisiblePolling(refresh);
     return () => {
-      cancelled = true;
-      stopped.current = true;
-      if (timer.current) clearTimeout(timer.current);
+      generation.current++;
+      stop();
     };
-  }, []);
+  }, [refresh]);
 
   const retry = useCallback(async (key: string) => {
     await api.retryModelDownload(key);
@@ -79,7 +63,7 @@ export function useModelDownloads(): ModelDownloadsController {
     status,
     active: status.downloads.filter((d) => d.state === "queued" || d.state === "downloading"),
     failed: status.downloads.filter((d) => d.state === "error"),
-    refresh,
+    refresh: async () => { await refresh(); },
     retry,
     dismiss,
   };

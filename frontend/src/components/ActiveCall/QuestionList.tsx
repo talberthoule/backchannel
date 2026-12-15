@@ -14,7 +14,7 @@ export const INSIGHT_PAGE_SIZE = 40;
 interface QuestionListProps {
   questions: Question[];
   showEnhanced?: boolean;
-  emptyMessage?: string;
+  emptyMessage?: React.ReactNode;
   onStar: (id: string, starred: boolean) => void;
   onDismiss: (id: string) => void;
   onVote: (id: string, vote: number) => void;
