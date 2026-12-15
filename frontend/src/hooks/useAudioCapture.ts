@@ -75,44 +75,6 @@ export function createSystemCaptureStop(handle: SystemCaptureHandle): () => bool
   };
 }
 
-// Samples are written straight into a preallocated Int16Array: boxing every
-// sample into a JS array and splicing it ran on the audio thread, where an
-// overrun is a dropped render quantum.
-//
-// Do not fold the emit back into a single check after the loop. The chunk has
-// to be flushed inline, every time it fills, or a render quantum larger than
-// SAMPLES_NEEDED leaves a backlog that grows for the whole call: the previous
-// one-emit-per-process() version emitted 30 chunks where this one emits 76
-// over 30 blocks of 4096 samples. 128-sample quanta hide it; larger ones do
-// not, and the two versions are byte-identical whenever it is hidden.
-const WORKLET_CODE = `
-  const SAMPLES_NEEDED = 1600; // ~100ms at 16kHz
-  class PCM16Processor extends AudioWorkletProcessor {
-    constructor() {
-      super();
-      this._chunk = new Int16Array(SAMPLES_NEEDED);
-      this._filled = 0;
-    }
-    process(inputs) {
-      const input = inputs[0];
-      if (!input || !input[0]) return true;
-      const float32 = input[0];
-      for (let i = 0; i < float32.length; i++) {
-        const s = Math.max(-1, Math.min(1, float32[i]));
-        this._chunk[this._filled++] = s < 0 ? s * 0x8000 : s * 0x7fff;
-        if (this._filled === SAMPLES_NEEDED) {
-          const full = this._chunk;
-          this._chunk = new Int16Array(SAMPLES_NEEDED);
-          this._filled = 0;
-          this.port.postMessage(full.buffer, [full.buffer]);
-        }
-      }
-      return true;
-    }
-  }
-  registerProcessor('pcm16-processor', PCM16Processor);
-`;
-
 /**
  * Captures microphone audio (and optionally tab/system audio) as PCM16 16kHz
  * mono chunks delivered via callback with a track id.
@@ -200,10 +162,7 @@ export function useAudioCapture() {
 
     try {
       if (!workletReadyRef.current) {
-        const blob = new Blob([WORKLET_CODE], { type: "application/javascript" });
-        const url = URL.createObjectURL(blob);
-        await ctx.audioWorklet.addModule(url);
-        URL.revokeObjectURL(url);
+        await ctx.audioWorklet.addModule("/pcm16-processor.js");
         workletReadyRef.current = true;
       }
       const workletNode = new AudioWorkletNode(ctx, "pcm16-processor");
@@ -308,6 +267,9 @@ export function useAudioCapture() {
             candidate.getTracks().forEach((track) => {
               track.addEventListener("ended", handleEnded, { once: true });
             });
+          } else {
+            // A video-only share never joins the owned streams list.
+            candidate.getTracks().forEach((track) => track.stop());
           }
         } catch (err) {
           if (generation !== captureGenerationRef.current) return;

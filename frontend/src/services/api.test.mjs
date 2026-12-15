@@ -21,6 +21,7 @@ await build({
 
 const {
   searchMeetings,
+  getSession,
   cancelTranscriptionJob,
   getSynthesis,
   waitForTranscriptionJob,
@@ -143,4 +144,25 @@ test("audio import cancellation uses the import job endpoint", async () => {
   }
 
   assert.deepEqual(calls, [["/api/sessions/session-1/import/audio", "DELETE"]]);
+});
+
+test("API identifiers stay in their path segment and proxy HTML stays out of errors", async () => {
+  const originalFetch = globalThis.fetch;
+  let path;
+  globalThis.fetch = async (url) => {
+    path = url;
+    return new Response("<html>private proxy diagnostics</html>", { status: 502 });
+  };
+  try {
+    await assert.rejects(getSession("a/b?c#d"), (err) => {
+      assert.match(err.message, /502/);
+      assert.doesNotMatch(err.message, /html|private/);
+      return true;
+    });
+    assert.equal(path, "/api/sessions/a%2Fb%3Fc%23d");
+    globalThis.fetch = async () => Response.json({ detail: "Select a model" }, { status: 400 });
+    await assert.rejects(getSession("a"), /Select a model/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

@@ -484,7 +484,20 @@ def mount_frontend(application: FastAPI, dist_dir: str) -> None:
         return
     from fastapi.staticfiles import StaticFiles
 
-    application.mount("/", StaticFiles(directory=dist_dir, html=True), name="frontend")
+    class FrontendFiles(StaticFiles):
+        async def get_response(self, path, scope):
+            response = await super().get_response(path, scope)
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["X-Frame-Options"] = "DENY"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'; "
+                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+            )
+            return response
+
+    application.mount("/", FrontendFiles(directory=dist_dir, html=True), name="frontend")
 
 
 mount_frontend(app, settings.FRONTEND_DIST)

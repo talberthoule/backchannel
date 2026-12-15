@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import i18n from "../../i18n";
 import type { CallSegment, Directive, Document, ModelPricingResponse, PostProcessingProgress, Question, Session, SessionSynthesis, Speaker, TokenUsageSummary, TranscriptEntry } from "../../types";
@@ -104,6 +104,8 @@ export default function PostCallView({
   postProcessing,
 }: PostCallViewProps) {
   const { t } = useTranslation();
+  // Keep history across tab changes only for the current meeting.
+  const chatHistory = useMemo(() => ({ messages: [] }), [session.id]);
   const [activeTab, setActiveTab] = useState<Tab>("overview");
   // The Insights group an Overview tile deep-links into. QuestionSummary reads
   // it at mount (it mounts on every tab switch), and it resets to "all" when
@@ -463,7 +465,7 @@ export default function PostCallView({
           initialFilter={insightsFilter}
         />
       )}
-      {activeTab === "chat" && <MeetingChat key={session.id} session={session} />}
+      {activeTab === "chat" && <MeetingChat key={session.id} session={session} history={chatHistory} />}
       {activeTab === "transcript" && (
         <>
           <CallAudioPanel session={session} segments={segments} onRetranscribed={() => onRetranscribed?.()} />

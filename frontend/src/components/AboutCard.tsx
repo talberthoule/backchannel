@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import SafeMarkdown from "./SafeMarkdown";
 import type {
   DesktopUpdateController,
   ModelInfo,
@@ -147,7 +146,7 @@ export default function AboutCard({ version, desktopUpdate, highlightSince }: Ab
                 {expanded && (
                   <div className="border-t border-brand-light-gray-1/70 px-5 py-4 font-body text-sm text-brand-dark-gray">
                     <div className="chat-markdown">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{note.body}</ReactMarkdown>
+                      <SafeMarkdown>{note.body}</SafeMarkdown>
                     </div>
                   </div>
                 )}

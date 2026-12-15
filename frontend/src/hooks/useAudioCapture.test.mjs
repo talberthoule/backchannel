@@ -109,6 +109,14 @@ test("the display stream keeps a live track to carry the native stop signal", ()
   assert.match(hook, /candidate\.getTracks\(\)\.forEach\(\(track\) => \{\s*track\.addEventListener\("ended", handleEnded/);
 });
 
+test("video-only shares are released and the PCM worklet loads from the app", () => {
+  const hook = readFileSync(new URL("./useAudioCapture.ts", import.meta.url), "utf8");
+  assert.match(hook, /if \(candidate\.getAudioTracks\(\)\.length > 0\)[\s\S]*?else \{\s*\/\/[^\n]*\n\s*candidate\.getTracks\(\)\.forEach\(\(track\) => track\.stop\(\)\)/);
+  assert.match(hook, /audioWorklet\.addModule\("\/pcm16-processor\.js"\)/);
+  const processor = readFileSync(new URL("../../public/pcm16-processor.js", import.meta.url), "utf8");
+  assert.match(processor, /registerProcessor\('pcm16-processor', PCM16Processor\)/);
+});
+
 test("admin recorder cancels pending and active capture on unmount", () => {
   const card = readFileSync(
     new URL("../components/DiarizationCapabilityCard.tsx", import.meta.url),

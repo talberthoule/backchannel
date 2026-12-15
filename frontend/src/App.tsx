@@ -454,7 +454,8 @@ export default function App() {
       .then((allModels) => {
         const textModels = allModels.filter((m) => m.supports_text);
         setAskModels(textModels);
-        const stored = window.localStorage.getItem(storageKey);
+        let stored: string | null = null;
+        try { stored = window.localStorage.getItem(storageKey); } catch { /* Optional preference. */ }
         setAskModelId(resolveStoredAskModel(stored, textModels));
       })
       .catch(() => {});
@@ -1007,7 +1008,10 @@ export default function App() {
 
   const handleAskModelChange = useCallback((id: string) => {
     setAskModelId(id);
-    if (session) window.localStorage.setItem(`backchannel:ask-model:${session.id}`, id);
+    if (session) {
+      try { window.localStorage.setItem(`backchannel:ask-model:${session.id}`, id); }
+      catch { /* The in-memory choice still applies. */ }
+    }
   }, [session]);
 
   const handleMakeDirective = useCallback(

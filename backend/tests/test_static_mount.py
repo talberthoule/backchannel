@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 
 class MountFrontendTests(unittest.TestCase):
@@ -21,6 +22,17 @@ class MountFrontendTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "index.html").write_text("<html></html>")
             mount_frontend(app, tmp)
+            response = TestClient(app).get("/")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["x-frame-options"], "DENY")
+            self.assertEqual(response.headers["referrer-policy"], "no-referrer")
+            self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+            policy = response.headers["content-security-policy"]
+            self.assertIn("script-src 'self';", policy)
+            self.assertIn("img-src 'self' data:;", policy)
+            nginx = Path(__file__).resolve().parents[2] / "frontend" / "nginx.conf"
+            if nginx.exists():
+                self.assertIn(f'add_header Content-Security-Policy "{policy}" always;', nginx.read_text())
             self.assertTrue(
                 any(getattr(r, "name", "") == "frontend" for r in app.routes)
             )

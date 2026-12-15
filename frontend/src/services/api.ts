@@ -2,20 +2,22 @@ import type { MeetingMatch, MeetingSearchMode, AgentConfig, AppMeta, AsrFitRepor
 
 const BASE = "/api";
 
+async function errorDetail(response: Response): Promise<string> {
+  // Proxies may return HTML containing upstream diagnostic details.
+  try {
+    const data = await response.json();
+    if (typeof data?.detail === "string" && data.detail.trim()) return data.detail.slice(0, 1000);
+  } catch { /* Show the status without echoing an arbitrary response body. */ }
+  return `Request failed (HTTP ${response.status})`;
+}
+
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     headers: { "Content-Type": "application/json" },
     ...options,
   });
   if (!res.ok) {
-    const text = await res.text();
-    let detail = text;
-    try {
-      const parsed = JSON.parse(text);
-      if (parsed && typeof parsed.detail === "string") detail = parsed.detail;
-    } catch {
-      // Non-JSON error body (e.g. a bare proxy error page); show it as-is.
-    }
+    const detail = await errorDetail(res);
     throw new Error(`API error ${res.status}: ${detail}`);
   }
   if (res.status === 204) return undefined as T;
@@ -36,22 +38,22 @@ export const searchMeetings = (query: string, mode: MeetingSearchMode, offset: n
 
 export const listSessions = () => request<Session[]>("/sessions");
 
-export const getSession = (id: string) => request<Session>(`/sessions/${id}`);
+export const getSession = (id: string) => request<Session>(`/sessions/${encodeURIComponent(id)}`);
 
 export const updateSession = (id: string, data: Partial<Session>) =>
-  request<Session>(`/sessions/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  request<Session>(`/sessions/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(data) });
 
 export const deleteSession = (id: string) =>
-  request<void>(`/sessions/${id}`, { method: "DELETE" });
+  request<void>(`/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 export const enhanceInsights = (id: string) =>
-  request<EnhanceInsightsResult>(`/sessions/${id}/enhance-insights`, { method: "POST" });
+  request<EnhanceInsightsResult>(`/sessions/${encodeURIComponent(id)}/enhance-insights`, { method: "POST" });
 
 export const getEnhancementStatus = (id: string, runId: string) =>
-  request<EnhanceInsightsResult>(`/sessions/${id}/enhance-insights/${runId}`);
+  request<EnhanceInsightsResult>(`/sessions/${encodeURIComponent(id)}/enhance-insights/${encodeURIComponent(runId)}`);
 
 export const getLatestEnhancement = (id: string) =>
-  request<EnhanceInsightsResult | null>(`/sessions/${id}/enhance-insights/latest`);
+  request<EnhanceInsightsResult | null>(`/sessions/${encodeURIComponent(id)}/enhance-insights/latest`);
 
 export async function waitForEnhancement(
   id: string,
@@ -69,43 +71,43 @@ export async function waitForEnhancement(
 
 export const getSynthesis = (id: string, mode = "post_call", includeHistory = false) =>
   request<SessionSynthesis | null>(
-    `/sessions/${id}/synthesis?mode=${encodeURIComponent(mode)}&include_history=${includeHistory}`,
+    `/sessions/${encodeURIComponent(id)}/synthesis?mode=${encodeURIComponent(mode)}&include_history=${includeHistory}`,
   );
 
 export const refreshSynthesis = (id: string, mode = "post_call") =>
-  request<SessionSynthesis>(`/sessions/${id}/synthesis/refresh?mode=${encodeURIComponent(mode)}`, { method: "POST" });
+  request<SessionSynthesis>(`/sessions/${encodeURIComponent(id)}/synthesis/refresh?mode=${encodeURIComponent(mode)}`, { method: "POST" });
 
 export const analyzeSession = (id: string) =>
-  request<{ analyzed: number; session_id: string }>(`/sessions/${id}/analyze`, { method: "POST" });
+  request<{ analyzed: number; session_id: string }>(`/sessions/${encodeURIComponent(id)}/analyze`, { method: "POST" });
 
 export const getTokenUsage = (id: string) =>
-  request<TokenUsageSummary>(`/sessions/${id}/token-usage`);
+  request<TokenUsageSummary>(`/sessions/${encodeURIComponent(id)}/token-usage`);
 
 // Directives
 export const createDirective = (sessionId: string, text: string) =>
-  request<Directive>(`/sessions/${sessionId}/directives`, {
+  request<Directive>(`/sessions/${encodeURIComponent(sessionId)}/directives`, {
     method: "POST",
     body: JSON.stringify({ text }),
   });
 
 export const listDirectives = (sessionId: string) =>
-  request<Directive[]>(`/sessions/${sessionId}/directives`);
+  request<Directive[]>(`/sessions/${encodeURIComponent(sessionId)}/directives`);
 
 export const updateDirective = (sessionId: string, id: string, data: Partial<Directive>) =>
-  request<Directive>(`/sessions/${sessionId}/directives/${id}`, {
+  request<Directive>(`/sessions/${encodeURIComponent(sessionId)}/directives/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: JSON.stringify(data),
   });
 
 export const deleteDirective = (sessionId: string, id: string) =>
-  request<void>(`/sessions/${sessionId}/directives/${id}`, { method: "DELETE" });
+  request<void>(`/sessions/${encodeURIComponent(sessionId)}/directives/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 // Documents
 export const uploadDocument = async (sessionId: string, file: File, prepareForAsk = false): Promise<Document> => {
   const form = new FormData();
   form.append("file", file);
   const query = prepareForAsk ? "?prepare_for_ask=true" : "";
-  const res = await fetch(`${BASE}/sessions/${sessionId}/documents${query}`, {
+  const res = await fetch(`${BASE}/sessions/${encodeURIComponent(sessionId)}/documents${query}`, {
     method: "POST",
     body: form,
   });
@@ -122,17 +124,17 @@ export const uploadDocument = async (sessionId: string, file: File, prepareForAs
 };
 
 export const listDocuments = (sessionId: string) =>
-  request<Document[]>(`/sessions/${sessionId}/documents`);
+  request<Document[]>(`/sessions/${encodeURIComponent(sessionId)}/documents`);
 
 export const deleteDocument = (sessionId: string, id: string) =>
-  request<void>(`/sessions/${sessionId}/documents/${id}`, { method: "DELETE" });
+  request<void>(`/sessions/${encodeURIComponent(sessionId)}/documents/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 // Questions
 export const listQuestions = (sessionId: string) =>
-  request<Question[]>(`/sessions/${sessionId}/questions`);
+  request<Question[]>(`/sessions/${encodeURIComponent(sessionId)}/questions`);
 
 export const updateQuestion = (sessionId: string, id: string, data: Partial<Question>) =>
-  request<Question>(`/sessions/${sessionId}/questions/${id}`, {
+  request<Question>(`/sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: JSON.stringify(data),
   });
@@ -142,38 +144,38 @@ export const createSpeaker = (
   sessionId: string,
   data: { name: string; role?: string; color?: string; is_user?: boolean; speaker_type?: "team" | "external" },
 ) =>
-  request<Speaker>(`/sessions/${sessionId}/speakers`, { method: "POST", body: JSON.stringify(data) });
+  request<Speaker>(`/sessions/${encodeURIComponent(sessionId)}/speakers`, { method: "POST", body: JSON.stringify(data) });
 
 export const listSpeakers = (sessionId: string) =>
-  request<Speaker[]>(`/sessions/${sessionId}/speakers`);
+  request<Speaker[]>(`/sessions/${encodeURIComponent(sessionId)}/speakers`);
 
 export const updateSpeaker = (sessionId: string, id: string, data: Partial<Speaker>) =>
-  request<Speaker>(`/sessions/${sessionId}/speakers/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  request<Speaker>(`/sessions/${encodeURIComponent(sessionId)}/speakers/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(data) });
 
 export const mergeSpeaker = (sessionId: string, sourceId: string, targetId: string) =>
   request<{ source_speaker_id: string; target_speaker_id: string; transcript_entries_updated: number; questions_updated: number }>(
-    `/sessions/${sessionId}/speakers/${sourceId}/merge`,
+    `/sessions/${encodeURIComponent(sessionId)}/speakers/${encodeURIComponent(sourceId)}/merge`,
     { method: "POST", body: JSON.stringify({ target_speaker_id: targetId }) },
   );
 
 export const deleteSpeaker = (sessionId: string, id: string) =>
-  request<void>(`/sessions/${sessionId}/speakers/${id}`, { method: "DELETE" });
+  request<void>(`/sessions/${encodeURIComponent(sessionId)}/speakers/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 export const updateTranscriptSpeaker = (sessionId: string, transcriptId: string, speakerId: string | null) =>
-  request<TranscriptEntry>(`/sessions/${sessionId}/transcripts/${transcriptId}`, { method: "PATCH", body: JSON.stringify({ speaker_id: speakerId }) });
+  request<TranscriptEntry>(`/sessions/${encodeURIComponent(sessionId)}/transcripts/${encodeURIComponent(transcriptId)}`, { method: "PATCH", body: JSON.stringify({ speaker_id: speakerId }) });
 
 export const listTranscripts = (sessionId: string) =>
-  request<TranscriptEntry[]>(`/sessions/${sessionId}/transcripts`);
+  request<TranscriptEntry[]>(`/sessions/${encodeURIComponent(sessionId)}/transcripts`);
 
 // Call Segments
 export const listSegments = (sessionId: string) =>
-  request<CallSegment[]>(`/sessions/${sessionId}/segments`);
+  request<CallSegment[]>(`/sessions/${encodeURIComponent(sessionId)}/segments`);
 
 // Import transcript/audio
 export const importTranscript = async (sessionId: string, file: File): Promise<{ imported: number; filename: string }> => {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${BASE}/sessions/${sessionId}/import/transcript`, {
+  const res = await fetch(`${BASE}/sessions/${encodeURIComponent(sessionId)}/import/transcript`, {
     method: "POST",
     body: form,
   });
@@ -184,7 +186,7 @@ export const importTranscript = async (sessionId: string, file: File): Promise<{
 export const importAudio = async (sessionId: string, file: File): Promise<TranscriptionJob> => {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${BASE}/sessions/${sessionId}/import/audio`, {
+  const res = await fetch(`${BASE}/sessions/${encodeURIComponent(sessionId)}/import/audio`, {
     method: "POST",
     body: form,
   });
@@ -203,18 +205,18 @@ export const getAppMeta = () => request<AppMeta>("/meta");
 export const listReleaseNotes = () => request<ReleaseNote[]>("/meta/release-notes");
 
 export const segmentAudioUrl = (sessionId: string, segmentNumber: number) =>
-  `${BASE}/sessions/${sessionId}/segments/${segmentNumber}/audio`;
+  `${BASE}/sessions/${encodeURIComponent(sessionId)}/segments/${encodeURIComponent(segmentNumber)}/audio`;
 
 export const retranscribeSession = (sessionId: string, modelId: string) =>
-  request<TranscriptionJob>(`/sessions/${sessionId}/retranscribe`, {
+  request<TranscriptionJob>(`/sessions/${encodeURIComponent(sessionId)}/retranscribe`, {
     method: "POST",
     body: JSON.stringify({ model_id: modelId }),
   });
 
 const transcriptionJobPath = (sessionId: string, kind: TranscriptionJob["kind"]) =>
   kind === "audio_import"
-    ? `/sessions/${sessionId}/import/audio`
-    : `/sessions/${sessionId}/retranscribe`;
+    ? `/sessions/${encodeURIComponent(sessionId)}/import/audio`
+    : `/sessions/${encodeURIComponent(sessionId)}/retranscribe`;
 
 export const transcriptionJobActive = (job: TranscriptionJob) =>
   job.status === "queued" || job.status === "running" || job.status === "canceling";
@@ -257,7 +259,7 @@ export const chat = (modelId: string, sessionIds: string[], messages: { role: st
 const ASK_TIMEOUT_MS = 60_000;
 
 export const askSession = (sessionId: string, modelId: string, question: string) =>
-  request<Question>(`/sessions/${sessionId}/ask`, {
+  request<Question>(`/sessions/${encodeURIComponent(sessionId)}/ask`, {
     method: "POST",
     body: JSON.stringify({ model_id: modelId, question }),
     signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
@@ -275,16 +277,16 @@ export interface CredentialInfo {
 export const listCredentials = () => request<CredentialInfo[]>("/credentials");
 
 export const saveCredential = (provider: string, apiKey: string) =>
-  request<CredentialInfo & { message?: string }>(`/credentials/${provider}`, {
+  request<CredentialInfo & { message?: string }>(`/credentials/${encodeURIComponent(provider)}`, {
     method: "PUT",
     body: JSON.stringify({ api_key: apiKey }),
   });
 
 export const deleteCredential = (provider: string) =>
-  request<void>(`/credentials/${provider}`, { method: "DELETE" });
+  request<void>(`/credentials/${encodeURIComponent(provider)}`, { method: "DELETE" });
 
 export const testCredential = (provider: string) =>
-  request<{ ok: boolean; message: string }>(`/credentials/${provider}/test`, { method: "POST" });
+  request<{ ok: boolean; message: string }>(`/credentials/${encodeURIComponent(provider)}/test`, { method: "POST" });
 
 // Self-hosted OpenAI-compatible endpoints (LM Studio, Ollama, vLLM, LiteLLM).
 // Each endpoint's models become named entries in the model list, so they are
@@ -307,13 +309,13 @@ export const createEndpoint = (data: EndpointPayload) =>
   request<CustomEndpoint>("/endpoints", { method: "POST", body: JSON.stringify(data) });
 
 export const updateEndpoint = (id: string, data: EndpointPayload) =>
-  request<CustomEndpoint>(`/endpoints/${id}`, { method: "PUT", body: JSON.stringify(data) });
+  request<CustomEndpoint>(`/endpoints/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(data) });
 
 export const deleteEndpoint = (id: string) =>
-  request<void>(`/endpoints/${id}`, { method: "DELETE" });
+  request<void>(`/endpoints/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 export const testEndpoint = (id: string) =>
-  request<EndpointProbeResult & { endpoint: CustomEndpoint }>(`/endpoints/${id}/test`, {
+  request<EndpointProbeResult & { endpoint: CustomEndpoint }>(`/endpoints/${encodeURIComponent(id)}/test`, {
     method: "POST",
   });
 
@@ -349,7 +351,7 @@ export const replaceVoiceProfile = async (file: File): Promise<VoiceProfileStatu
     body: form,
   });
   if (!response.ok) {
-    throw new Error(await response.text());
+    throw new Error(await errorDetail(response));
   }
   return response.json();
 };
@@ -378,14 +380,7 @@ export const runAsrFit = async (file: File): Promise<AsrFitReport> => {
   form.append("file", file);
   const res = await fetch(`${BASE}/diagnostics/local-fit/asr`, { method: "POST", body: form });
   if (!res.ok) {
-    const text = await res.text();
-    let detail = text;
-    try {
-      const parsed = JSON.parse(text);
-      if (parsed && typeof parsed.detail === "string") detail = parsed.detail;
-    } catch {
-      // Non-JSON error body; show it as-is.
-    }
+    const detail = await errorDetail(res);
     throw new Error(detail);
   }
   return res.json();
@@ -428,10 +423,10 @@ export const dismissModelDownload = (key: string) =>
   request<void>(`/model-downloads/${encodeURIComponent(key)}`, { method: "DELETE" });
 
 export const getSessionPiiSummary = (sessionId: string) =>
-  request<PiiSessionSummary>(`/sessions/${sessionId}/pii/summary`);
+  request<PiiSessionSummary>(`/sessions/${encodeURIComponent(sessionId)}/pii/summary`);
 
 export const protectSessionPii = (sessionId: string) =>
-  request<{ changed: Record<string, number>; vault_entries: number }>(`/sessions/${sessionId}/pii/protect`, {
+  request<{ changed: Record<string, number>; vault_entries: number }>(`/sessions/${encodeURIComponent(sessionId)}/pii/protect`, {
     method: "POST",
   });
 
@@ -466,7 +461,7 @@ export const runSortformerBenchmark = async (file: File): Promise<DiarizationBen
     body: form,
   });
   if (!res.ok) {
-    const text = await res.text();
+    const text = await errorDetail(res);
     throw new Error(`Benchmark failed ${res.status}: ${text}`);
   }
   return res.json();
@@ -486,10 +481,10 @@ export const createOffering = (data: Omit<Offering, "id" | "created_at" | "updat
   request<Offering>("/offerings", { method: "POST", body: JSON.stringify(data) });
 
 export const updateOffering = (id: string, data: Partial<Offering>) =>
-  request<Offering>(`/offerings/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  request<Offering>(`/offerings/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(data) });
 
 export const deleteOffering = (id: string) =>
-  request<void>(`/offerings/${id}`, { method: "DELETE" });
+  request<void>(`/offerings/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 export const importOfferings = async (file: File): Promise<{ created: number; skipped: number; total_rows: number }> => {
   const form = new FormData();
@@ -513,27 +508,27 @@ export const createKnowledgeSource = (data: { name: string; source_type: string;
   request<KnowledgeSource>("/knowledge", { method: "POST", body: JSON.stringify(data) });
 
 export const updateKnowledgeSource = (id: string, data: Partial<KnowledgeSource>) =>
-  request<KnowledgeSource>(`/knowledge/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  request<KnowledgeSource>(`/knowledge/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(data) });
 
 export const deleteKnowledgeSource = (id: string) =>
-  request<{ ok: boolean }>(`/knowledge/${id}`, { method: "DELETE" });
+  request<{ ok: boolean }>(`/knowledge/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 export const listKnowledgeRecords = (sourceId: string) =>
-  request<KnowledgeRecord[]>(`/knowledge/${sourceId}/records`);
+  request<KnowledgeRecord[]>(`/knowledge/${encodeURIComponent(sourceId)}/records`);
 
 export const createKnowledgeRecord = (sourceId: string, data: { title: string; body: string }) =>
-  request<KnowledgeRecord>(`/knowledge/${sourceId}/records`, { method: "POST", body: JSON.stringify(data) });
+  request<KnowledgeRecord>(`/knowledge/${encodeURIComponent(sourceId)}/records`, { method: "POST", body: JSON.stringify(data) });
 
 export const updateKnowledgeRecord = (recordId: string, data: Partial<KnowledgeRecord>) =>
-  request<KnowledgeRecord>(`/knowledge/records/${recordId}`, { method: "PATCH", body: JSON.stringify(data) });
+  request<KnowledgeRecord>(`/knowledge/records/${encodeURIComponent(recordId)}`, { method: "PATCH", body: JSON.stringify(data) });
 
 export const deleteKnowledgeRecord = (recordId: string) =>
-  request<{ ok: boolean }>(`/knowledge/records/${recordId}`, { method: "DELETE" });
+  request<{ ok: boolean }>(`/knowledge/records/${encodeURIComponent(recordId)}`, { method: "DELETE" });
 
 export const importKnowledgeRecords = async (sourceId: string, file: File): Promise<{ created: number; skipped: number; total_rows: number }> => {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${BASE}/knowledge/${sourceId}/records/import`, { method: "POST", body: form });
+  const res = await fetch(`${BASE}/knowledge/${encodeURIComponent(sourceId)}/records/import`, { method: "POST", body: form });
   if (!res.ok) throw new Error(`Import failed: ${res.status}`);
   return res.json();
 };
@@ -541,7 +536,7 @@ export const importKnowledgeRecords = async (sourceId: string, file: File): Prom
 export const uploadKnowledgeFile = async (sourceId: string, file: File): Promise<{ record_id: string; title: string; chars: number }> => {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${BASE}/knowledge/${sourceId}/files`, { method: "POST", body: form });
+  const res = await fetch(`${BASE}/knowledge/${encodeURIComponent(sourceId)}/files`, { method: "POST", body: form });
   if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
   return res.json();
 };
@@ -549,21 +544,21 @@ export const uploadKnowledgeFile = async (sourceId: string, file: File): Promise
 // Agents
 export const listAgents = () => request<AgentConfig[]>("/agents");
 export const updateAgent = (slug: string, data: Partial<AgentConfig>) =>
-  request<AgentConfig>(`/agents/${slug}`, { method: "PATCH", body: JSON.stringify(data) });
+  request<AgentConfig>(`/agents/${encodeURIComponent(slug)}`, { method: "PATCH", body: JSON.stringify(data) });
 export const resetAgentPrompt = (slug: string) =>
-  request<AgentConfig>(`/agents/reset/${slug}`, { method: "POST" });
+  request<AgentConfig>(`/agents/reset/${encodeURIComponent(slug)}`, { method: "POST" });
 
 // Session Agent Overrides
 export const listSessionAgents = (sessionId: string) =>
-  request<SessionAgent[]>(`/sessions/${sessionId}/agents`);
+  request<SessionAgent[]>(`/sessions/${encodeURIComponent(sessionId)}/agents`);
 export const setSessionAgents = (sessionId: string, overrides: { agent_slug: string; enabled: boolean }[]) =>
-  request<SessionAgent[]>(`/sessions/${sessionId}/agents`, { method: "PUT", body: JSON.stringify(overrides) });
+  request<SessionAgent[]>(`/sessions/${encodeURIComponent(sessionId)}/agents`, { method: "PUT", body: JSON.stringify(overrides) });
 
 // Session Groups
 export const listGroups = () => request<SessionGroup[]>("/groups");
 export const createGroup = (name: string) =>
   request<SessionGroup>("/groups", { method: "POST", body: JSON.stringify({ name }) });
 export const updateGroup = (id: string, data: Partial<SessionGroup>) =>
-  request<SessionGroup>(`/groups/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  request<SessionGroup>(`/groups/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(data) });
 export const deleteGroup = (id: string) =>
-  request<void>(`/groups/${id}`, { method: "DELETE" });
+  request<void>(`/groups/${encodeURIComponent(id)}`, { method: "DELETE" });

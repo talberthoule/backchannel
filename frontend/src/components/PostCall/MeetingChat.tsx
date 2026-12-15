@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RotateCcw, Send } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import SafeMarkdown from "../SafeMarkdown";
 import type { ModelInfo, Session } from "../../types";
 import * as api from "../../services/api";
 import { groupModels, optionLabel } from "../../lib/modelOptions";
@@ -11,6 +10,7 @@ import { SEARCH_HINT } from "../SearchHint";
 
 interface MeetingChatProps {
   session: Session;
+  history: { messages: ChatMsg[] };
 }
 
 interface ChatMsg {
@@ -19,32 +19,15 @@ interface ChatMsg {
 }
 
 const MAX_HISTORY_MESSAGES = 8;
-const CHAT_STORAGE_PREFIX = "backchannel:meeting-chat:";
 
 function trimHistory(messages: ChatMsg[]): ChatMsg[] {
   return messages.slice(-MAX_HISTORY_MESSAGES);
 }
 
-function loadHistory(sessionId: string): ChatMsg[] {
-  try {
-    const raw = window.sessionStorage.getItem(`${CHAT_STORAGE_PREFIX}${sessionId}`);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return trimHistory(parsed.filter(
-      (message): message is ChatMsg =>
-        (message?.role === "user" || message?.role === "assistant") &&
-        typeof message?.content === "string",
-    ));
-  } catch {
-    return [];
-  }
-}
-
-export default function MeetingChat({ session }: MeetingChatProps) {
+export default function MeetingChat({ session, history }: MeetingChatProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage || i18n.language;
-  const [messages, setMessages] = useState<ChatMsg[]>(() => loadHistory(session.id));
+  const [messages, setMessages] = useState<ChatMsg[]>(() => history.messages);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,11 +60,8 @@ export default function MeetingChat({ session }: MeetingChatProps) {
   }, [messages, busy]);
 
   useEffect(() => {
-    window.sessionStorage.setItem(
-      `${CHAT_STORAGE_PREFIX}${session.id}`,
-      JSON.stringify(trimHistory(messages)),
-    );
-  }, [messages, session.id]);
+    history.messages = messages;
+  }, [history, messages]);
 
   const groupSessions = useMemo(
     () => allSessions.filter((s) => s.id !== session.id && session.group_id && s.group_id === session.group_id),
@@ -136,7 +116,6 @@ export default function MeetingChat({ session }: MeetingChatProps) {
     setMessages([]);
     setInput("");
     setError(null);
-    window.sessionStorage.removeItem(`${CHAT_STORAGE_PREFIX}${session.id}`);
   };
 
   const sessionCheckbox = (s: Session, removable = false) => (
@@ -234,9 +213,9 @@ export default function MeetingChat({ session }: MeetingChatProps) {
             >
               {m.role === "assistant" ? (
                 <div className="chat-markdown">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  <SafeMarkdown>
                     {m.content}
-                  </ReactMarkdown>
+                  </SafeMarkdown>
                 </div>
               ) : m.content}
             </div>

@@ -1,5 +1,4 @@
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import SafeMarkdown from "./SafeMarkdown";
 import { useTranslation } from "react-i18next";
 import type {
   DesktopUpdateController,
@@ -163,7 +162,7 @@ function DesktopUpdateBody({ update }: { update: DesktopUpdateController }) {
                 {t("desktopUpdate.reviewIncluded")}
               </summary>
               <div className="chat-markdown mt-3 border-t border-brand-light-gray-1/70 pt-3 font-body text-sm text-brand-dark-gray">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{status.available_notes}</ReactMarkdown>
+                <SafeMarkdown>{status.available_notes}</SafeMarkdown>
               </div>
             </details>
           )}

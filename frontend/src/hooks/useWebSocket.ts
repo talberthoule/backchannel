@@ -97,7 +97,7 @@ export function useWebSocket() {
     resetAudioStats();
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(`${protocol}//${window.location.host}/ws/${sessionId}`);
+    const ws = new WebSocket(`${protocol}//${window.location.host}/ws/${encodeURIComponent(sessionId)}`);
     ws.binaryType = "arraybuffer";
     wsRef.current = ws;
 

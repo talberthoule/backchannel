@@ -16,6 +16,10 @@ await build({
   stdin: {
     contents: `
       import React from "react";
+      import SafeMarkdown from "./SafeMarkdown.tsx";
+      export function renderMarkdown(value) {
+        return renderToStaticMarkup(React.createElement(SafeMarkdown, {}, value));
+      }
       import { renderToStaticMarkup } from "react-dom/server";
       import { DesktopUpdateBanner, DesktopUpdateCard } from "./DesktopUpdate.tsx";
       import * as desktopUpdateHook from "../hooks/useDesktopUpdate.ts";
@@ -74,6 +78,14 @@ const base = {
 
 test("unsupported source runs show no desktop update controls", () => {
   assert.equal(renderCard({ enabled: false, state: "idle" }), "");
+});
+
+test("meeting text and update notes cannot load images and links isolate the opener", () => {
+  const { renderMarkdown } = createRequire(import.meta.url)(outputPath);
+  const html = renderMarkdown('![chart](https://sample.invalid/image) <img src="remote"> [source](https://sample.invalid/)');
+  assert.doesNotMatch(html, /<img|\/image/);
+  assert.match(html, /<a href="https:\/\/sample.invalid\/" target="_blank" rel="noopener noreferrer">source<\/a>/);
+  assert.doesNotMatch(renderMarkdown("[bad](javascript:void)"), /href/);
 });
 
 test("idle and checking states expose a named check with live status", () => {
