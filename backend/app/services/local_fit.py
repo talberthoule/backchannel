@@ -14,6 +14,7 @@ analysis only.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
@@ -638,7 +639,7 @@ async def run_local_fit(
     """Benchmark every on-prem text model against its per-model budgets, and the
     bundled local ASR models on a synthetic clip, in one pass."""
     models = await local_text_models(db)
-    host = host_fingerprint(probe_sortformer_environment())
+    host = host_fingerprint(await asyncio.to_thread(probe_sortformer_environment))
     measured_at = datetime.now(timezone.utc)
     systems = await role_system_prompts(db)
     text_models: list[dict] = []
@@ -709,7 +710,7 @@ async def store_local_fit_result(db: AsyncSession, result: dict) -> None:
     """
     payload = json.loads(json.dumps(result))
     if "schema_version" not in payload:
-        host = host_fingerprint(probe_sortformer_environment())
+        host = host_fingerprint(await asyncio.to_thread(probe_sortformer_environment))
         payload.update(
             stamp_fit_record(
                 {"model_id": "local-fit", "endpoint_fingerprint": None},
@@ -739,7 +740,7 @@ async def load_local_fit_result(db: AsyncSession) -> dict | None:
         return None
     current_models = await local_text_models(db)
     current_by_id = {model["id"]: model for model in current_models}
-    host = host_fingerprint(probe_sortformer_environment())
+    host = host_fingerprint(await asyncio.to_thread(probe_sortformer_environment))
     stored["validity"] = assess_fit_record(
         stored,
         current_subject={

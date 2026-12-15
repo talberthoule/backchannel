@@ -1,3 +1,4 @@
+import asyncio
 import json
 import math
 from dataclasses import dataclass
@@ -87,7 +88,7 @@ async def get_diarizer_runtime_config(
     )
     if environment is None:
         if probe_sortformer or selected != DIARIZER_LIGHTWEIGHT:
-            environment = probe_sortformer_environment()
+            environment = await asyncio.to_thread(probe_sortformer_environment)
         else:
             environment = SortformerEnvironment(
                 torch_available=False,
@@ -166,7 +167,7 @@ async def get_diarizer_runtime_config(
 
 async def set_selected_diarizer(db: AsyncSession, selected_mode: str) -> DiarizerRuntimeConfig:
     selected = normalize_diarizer_mode(selected_mode)
-    environment = probe_sortformer_environment()
+    environment = await asyncio.to_thread(probe_sortformer_environment)
     runtime = await get_diarizer_runtime_config(db, environment=environment)
     if selected == DIARIZER_SORTFORMER and not runtime.sortformer_selectable:
         raise ValueError("Sortformer can be selected after a passing benchmark on this machine.")
@@ -181,7 +182,7 @@ async def record_sortformer_benchmark(
     result: BenchmarkResult,
     environment: SortformerEnvironment | None = None,
 ) -> None:
-    environment = environment or probe_sortformer_environment(model_id=result.model_id)
+    environment = environment or await asyncio.to_thread(probe_sortformer_environment, model_id=result.model_id)
     host = host_fingerprint(environment)
     previous = await _load_sortformer_record(db)
     previous_peak_memory_mb = (

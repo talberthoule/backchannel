@@ -159,9 +159,9 @@ class AudioImportRuntimeBoundaryTests(unittest.TestCase):
         diarizer.feed_audio.return_value = []
         handed_off = []
 
-        async def run_inline(function, *args):
+        async def run_inline(function, *args, **kwargs):
             handed_off.append(function)
-            return function(*args)
+            return function(*args, **kwargs)
 
         with (
             patch("app.routers.imports.convert_to_pcm16", return_value=pcm),
@@ -174,7 +174,7 @@ class AudioImportRuntimeBoundaryTests(unittest.TestCase):
                     )
                 ),
             ),
-            patch("app.routers.imports.create_diarizer", return_value=diarizer),
+            patch("app.routers.imports.create_diarizer", return_value=diarizer) as create,
             patch("app.routers.imports.flush_diarizer_segments", return_value=[]),
             patch(
                 "app.routers.imports.get_transcription_runtime_config",
@@ -189,6 +189,7 @@ class AudioImportRuntimeBoundaryTests(unittest.TestCase):
         ):
             asyncio.run(_transcribe_audio_diarized(b"audio", "wav", session_id, db))
 
+        self.assertIn(create, handed_off)
         feed_handoffs = [function for function in handed_off if function is diarizer.feed_audio]
         self.assertEqual(2, len(feed_handoffs))
 

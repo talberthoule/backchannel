@@ -705,7 +705,8 @@ async def _audio_websocket(websocket: WebSocket, session_id: uuid.UUID):
 
     # --- Speaker diarization ---
     diarizer, transcriber, create_system_diarizer, batch_model_is_local = (
-        _create_audio_processors(
+        await asyncio.to_thread(
+            _create_audio_processors,
             runtime_config,
             transcription_config,
             session_id,

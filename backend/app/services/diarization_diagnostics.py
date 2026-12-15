@@ -8,7 +8,7 @@ import os
 import sys
 import threading
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Callable
 
@@ -74,10 +74,25 @@ class BenchmarkResult:
         return data
 
 
+_probe_lock = threading.Lock()
+_host_environment: SortformerEnvironment | None = None
+
+
 def probe_sortformer_environment(
     import_module: Callable[[str], Any] = importlib.import_module,
     model_id: str = SORTFORMER_MODEL_ID,
 ) -> SortformerEnvironment:
+    """Share host capability detection across callers, including concurrent cold starts."""
+    global _host_environment
+    if import_module is not importlib.import_module:
+        return _probe_host(import_module, model_id)
+    with _probe_lock:
+        if _host_environment is None:
+            _host_environment = _probe_host(import_module, SORTFORMER_MODEL_ID)
+        return replace(_host_environment, model_id=model_id)
+
+
+def _probe_host(import_module: Callable[[str], Any], model_id: str) -> SortformerEnvironment:
     try:
         torch = import_module("torch")
     except Exception as exc:

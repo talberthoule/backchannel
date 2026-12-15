@@ -1,5 +1,6 @@
 """Bound multipart ingestion, Office expansion and temporary audio storage."""
 
+import csv
 import io
 import tempfile
 import zipfile
@@ -85,6 +86,34 @@ async def read_document(file: UploadFile) -> bytes:
     return content
 
 
+def parse_table(content: bytes, filename: str) -> list[dict]:
+    """Parse an already bounded and inspected table on a worker thread."""
+    if filename.endswith(".csv"):
+        return list(csv.DictReader(io.StringIO(content.decode("utf-8-sig"))))
+    if not filename.endswith((".xlsx", ".xls")):
+        raise HTTPException(400, "Unsupported file format. Use .csv or .xlsx")
+
+    import openpyxl
+    from openpyxl.utils.exceptions import InvalidFileException
+
+    try:
+        workbook = openpyxl.load_workbook(io.BytesIO(content), read_only=True)
+        try:
+            sheet = workbook.active
+            if sheet is None:
+                raise HTTPException(400, "Workbook has no active sheet.")
+            rows = sheet.iter_rows(values_only=True)
+            headers = [str(v or "").strip().lower().replace(" ", "_") for v in next(rows, ())]
+            return [
+                {key: str(value) if value is not None else "" for key, value in zip(headers, row)}
+                for row in rows
+            ]
+        finally:
+            workbook.close()
+    except (InvalidFileException, zipfile.BadZipFile, KeyError, ValueError, OSError) as exc:
+        raise HTTPException(400, "Invalid Excel workbook.") from exc
+
+
 def _copy_audio(source, target: Path) -> None:
     remaining = AUDIO_LIMIT
     with target.open("xb") as output:
@@ -97,10 +126,10 @@ def _copy_audio(source, target: Path) -> None:
 
 async def stage_audio(file: UploadFile) -> tempfile.TemporaryDirectory:
     """Transfer ownership to the job, independent of the request file lifetime."""
-    directory = tempfile.TemporaryDirectory(prefix="backchannel-import-")
+    directory = await run_in_threadpool(tempfile.TemporaryDirectory, prefix="backchannel-import-")
     try:
         await run_in_threadpool(_copy_audio, file.file, Path(directory.name) / "audio")
         return directory
     except BaseException:
-        directory.cleanup()
+        await run_in_threadpool(directory.cleanup)
         raise

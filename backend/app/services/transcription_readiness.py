@@ -9,6 +9,7 @@ both block). Privacy First mode is preserved because the runtime config
 already resolves to a local model while it is enabled.
 """
 
+import asyncio
 import importlib.util
 import logging
 import sys
@@ -128,7 +129,7 @@ async def get_transcription_readiness(db: AsyncSession) -> TranscriptionReadines
     required_key = entry.get("requires_key")
 
     if not required_key:
-        usable, why = local_asr_status()
+        usable, why = await asyncio.to_thread(local_asr_status)
         if usable:
             return TranscriptionReadiness(True, model_id, "local")
         return TranscriptionReadiness(

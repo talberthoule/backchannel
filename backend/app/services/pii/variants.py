@@ -1,6 +1,7 @@
 """Bounded speech spelling comparisons. Never cache text from a meeting."""
 
 import re
+from collections import defaultdict, deque
 
 # Common English words and meeting vocabulary. A high-frequency everyday word
 # is never enough evidence of a misspelled name. Exact roster rules still apply.
@@ -92,21 +93,37 @@ def candidates(text: str, terms):
     """Adjacent words only, with at most one space inserted or removed."""
     if not terms:
         return
-    words = list(_WORD.finditer(text))
+    # Index by the number of spoken words and total folded letters. One
+    # inserted/removed space costs no letters and each aligned pair accepts
+    # at most two edits. Never retain a document-sized word list.
+    by_size = defaultdict(list)
     for value, category, canonical, capitalized in terms:
         expected = value.casefold().split()
-        if not 1 <= len(expected) <= 6 or not all(s.isalpha() for s in expected):
-            continue
-        for i, first in enumerate(words):
-            if capitalized and not first.group()[0].isupper():
-                continue
-            heard = []
-            for j in range(i, min(i + len(expected) + 1, len(words))):
-                if j > i and not text[words[j-1].end():words[j].start()].isspace():
-                    break
-                heard.append(words[j].group().casefold())
-                if len(heard) < len(expected) - 1 or heard == expected:
+        if 1 <= len(expected) <= 6 and all(s.isalpha() for s in expected):
+            by_size[len(expected), sum(map(len, expected))].append(
+                (expected, category, canonical, capitalized)
+            )
+    if not by_size:
+        return
+    widths = {n for n, _ in by_size}
+    window = deque(maxlen=max(widths) + 1)
+    for word in _WORD.finditer(text):
+        if window and not text[window[-1][0].end():word.start()].isspace():
+            window.clear()
+        window.append((word, word.group().casefold()))
+        heard = []
+        letters = 0
+        for first, folded in reversed(window):
+            heard.insert(0, folded)
+            letters += len(folded)
+            for width in (len(heard) - 1, len(heard), len(heard) + 1):
+                if width not in widths:
                     continue
-                score = _align(expected, heard)
-                if score:
-                    yield first.start(), words[j].end(), category, canonical, score
+                margin = 2 * min(len(heard), width)
+                for size in range(letters - margin, letters + margin + 1):
+                    for expected, category, canonical, capitalized in by_size.get((width, size), ()):
+                        if expected == heard or (capitalized and not first.group()[0].isupper()):
+                            continue
+                        score = _align(expected, heard)
+                        if score:
+                            yield first.start(), word.end(), category, canonical, score

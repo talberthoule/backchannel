@@ -83,9 +83,13 @@ async def _persist_import_audio(pcm_data: bytes, session_id: uuid.UUID, db: Asyn
         .limit(1)
     )
     seg_num = (result.scalar_one_or_none() or 0) + 1
-    writer = SegmentAudioWriter(session_id, seg_num)
-    writer.append(pcm_data)
-    rel_path = writer.close()
+
+    def write_wav():
+        writer = SegmentAudioWriter(session_id, seg_num)
+        writer.append(pcm_data)
+        return writer.close()
+
+    rel_path = await asyncio.to_thread(write_wav)
     now = datetime.now(timezone.utc)
     db.add(CallSegment(session_id=session_id, segment_number=seg_num, started_at=now, ended_at=now, audio_path=rel_path))
     await db.flush()
@@ -241,7 +245,7 @@ async def _transcribe_audio_diarized(
             runtime_config = await get_diarizer_runtime_config(db, probe_sortformer=probe_sortformer)
         if registry is None:
             registry = SpeakerRegistry(threshold=runtime_config.speaker_similarity_threshold)
-        diarizer = create_diarizer(runtime_config.effective_live_diarizer, registry=registry)
+        diarizer = await asyncio.to_thread(create_diarizer, runtime_config.effective_live_diarizer, registry=registry)
         segments = await _diarize_pcm(pcm_data, diarizer, cancel_check)
     transcription_config = await get_transcription_runtime_config(db)
     transcriber = create_transcriber(
@@ -290,8 +294,8 @@ async def _transcribe_split_audio_diarized(
 ) -> int:
     mic_pcm = await asyncio.to_thread(convert_to_pcm16, mic_file_bytes, "wav")
     system_pcm = await asyncio.to_thread(convert_to_pcm16, system_file_bytes, "wav")
-    mic_diarizer = create_diarizer(runtime_config.effective_live_diarizer, registry=mic_registry)
-    system_diarizer = create_diarizer(runtime_config.effective_live_diarizer, registry=remote_registry)
+    mic_diarizer = await asyncio.to_thread(create_diarizer, runtime_config.effective_live_diarizer, registry=mic_registry)
+    system_diarizer = await asyncio.to_thread(create_diarizer, runtime_config.effective_live_diarizer, registry=remote_registry)
     transcription_config = await get_transcription_runtime_config(db)
     transcriber = create_transcriber(
         model_id or transcription_config.batch_model_id,
@@ -337,8 +341,10 @@ async def _run_audio_import_job(
     directory: TemporaryDirectory,
     source_format: str,
 ) -> None:
-    with directory as folder:
-        await _process_audio_import(session_id, job_id, Path(folder) / "audio", source_format)
+    try:
+        await _process_audio_import(session_id, job_id, Path(directory.name) / "audio", source_format)
+    finally:
+        await asyncio.to_thread(directory.cleanup)
 
 
 async def _process_audio_import(
@@ -393,12 +399,13 @@ async def import_transcript(
 
     content = await read_document(file)
 
-    if ext == ".docx":
-        segments = _parse_docx(content)
-    elif ext == ".md":
-        segments = _parse_markdown(content.decode("utf-8", errors="replace"))
-    else:
-        segments = _parse_text(content.decode("utf-8", errors="replace"))
+    def parse_segments():
+        if ext == ".docx":
+            return _parse_docx(content)
+        parser = _parse_markdown if ext == ".md" else _parse_text
+        return parser(content.decode("utf-8", errors="replace"))
+
+    segments = await asyncio.to_thread(parse_segments)
 
     if not segments:
         raise HTTPException(400, "No text content found in file")
@@ -441,10 +448,10 @@ async def import_audio(
         )
         background_tasks.add_task(_run_audio_import_job, session_id, job.id, directory, source_format)
     except transcription_jobs.JobAlreadyRunning as exc:
-        directory.cleanup()
+        await asyncio.to_thread(directory.cleanup)
         raise HTTPException(409, str(exc)) from exc
     except BaseException:
-        directory.cleanup()
+        await asyncio.to_thread(directory.cleanup)
         raise
     return job.snapshot()
 

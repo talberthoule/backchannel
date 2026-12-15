@@ -1,6 +1,5 @@
 import logging
-import tempfile
-import os
+from io import BytesIO
 
 from google import genai
 
@@ -21,17 +20,13 @@ async def upload_and_summarize(content: bytes, filename: str, mime_type: str) ->
         raise ValueError("PII Shield requires a local document excerpt")
     client = genai.Client(api_key=await resolve_provider_key("google"))
 
-    # Write to temp file for upload
-    suffix = os.path.splitext(filename)[1] if filename else ""
-    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-        tmp.write(content)
-        tmp_path = tmp.name
-
-    try:
-        uploaded = await client.aio.files.upload(file=tmp_path, config={"mime_type": mime_type})
+    # The bounded upload is already in memory. The SDK accepts a seekable
+    # binary stream, so there is no second, plaintext copy on disk.
+    with BytesIO(content) as stream:
+        uploaded = await client.aio.files.upload(
+            file=stream, config={"mime_type": mime_type or "application/octet-stream"}
+        )
         return uploaded.uri
-    finally:
-        os.unlink(tmp_path)
 
 
 async def summarize_document(file_uri: str, session_id=None) -> str:

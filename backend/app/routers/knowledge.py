@@ -1,7 +1,6 @@
 """Knowledge source and record CRUD + import/upload endpoints."""
 
-import csv
-import io
+import asyncio
 import json
 import uuid
 from datetime import datetime, timezone
@@ -11,7 +10,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.services.uploads import read_document
+from app.services.uploads import parse_table, read_document
 from app.models import AgentConfig, KnowledgeRecord, KnowledgeSource
 from app.schemas import (
     KnowledgeRecordCreate,
@@ -192,27 +191,7 @@ async def import_records(
     content = await read_document(file)
     filename = (file.filename or "").lower()
 
-    rows: list[dict] = []
-    if filename.endswith(".csv"):
-        text = content.decode("utf-8-sig")
-        reader = csv.DictReader(io.StringIO(text))
-        rows = list(reader)
-    elif filename.endswith((".xlsx", ".xls")):
-        try:
-            import openpyxl
-        except ImportError:
-            raise HTTPException(400, "openpyxl is required for Excel imports. Install it with: pip install openpyxl")
-        wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True)
-        ws = wb.active
-        headers = [str(c.value or "").strip().lower().replace(" ", "_") for c in next(ws.iter_rows(min_row=1, max_row=1))]
-        for row in ws.iter_rows(min_row=2, values_only=True):
-            row_dict = {}
-            for i, val in enumerate(row):
-                if i < len(headers):
-                    row_dict[headers[i]] = str(val) if val is not None else ""
-            rows.append(row_dict)
-    else:
-        raise HTTPException(400, "Unsupported file format. Use .csv or .xlsx")
+    rows = await asyncio.to_thread(parse_table, content, filename)
 
     created = 0
     skipped = 0
@@ -254,7 +233,7 @@ async def upload_knowledge_file(
     ext = file_extension(filename)
 
     try:
-        markdown = convert_to_markdown(content, filename)
+        markdown = await asyncio.to_thread(convert_to_markdown, content, filename)
     except MarkdownConversionError as e:
         raise HTTPException(400, str(e))
 

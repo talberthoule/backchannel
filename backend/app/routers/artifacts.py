@@ -1,6 +1,6 @@
-import os
+import asyncio
 import re
-import tempfile
+from types import SimpleNamespace
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -20,20 +20,6 @@ router = APIRouter(prefix="/api/sessions/{session_id}/artifacts", tags=["artifac
 def _download_stem(name: str | None) -> str:
     """Bound the ASCII filename component independently of the displayed title."""
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name or "").strip("._-")[:80] or "session"
-
-
-async def _stream_and_cleanup(file_path: str, media_type: str, filename: str):
-    """Stream a temp file to the client, then delete it immediately after."""
-    with runtime_activity.track("artifact export"):
-        try:
-            with open(file_path, "rb") as f:
-                while chunk := f.read(8192):
-                    yield chunk
-        finally:
-            try:
-                os.unlink(file_path)
-            except OSError:
-                pass
 
 
 _INSIGHT_TEXT_FIELDS = (
@@ -77,12 +63,18 @@ async def export_transcript(session_id: uuid.UUID, reveal: bool = False, db: Asy
             text = text.replace(original, display)
         return text
 
-    lines = [f"Transcript: {session.name}", f"Date: {session.started_at or session.created_at}", ""]
-    for entry in entries:
-        ts = entry.timestamp.strftime("%H:%M:%S") if entry.timestamp else ""
-        lines.append(f"[{ts}] {_apply_names(entry.text)}")
+    title = session.name
+    date = session.started_at or session.created_at
+    rows = [(entry.timestamp, entry.text) for entry in entries]
 
-    text = "\n".join(lines)
+    def render_text():
+        lines = [f"Transcript: {title}", f"Date: {date}", ""]
+        for timestamp, value in rows:
+            ts = timestamp.strftime("%H:%M:%S") if timestamp else ""
+            lines.append(f"[{ts}] {_apply_names(value)}")
+        return "\n".join(lines)
+
+    text = await asyncio.to_thread(render_text)
     if reveal:
         text = await shield.reveal_text(db, session_id, text, route="transcript-export")
     content = text.encode("utf-8")
@@ -102,12 +94,6 @@ async def export_insights(
     db: AsyncSession = Depends(get_db),
 ):
     """Export all session insights."""
-    from io import BytesIO
-    from openpyxl import Workbook
-    from openpyxl.worksheet.table import Table, TableStyleInfo
-    from openpyxl.worksheet.filters import AutoFilter, CustomFilter, CustomFilters, FilterColumn
-    from openpyxl.utils import get_column_letter
-
     session = await db.get(Session, session_id)
     if not session:
         raise HTTPException(404, "Session not found")
@@ -118,15 +104,6 @@ async def export_insights(
         .order_by(Question.vote.desc(), Question.created_at)
     )
     questions = result.scalars().all()
-
-    wb = Workbook()
-    # Three reader-facing sheets come first so the workbook opens on a summary
-    # rather than on an eighteen-column grid (ALP-369); Insights is unchanged.
-    summary_ws = wb.active
-    summary_ws.title = "Summary"
-    actions_ws = wb.create_sheet("Action Items")
-    opportunities_ws = wb.create_sheet("Opportunities")
-    ws = wb.create_sheet("Insights")
 
     # Load speakers for source_context name replacement
     spk_result = await db.execute(
@@ -183,6 +160,38 @@ async def export_insights(
         participants = revealed_participants
         if revealed_total:
             await shield.record_reveal(session_id, "questions-export", revealed_total)
+
+    # No live ORM state or database connection crosses the thread boundary.
+    session_info = SimpleNamespace(
+        name=session.name, started_at=getattr(session, "started_at", None),
+        ended_at=getattr(session, "ended_at", None),
+    )
+    rows = [SimpleNamespace(**{k: v for k, v in vars(q).items() if not k.startswith("_")}) for q in questions]
+    content = await asyncio.to_thread(_render_insights, session_info, rows, participants, _apply_speaker_names)
+    filename = f"insights-{_download_stem(session.name)}.xlsx"
+
+    return StreamingResponse(
+        _stream_bytes(content),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def _render_insights(session, questions, participants, _apply_speaker_names):
+    from io import BytesIO
+    from openpyxl import Workbook
+    from openpyxl.worksheet.table import Table, TableStyleInfo
+    from openpyxl.worksheet.filters import AutoFilter, CustomFilter, CustomFilters, FilterColumn
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    # Three reader-facing sheets come first so the workbook opens on a summary
+    # rather than on an eighteen-column grid (ALP-369); Insights is unchanged.
+    summary_ws = wb.active
+    summary_ws.title = "Summary"
+    actions_ws = wb.create_sheet("Action Items")
+    opportunities_ws = wb.create_sheet("Opportunities")
+    ws = wb.create_sheet("Insights")
 
     headers = [
         "Type",
@@ -299,15 +308,7 @@ async def export_insights(
 
     buf = BytesIO()
     wb.save(buf)
-    content = buf.getvalue()
-
-    filename = f"insights-{_download_stem(session.name)}.xlsx"
-
-    return StreamingResponse(
-        _stream_bytes(content),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    return buf.getvalue()
 
 
 @router.get("/summary-export")
@@ -326,11 +327,11 @@ async def export_summary(session_id: uuid.UUID, reveal: bool = False, db: AsyncS
     data = await _briefing_data(session, session_id, db, synthesis)
 
     if briefing_document.synthesis_is_usable(synthesis):
-        html = briefing_document.render_briefing(data)
+        html = await asyncio.to_thread(briefing_document.render_briefing, data)
         prefix = "briefing"
     else:
         data.synthesis = None
-        html = briefing_document.render_record(data)
+        html = await asyncio.to_thread(briefing_document.render_record, data)
         prefix = "summary"
 
     if reveal:

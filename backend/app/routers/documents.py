@@ -1,3 +1,4 @@
+import asyncio
 import os
 import uuid
 
@@ -73,7 +74,7 @@ async def upload_document(
             mime_type=file.content_type or "application/octet-stream",
             gemini_file_uri="",
             summary=await shield.protect_text(
-                db, session_id, local_extract_summary(content, file.filename, shielded=shielded)
+                db, session_id, await asyncio.to_thread(local_extract_summary, content, file.filename, shielded=shielded)
             ),
             summary_source="local_extract",
         )

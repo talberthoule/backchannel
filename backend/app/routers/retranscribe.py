@@ -31,8 +31,9 @@ class RetranscribeIn(BaseModel):
 def _stored_audio_path(relative_path: str | None):
     if not relative_path:
         return None
-    path = data_dir() / relative_path
-    return path if path.exists() else None
+    root = data_dir().resolve()
+    path = (root / relative_path).resolve()
+    return path if path.is_relative_to(root) and path.is_file() else None
 
 
 async def _transcribe_stored_segments(
@@ -60,12 +61,12 @@ async def _transcribe_stored_segments(
                 "entry_callback": lambda count, start=segment_start: job.update_entries(start + count),
                 "commit": False,
             }
-        mic_path = _stored_audio_path(segment.mic_audio_path)
-        system_path = _stored_audio_path(segment.system_audio_path)
+        mic_path = await asyncio.to_thread(_stored_audio_path, segment.mic_audio_path)
+        system_path = await asyncio.to_thread(_stored_audio_path, segment.system_audio_path)
         if mic_path and system_path:
             total += await _transcribe_split_audio_diarized(
-                mic_path.read_bytes(),
-                system_path.read_bytes(),
+                await asyncio.to_thread(mic_path.read_bytes),
+                await asyncio.to_thread(system_path.read_bytes),
                 session_id,
                 db,
                 model_id=model_id,
@@ -77,10 +78,10 @@ async def _transcribe_stored_segments(
                 **job_kwargs,
             )
         else:
-            mixed_path = _stored_audio_path(segment.audio_path)
+            mixed_path = await asyncio.to_thread(_stored_audio_path, segment.audio_path)
             if mixed_path:
                 total += await _transcribe_audio_diarized(
-                    mixed_path.read_bytes(),
+                    await asyncio.to_thread(mixed_path.read_bytes),
                     "wav",
                     session_id,
                     db,
@@ -89,7 +90,7 @@ async def _transcribe_stored_segments(
                 )
             elif mic_path:
                 total += await _transcribe_audio_diarized(
-                    mic_path.read_bytes(),
+                    await asyncio.to_thread(mic_path.read_bytes),
                     "wav",
                     session_id,
                     db,
@@ -102,7 +103,7 @@ async def _transcribe_stored_segments(
                 )
             elif system_path:
                 total += await _transcribe_audio_diarized(
-                    system_path.read_bytes(),
+                    await asyncio.to_thread(system_path.read_bytes),
                     "wav",
                     session_id,
                     db,
@@ -157,7 +158,7 @@ async def _run_retranscription_job(
         with runtime_activity.track("retranscription"):
             job.start()
             async with async_session() as db:
-                segments = _available_segments(await _stored_segments(session_id, db))
+                segments = await asyncio.to_thread(_available_segments, await _stored_segments(session_id, db))
                 if not segments:
                     raise FileNotFoundError("No stored audio for this session")
                 await db.execute(delete(TranscriptEntry).where(TranscriptEntry.session_id == session_id))
@@ -219,7 +220,7 @@ async def retranscribe_session(
     # also keeps deletion and replacement in one transaction, so cancellation
     # or failure leaves the existing transcript intact (ALP-376).
     if is_local_model(body.model_id):
-        usable, why = local_asr_status()
+        usable, why = await asyncio.to_thread(local_asr_status)
         if not usable:
             raise HTTPException(
                 503,
@@ -228,7 +229,7 @@ async def retranscribe_session(
                 "update the app.",
             )
 
-    segments = _available_segments(await _stored_segments(session_id, db))
+    segments = await asyncio.to_thread(_available_segments, await _stored_segments(session_id, db))
     if not segments:
         raise HTTPException(404, "No stored audio for this session")
 

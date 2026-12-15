@@ -280,7 +280,7 @@ async def _run_diarization_worker(
             diarizer = mic_diarizer
             if item.track == 1:
                 if system_diarizer is None:
-                    system_diarizer = create_system_diarizer()
+                    system_diarizer = await asyncio.to_thread(create_system_diarizer)
                 diarizer = system_diarizer
             if item.flush:
                 # Finalize what this track already captured, then clear it. The

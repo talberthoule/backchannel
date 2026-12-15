@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
-from app.main import _add_missing_columns, _cleanup_orphan_audio
+from app.main import _add_missing_columns, _cleanup_orphan_audio, _referenced_audio_paths
 from app.models import SessionSynthesis, SpeakerRevalidationBatch
 from app.schemas import RevalidationBatchOut, SessionSynthesisOut
 
@@ -80,7 +80,7 @@ class StartupSchemaPatchTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_startup_cleanup_preserves_database_referenced_tracks(self):
         with patch("app.main.cleanup_orphan_track_audio", return_value=0) as cleanup:
-            await _cleanup_orphan_audio(FakeCleanupConnection())
+            await _cleanup_orphan_audio(await _referenced_audio_paths(FakeCleanupConnection()))
 
         cleanup.assert_called_once_with(
             {

@@ -98,7 +98,7 @@ def is_enrollment_upload_too_large(size: int) -> bool:
 
 @router.get("/diarization")
 async def get_diarization_diagnostics(db: AsyncSession = Depends(get_db)):
-    environment = probe_sortformer_environment()
+    environment = await asyncio.to_thread(probe_sortformer_environment)
     runtime = await get_diarizer_runtime_config(db, environment=environment)
     return {**environment.to_dict(), **runtime.to_dict()}
 
@@ -118,7 +118,7 @@ async def update_diarization_config(
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 
-    environment = probe_sortformer_environment()
+    environment = await asyncio.to_thread(probe_sortformer_environment)
     return {**environment.to_dict(), **runtime.to_dict()}
 
 
@@ -190,7 +190,7 @@ async def get_local_asr_status():
     v0.6.2; the release smoke test calls this so that cannot ship again
     (ALP-376).
     """
-    usable, reason = local_asr_status()
+    usable, reason = await asyncio.to_thread(local_asr_status)
     return {"usable": usable, "reason": reason}
 
 
@@ -304,16 +304,16 @@ async def benchmark_sortformer(file: UploadFile, db: AsyncSession = Depends(get_
         )
     pcm_data = trim_benchmark_pcm(pcm_data)
 
-    tmp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+    result = await asyncio.to_thread(_benchmark_pcm, pcm_data)
+    await record_sortformer_benchmark(db, result)
+    return result.to_dict()
+
+
+def _benchmark_pcm(pcm_data: bytes):
+    # The worker owns cleanup even if the HTTP request is cancelled.
+    with tempfile.TemporaryDirectory(prefix="backchannel-benchmark-") as directory:
+        path = os.path.join(directory, "sample.wav")
+        with open(path, "wb") as tmp:
             tmp.write(make_wav_header(pcm_data))
             tmp.write(pcm_data)
-            tmp_path = tmp.name
-
-        result = await asyncio.to_thread(benchmark_sortformer_audio, tmp_path)
-        await record_sortformer_benchmark(db, result)
-        return result.to_dict()
-    finally:
-        if tmp_path and os.path.exists(tmp_path):
-            os.unlink(tmp_path)
+        return benchmark_sortformer_audio(path)

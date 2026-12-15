@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -330,7 +331,7 @@ async def _add_missing_columns(conn):
     await conn.run_sync(_check_and_add)
 
 
-async def _cleanup_orphan_audio(conn):
+async def _referenced_audio_paths(conn):
     from sqlalchemy import text
 
     result = await conn.execute(
@@ -339,8 +340,11 @@ async def _cleanup_orphan_audio(conn):
             "WHERE mic_audio_path IS NOT NULL OR system_audio_path IS NOT NULL"
         )
     )
-    referenced = {path for row in result for path in row if path}
-    removed = cleanup_orphan_track_audio(referenced)
+    return {path for row in result for path in row if path}
+
+
+async def _cleanup_orphan_audio(referenced: set[str]) -> None:
+    removed = await asyncio.to_thread(cleanup_orphan_track_audio, referenced)
     if removed:
         logging.info("Removed %s orphan auxiliary audio files", removed)
 
@@ -351,7 +355,8 @@ async def lifespan(app: FastAPI):
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
             await _add_missing_columns(conn)
-            await _cleanup_orphan_audio(conn)
+            referenced = await _referenced_audio_paths(conn)
+        await _cleanup_orphan_audio(referenced)
 
     # Seed agent configs and knowledge sources
     from app.database import async_session
@@ -368,8 +373,6 @@ async def lifespan(app: FastAPI):
 
     # Verify untested provider API keys in the background so model
     # availability reflects real connection status, not just key presence.
-    import asyncio
-
     from app.services.provider_health import verify_untested_provider_keys
     verify_task = asyncio.create_task(verify_untested_provider_keys())
     update_task = updates.start_background_check()
