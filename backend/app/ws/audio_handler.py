@@ -722,6 +722,7 @@ async def _audio_websocket(websocket: WebSocket, session_id: uuid.UUID):
     )
     transcription_queue = OrderedTranscriptionQueue(
         transcribe=transcriber.transcribe_segment,
+        max_concurrency=1 if batch_model_is_local else 3,
         emit=emit_transcript,
         on_failure=_transcription_failure_handler(
             websocket,

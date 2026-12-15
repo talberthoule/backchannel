@@ -9,6 +9,7 @@ onnxruntime-gpu is installed, otherwise CPU.
 import asyncio
 import logging
 import threading
+from collections import OrderedDict
 
 import numpy as np
 
@@ -47,8 +48,11 @@ LOCAL_MODEL_QUANTIZATION = {
     "local-whisper-large-v3-turbo": "uint8",
 }
 
-_loaded: dict[str, object] = {}
-_load_lock = threading.Lock()  # ponytail: global lock; per-model locks if parallel first-loads matter
+# One live captioner plus a different final transcriber. In-flight calls
+# hold a strong reference even after their entry leaves this cache.
+_MODEL_LIMIT = 2
+_loaded: OrderedDict[str, object] = OrderedDict()
+_load_lock = threading.Lock()
 
 
 def _dir_size(path) -> int:
@@ -71,17 +75,14 @@ def _watch_growth(key: str, path, stop: threading.Event) -> None:
 
 
 def _asr_options(model_id: str) -> dict:
-    options = {"quantization": LOCAL_MODEL_QUANTIZATION.get(model_id)}
-    if model_id in ("local-parakeet-tdt-0.6b-v3", FLUID, UNIFIED):
-        # Short bursts share the CPU with the diarizer. On a 15s German clip,
-        # four threads without idle spinning used 2.6 CPU-s vs 29 at default.
-        import onnxruntime as ort
+    import onnxruntime as ort
 
-        session = ort.SessionOptions()
-        session.intra_op_num_threads = settings.PARAKEET_V3_ONNX_THREADS
-        session.add_session_config_entry("session.intra_op.allow_spinning", "0")
-        options["sess_options"] = session
-    return options
+    session = ort.SessionOptions()
+    session.intra_op_num_threads = settings.PARAKEET_V3_ONNX_THREADS
+    session.inter_op_num_threads = 1
+    for pool in ("intra_op", "inter_op"):
+        session.add_session_config_entry(f"session.{pool}.allow_spinning", "0")
+    return {"quantization": LOCAL_MODEL_QUANTIZATION.get(model_id), "sess_options": session}
 
 
 OPTIONAL_ASR_MODELS = frozenset((FLUID, UNIFIED))
@@ -110,43 +111,52 @@ def _open_model(model_id, name, path):
     return onnx_asr.load_model(name, path, **options)
 
 
+def _create_model(model_id: str):
+    name = LOCAL_MODEL_MAP[model_id]
+    path = data_dir() / "asr-models" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # onnx-asr 0.11 treats any existing local_dir as offline.
+    # ponytail: populated partial caches need manual deletion; add staged downloads if recovery matters.
+    if path.is_dir() and not any(path.iterdir()):
+        path.rmdir()
+    logger.info(f"Loading local ASR model {name} (downloads on first use)")
+    # Weights already on disk load in a second; only an actual fetch is
+    # worth telling the user about.
+    fetching = not path.is_dir() or not available_for_fit(model_id)
+    key = f"asr:{model_id}"
+    stop = threading.Event()
+    watcher: threading.Thread | None = None
+    if fetching and model_downloads.claim(key, name, "Local transcription"):
+        model_downloads.begin(key)
+        watcher = threading.Thread(
+            target=_watch_growth, args=(key, path, stop), daemon=True
+        )
+        watcher.start()
+    try:
+        with track("ASR model download"):
+            model = _open_model(model_id, name, path)
+    except Exception as exc:  # noqa: BLE001 - recorded for the UI, then re-raised
+        if watcher is not None:
+            model_downloads.fail(key, f"{type(exc).__name__}: {exc}")
+        raise
+    else:
+        if watcher is not None:
+            model_downloads.advance(key, _dir_size(path))
+            model_downloads.finish(key)
+    finally:
+        stop.set()
+    return model
+
+
 def _load_model(model_id: str):
     with _load_lock:
-        if model_id not in _loaded:
-            name = LOCAL_MODEL_MAP[model_id]
-            models_dir = data_dir() / "asr-models"
-            models_dir.mkdir(parents=True, exist_ok=True)
-            path = models_dir / name
-            # onnx-asr 0.11 treats any existing local_dir as offline.
-            # ponytail: populated partial caches need manual deletion; add staged downloads if recovery matters.
-            if path.is_dir() and not any(path.iterdir()):
-                path.rmdir()
-            logger.info(f"Loading local ASR model {name} (downloads on first use)")
-            # Weights already on disk load in a second; only an actual fetch is
-            # worth telling the user about.
-            fetching = not path.is_dir() or not available_for_fit(model_id)
-            key = f"asr:{model_id}"
-            stop = threading.Event()
-            watcher: threading.Thread | None = None
-            if fetching and model_downloads.claim(key, name, "Local transcription"):
-                model_downloads.begin(key)
-                watcher = threading.Thread(
-                    target=_watch_growth, args=(key, path, stop), daemon=True
-                )
-                watcher.start()
-            try:
-                with track("ASR model download"):
-                    _loaded[model_id] = _open_model(model_id, name, path)
-            except Exception as exc:  # noqa: BLE001 - recorded for the UI, then re-raised
-                if watcher is not None:
-                    model_downloads.fail(key, f"{type(exc).__name__}: {exc}")
-                raise
-            else:
-                if watcher is not None:
-                    model_downloads.advance(key, _dir_size(path))
-                    model_downloads.finish(key)
-            finally:
-                stop.set()
+        if model_id in _loaded:
+            _loaded.move_to_end(model_id)
+        else:
+            # Release the coldest weights before allocating their replacement.
+            if len(_loaded) >= _MODEL_LIMIT:
+                _loaded.popitem(last=False)
+            _loaded[model_id] = _create_model(model_id)
         return _loaded[model_id]
 
 
@@ -213,6 +223,8 @@ class LocalTranscriber:
         if model_id not in LOCAL_MODEL_MAP:
             raise ValueError(f"Unknown local ASR model: {model_id}")
         self._model_id = model_id
+        self._benchmark = False
+        self._benchmark_model = None
         self._sample_rate = sample_rate
         # Only Whisper takes a language: it picks the decoder's <|xx|> token,
         # and without one it detects per segment. Parakeet v2 is English-only
@@ -221,6 +233,23 @@ class LocalTranscriber:
         self._recognize_kwargs = (
             {"language": code} if code and "whisper" in LOCAL_MODEL_MAP[model_id] else {}
         )
+
+    @classmethod
+    def for_benchmark(cls, model_id: str):
+        """Reuse warm weights or own a private model for just this measurement."""
+        transcriber = cls(model_id)
+        transcriber._benchmark = True
+        return transcriber
+
+    def _model(self):
+        if not self._benchmark:
+            return _load_model(self._model_id)
+        with _load_lock:
+            if self._benchmark_model is None:
+                self._benchmark_model = _loaded.get(self._model_id)
+                if self._benchmark_model is None:
+                    self._benchmark_model = _create_model(self._model_id)
+            return self._benchmark_model
 
     async def transcribe_segment(self, pcm_bytes: bytes) -> str | None:
         if len(pcm_bytes) < self._sample_rate:  # less than 0.5s of audio
@@ -231,7 +260,7 @@ class LocalTranscriber:
             return None
 
         try:
-            model = await asyncio.to_thread(_load_model, self._model_id)
+            model = await asyncio.to_thread(self._model)
             waveform = pcm16_to_float32(pcm_bytes)
             raw = await asyncio.to_thread(model.recognize, waveform, **self._recognize_kwargs)
         except Exception as e:

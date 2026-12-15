@@ -1,4 +1,8 @@
 import unittest
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -22,6 +26,66 @@ class StubSortformerDiarizer(SortformerDiarizer):
     def _run_sortformer(self, pcm_bytes: bytes):
         del pcm_bytes
         return self._results.pop(0)
+
+
+class SharedSortformerTests(unittest.TestCase):
+    def test_tracks_share_one_in_memory_model_and_keep_separate_labels(self):
+        first = SortformerDiarizer(model_id="shared-test")
+        second = SortformerDiarizer(model_id="shared-test")
+        entered = threading.Event()
+        release = threading.Event()
+        calls = []
+
+        class Model:
+            def diarize(self, audio, sample_rate, batch_size):
+                calls.append((float(audio[0]), sample_rate, batch_size))
+                entered.set()
+                release.wait(timeout=3)
+                return []
+
+        with (
+            patch("app.services.sortformer_diarizer._load_sortformer_model", return_value=Model()) as load,
+            patch("app.services.sortformer_diarizer._preferred_device", return_value="cpu"),
+            patch("app.services.sortformer_diarizer.tempfile.TemporaryDirectory", side_effect=AssertionError),
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            one = pool.submit(first._run_sortformer, b"\x00\x40")
+            self.assertTrue(entered.wait(timeout=3))
+            two = pool.submit(second._run_sortformer, b"\x00\xc0")
+            try:
+                self.assertFalse(first._model.lock.acquire(blocking=False))
+                self.assertEqual(1, len(calls))
+            finally:
+                release.set()
+            one.result()
+            two.result()
+            load.assert_called_once_with("shared-test")
+            self.assertIs(first._model, second._model)
+            self.assertEqual([(0.5, 16000, 1), (-0.5, 16000, 1)], calls)
+            self.assertIsNot(first._speaker_map, second._speaker_map)
+            self.assertIsNot(first._registry, second._registry)
+
+    def test_legacy_input_is_removed_on_error_and_devices_are_separate(self):
+        paths = []
+        class Legacy:
+            def diarize(self, audio, batch_size):
+                path = Path(audio[0])
+                paths.append(path)
+                self_check = path.read_bytes()
+                if self_check[:4] != b"RIFF":
+                    raise AssertionError
+                raise RuntimeError("legacy failure")
+
+        with (
+            patch("app.services.sortformer_diarizer._load_sortformer_model", side_effect=lambda _: Legacy()) as load,
+            patch("app.services.sortformer_diarizer._preferred_device", side_effect=["cpu", "cuda"]),
+        ):
+            tracks = [SortformerDiarizer(model_id="device-test") for _ in range(2)]
+            for track in tracks:
+                with self.assertRaisesRegex(RuntimeError, "legacy failure"):
+                    track._run_sortformer(b"\x00\x00")
+            self.assertEqual(2, load.call_count)
+            self.assertTrue(all(not p.exists() for p in paths))
 
 
 class SortformerDiarizerTests(unittest.TestCase):

@@ -1,21 +1,23 @@
 """NeMo Sortformer diarizer adapter.
 
-The app uses PCM16 16 kHz mono audio internally. Sortformer expects a file-like
-audio input, so this adapter batches live PCM into short windows and converts
+The app uses PCM16 16 kHz mono audio internally. This adapter batches live PCM into short windows and converts
 Sortformer turns back into the same DiarizedSegment shape used by the
 lightweight diarizer.
 """
 
+import inspect
 import logging
-import os
 import tempfile
+import threading
+import weakref
+from pathlib import Path
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
 import numpy as np
 
 from app.config import settings
-from app.services.audio_utils import make_wav_header
+from app.services.audio_utils import make_wav_header, pcm16_to_float32
 from app.services.diarization_diagnostics import (
     SORTFORMER_MODEL_ID,
     _load_sortformer_model,
@@ -32,6 +34,48 @@ class SortformerTurn:
     start_seconds: float
     end_seconds: float
     label: str
+
+
+class _SharedModel:
+    def __init__(self, model_id: str, device: str):
+        self.model = _load_sortformer_model(model_id)
+        _prepare_model(self.model, device)
+        # Older NeMo versions annotate arrays but only implement paths.
+        try:
+            self.accepts_samples = "sample_rate" in inspect.signature(self.model.diarize).parameters
+        except (TypeError, ValueError):
+            self.accepts_samples = False
+        self.lock = threading.Lock()
+
+    def run(self, pcm: bytes, sample_rate: int):
+        # NeMo mutates inference state during diarize. Do not interleave tracks.
+        with self.lock:
+            if self.accepts_samples:
+                return self.model.diarize(
+                    audio=pcm16_to_float32(pcm), sample_rate=sample_rate, batch_size=1
+                )
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "window.wav"
+                with path.open("wb") as wav:
+                    wav.write(make_wav_header(pcm, sample_rate=sample_rate))
+                    wav.write(pcm)
+                return _run_diarization(self.model, path)
+
+
+# A track owns its buffers, registry and labels. Only weights are shared,
+# and the last track closing also releases our reference to the GPU model.
+_models: weakref.WeakValueDictionary = weakref.WeakValueDictionary()
+_models_lock = threading.Lock()
+
+
+def _shared_model(model_id: str, device: str) -> _SharedModel:
+    key = (model_id, device)
+    with _models_lock:
+        shared = _models.get(key)
+        if shared is None:
+            shared = _SharedModel(*key)
+            _models[key] = shared
+        return shared
 
 
 class SortformerDiarizer:
@@ -59,7 +103,7 @@ class SortformerDiarizer:
         self._next_speaker_id = 1
         self._registry = registry or SpeakerRegistry()
         self._embedding_extractor = embedding_extractor
-        self._model: Any | None = None
+        self._model: _SharedModel | None = None
 
     def feed_audio(self, pcm16_bytes: bytes) -> list[DiarizedSegment]:
         self._pending_audio.extend(pcm16_bytes)
@@ -123,21 +167,10 @@ class SortformerDiarizer:
                 )
         return segments
 
-    def _run_sortformer(self, pcm_bytes: bytes) -> Any:
+    def _run_sortformer(self, pcm_bytes: bytes):
         if self._model is None:
-            self._model = _load_sortformer_model(self._model_id)
-            _prepare_model(self._model, _preferred_device())
-
-        tmp_path = None
-        try:
-            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
-                tmp.write(make_wav_header(pcm_bytes))
-                tmp.write(pcm_bytes)
-                tmp_path = tmp.name
-            return _run_diarization(self._model, tmp_path)
-        finally:
-            if tmp_path and os.path.exists(tmp_path):
-                os.unlink(tmp_path)
+            self._model = _shared_model(self._model_id, _preferred_device())
+        return self._model.run(pcm_bytes, self._sample_rate)
 
     def _speaker_id_for_label(self, label: str) -> str:
         if label not in self._speaker_map:

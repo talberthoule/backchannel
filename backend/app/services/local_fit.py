@@ -1112,7 +1112,7 @@ async def benchmark_asr_model(
     short_pcm: bytes | None = None,
     short_seconds: float = 0.0,
     estimated: bool = False,
-    make_transcriber: Callable[[str], Any] = LocalTranscriber,
+    make_transcriber: Callable[[str], Any] = LocalTranscriber.for_benchmark,
 ) -> ASRModelFit:
     """Warm up (loads/downloads the model, untimed), then time the full clip and,
     for the live-caption feasibility check, a short rolling window."""
@@ -1168,7 +1168,7 @@ async def run_asr_fit(
     *,
     contention: float = DEFAULT_CONTENTION,
     estimated: bool = False,
-    make_transcriber: Callable[[str], Any] = LocalTranscriber,
+    make_transcriber: Callable[[str], Any] = LocalTranscriber.for_benchmark,
 ) -> dict:
     """Measure real-time factor (and short-window live-caption feasibility) for
     every bundled local ASR model on one clip, with the contention cushion."""
@@ -1178,7 +1178,7 @@ async def run_asr_fit(
     short_seconds = asr_clip_seconds(short_pcm)
     models = []
     for model_id in LOCAL_MODEL_MAP:
-        if not available_for_fit(model_id):
+        if not await asyncio.to_thread(available_for_fit, model_id):
             continue
         fit = await benchmark_asr_model(
             model_id,

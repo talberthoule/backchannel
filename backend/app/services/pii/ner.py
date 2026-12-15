@@ -194,6 +194,9 @@ class NerModel:
 
         options = ort.SessionOptions()
         options.intra_op_num_threads = 2
+        options.inter_op_num_threads = 1
+        for pool in ("intra_op", "inter_op"):
+            options.add_session_config_entry(f"session.{pool}.allow_spinning", "0")
         self.session = ort.InferenceSession(
             str(root / "onnx" / "model_quantized.onnx"), options, providers=["CPUExecutionProvider"]
         )

@@ -147,7 +147,7 @@ class Settings(BaseSettings):
     # measured slightly worse (ALP-289).
     DIARIZER_EMBED_ONNX_SPIN: bool = False
 
-    # The multilingual captioner shares the v3 batch model and its pool.
+    # Keep the original setting name for compatibility. Applies to every local ASR model.
     PARAKEET_V3_ONNX_THREADS: int = _default_embed_threads(os.cpu_count())
 
     @field_validator("DIARIZER_VAD_ONNX_THREADS", "DIARIZER_EMBED_ONNX_THREADS", "PARAKEET_V3_ONNX_THREADS")
