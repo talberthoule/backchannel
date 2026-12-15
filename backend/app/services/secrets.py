@@ -25,10 +25,14 @@ Every plaintext secret that passes through here is registered with
 
 import base64
 import hashlib
+import hmac
 import logging
 import os
 import sys
 import tempfile
+import threading
+from collections import OrderedDict
+from concurrent.futures import Future
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -49,6 +53,12 @@ DPAPI_MODE = "dpapi"
 _DPAPI_PREFIX = b"dpapi:"
 
 _fernet: Fernet | None = None
+_key_lock = threading.RLock()
+_derived: dict[tuple[bytes, int], bytes] = {}
+_derived_source = None
+_cache_secret = os.urandom(32)
+_fingerprints: OrderedDict[bytes, Future[str]] = OrderedDict()
+_fingerprint_lock = threading.Lock()
 
 
 class MasterKeyUnavailable(RuntimeError):
@@ -201,6 +211,19 @@ def _master_key() -> bytes:
     return key
 
 
+def _master_source():
+    """Notice master key replacements without retaining an environment key."""
+    env_key = os.environ.get("CREDENTIALS_MASTER_KEY")
+    if env_key:
+        return hmac.digest(_cache_secret, env_key.encode(), "sha256")
+    path = master_key_path()
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    return (path, stat.st_dev, stat.st_ino, stat.st_size, stat.st_ctime_ns, stat.st_mtime_ns, protection_mode())
+
+
 def derive_subkey(purpose: bytes, length: int = 32) -> bytes:
     """A purpose-bound key derived from the master key (HKDF-SHA256).
 
@@ -211,12 +234,31 @@ def derive_subkey(purpose: bytes, length: int = 32) -> bytes:
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-    return HKDF(algorithm=hashes.SHA256(), length=length, salt=None, info=purpose).derive(_master_key())
+    global _derived_source
+    with _key_lock:
+        source = _master_source()
+        if source is None or source != _derived_source:
+            _derived.clear()
+            _derived_source = source
+        identity = (purpose, length)
+        if identity in _derived:
+            return _derived[identity]
+        key = _master_key()
+        value = HKDF(algorithm=hashes.SHA256(), length=length, salt=None, info=purpose).derive(key)
+        # First use may have created the file or upgraded it to DPAPI. Do
+        # not bind a derived value to a changed source during rotation.
+        if source is not None and source == _master_source():
+            if len(_derived) >= 8:
+                _derived.clear()
+            _derived[identity] = value
+        return value
 
 
 def _get_fernet() -> Fernet:
     global _fernet
-    if _fernet is None:
+    with _key_lock:
+        if _fernet is not None:
+            return _fernet
         key = _master_key()
         try:
             _fernet = Fernet(key)
@@ -331,4 +373,27 @@ def key_fingerprint(value: str) -> str:
         key = _PROCESS_FINGERPRINT_KEY
     # Compatible endpoints can use a human-chosen password as their key.
     # Derive the salt per installation. Never cache plaintext to speed up checks.
-    return "v2:" + hashlib.pbkdf2_hmac("sha256", value.encode(), key, 600_000).hex()
+    encoded = value.encode()
+    identity = hmac.digest(_cache_secret, key + encoded, "sha256")
+    with _fingerprint_lock:
+        pending = _fingerprints.get(identity)
+        if pending is None:
+            pending = Future()
+            _fingerprints[identity] = pending
+            if len(_fingerprints) > 16:
+                _fingerprints.popitem(last=False)
+            compute = True
+        else:
+            _fingerprints.move_to_end(identity)
+            compute = False
+    if compute:
+        try:
+            result = hashlib.pbkdf2_hmac("sha256", encoded, key, 600_000)
+        except BaseException as exc:
+            with _fingerprint_lock:
+                if _fingerprints.get(identity) is pending:
+                    del _fingerprints[identity]
+            pending.set_exception(exc)
+            raise
+        pending.set_result("v2:" + result.hex())
+    return pending.result()

@@ -76,10 +76,14 @@ async def clear_test_outcome(db, provider: str) -> None:
     await db.commit()
 
 
-async def get_provider_status(db, provider: str) -> dict:
+async def _status_inputs(db, provider: str):
     stored = await get_secret(db, f"credentials.{provider}.api_key")
     effective = stored or env_provider_key(provider)
     record = await get_app_setting(db, _status_key(provider))
+    return provider, stored, effective, record
+
+
+async def _status(provider, stored, effective, record):
     fingerprint = await asyncio.to_thread(key_fingerprint, effective) if effective and record else ""
     connected = bool(fingerprint) and record == fingerprint
     known_bad = bool(fingerprint) and record == f"{_FAILED_PREFIX}{fingerprint}"
@@ -93,12 +97,19 @@ async def get_provider_status(db, provider: str) -> dict:
     }
 
 
+async def get_provider_status(db, provider: str) -> dict:
+    return await _status(*await _status_inputs(db, provider))
+
+
+async def provider_statuses(db) -> list[dict]:
+    # Keep the shared SQLAlchemy session on one task. Only independent CPU
+    # work is concurrent, with a maximum of one task per registered provider.
+    inputs = [await _status_inputs(db, provider) for provider in PROVIDERS]
+    return await asyncio.gather(*(_status(*row) for row in inputs))
+
+
 async def provider_key_availability(db) -> dict[str, bool]:
-    availability: dict[str, bool] = {}
-    for provider in PROVIDERS:
-        status = await get_provider_status(db, provider)
-        availability[provider] = status["key_available"]
-    return availability
+    return {row["provider"]: row["key_available"] for row in await provider_statuses(db)}
 
 
 async def verify_untested_provider_keys() -> None:

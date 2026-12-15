@@ -15,6 +15,7 @@ from app.services.llm_endpoint import (
 from app.services.provider_health import (
     clear_test_outcome,
     get_provider_status,
+    provider_statuses,
     record_test_outcome,
     run_connection_test,
 )
@@ -62,7 +63,7 @@ async def _connection_url(db: AsyncSession, provider: str) -> str:
 
 @router.get("")
 async def list_credentials(db: AsyncSession = Depends(get_db)):
-    return [await get_provider_status(db, provider) for provider in PROVIDERS]
+    return await provider_statuses(db)
 
 
 @router.get(_ENDPOINT_PATH)

@@ -53,6 +53,24 @@ class SecretsTests(unittest.IsolatedAsyncioTestCase):
         await self.secrets.set_secret(None, "credentials.google.api_key", "")
         self.assertEqual("", await self.secrets.get_secret(None, "credentials.google.api_key"))
 
+    async def test_subkeys_reuse_current_file_only_and_bind_purpose_and_length(self):
+        from cryptography.fernet import Fernet
+
+        sec = self.secrets
+        sec._master_key()
+        with mock.patch.object(sec, "_read_master_key_file", wraps=sec._read_master_key_file) as read:
+            first = sec.derive_subkey(b"first")
+            self.assertEqual(first, sec.derive_subkey(b"first"))
+            self.assertEqual(1, read.call_count)
+            self.assertNotEqual(first, sec.derive_subkey(b"second"))
+            self.assertEqual(16, len(sec.derive_subkey(b"first", 16)))
+            sec._atomic_write(sec.master_key_path(), Fernet.generate_key())
+            rotated = sec.derive_subkey(b"first")
+            self.assertNotEqual(first, rotated)
+            with mock.patch.dict(os.environ, {"CREDENTIALS_MASTER_KEY": Fernet.generate_key().decode()}):
+                self.assertNotEqual(rotated, sec.derive_subkey(b"first"))
+            self.assertEqual(rotated, sec.derive_subkey(b"first"))
+
     async def test_master_key_file_created_private(self):
         # Windows stat does not expose POSIX permissions. Exercise the
         # desktop launcher's actual per-user file protection there instead.

@@ -1,4 +1,6 @@
 import importlib.util
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -53,6 +55,33 @@ class FingerprintTests(unittest.TestCase):
         with mock.patch.object(secrets, "derive_subkey", return_value=b"b" * 32):
             self.assertNotEqual(first, secrets.key_fingerprint("test-key"))
 
+    def test_parallel_checks_share_one_slow_derivation_and_cache_only_digests(self):
+        from app.services import secrets
+
+        secret = "temporary-secret-for-test"
+        with (
+            mock.patch.object(secrets, "derive_subkey", return_value=b"c" * 32),
+            mock.patch.object(secrets.hashlib, "pbkdf2_hmac", wraps=secrets.hashlib.pbkdf2_hmac) as slow,
+            ThreadPoolExecutor(max_workers=4) as pool,
+        ):
+            values = list(pool.map(secrets.key_fingerprint, [secret] * 8))
+            self.assertEqual(len(set(values)), 1)
+            self.assertEqual(slow.call_count, 1)
+            self.assertEqual(slow.call_args.args[-1], 600_000)
+            self.assertNotIn(secret, repr(secrets._fingerprints))
+            self.assertTrue(all(len(digest) == 32 for digest in secrets._fingerprints))
+
+    def test_cache_does_not_keep_failed_computations(self):
+        from app.services import secrets
+
+        with (
+            mock.patch.object(secrets, "derive_subkey", return_value=b"d" * 32),
+            mock.patch.object(secrets.hashlib, "pbkdf2_hmac", side_effect=[ValueError, b"result"]),
+        ):
+            with self.assertRaises(ValueError):
+                secrets.key_fingerprint("retry")
+            self.assertTrue(secrets.key_fingerprint("retry").startswith("v2:"))
+
     def test_missing_master_key_keeps_environment_status_process_local(self):
         from app.services import secrets
         with mock.patch.object(secrets, "derive_subkey", side_effect=secrets.MasterKeyUnavailable("missing")):
@@ -90,6 +119,22 @@ class ProviderHealthTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         for p in self.patches:
             p.stop()
+
+    async def test_provider_list_parallelizes_fingerprints_preserving_provider_order(self):
+        providers = self.health.PROVIDERS
+        barrier = threading.Barrier(len(providers), timeout=5)
+        for provider in providers:
+            self.settings_store[self.health._status_key(provider)] = "verified"
+            self.secrets_store[f"credentials.{provider}.api_key"] = f"example-{provider}"
+
+        def fingerprint(_key):
+            barrier.wait()
+            return "verified"
+
+        with mock.patch.object(self.health, "key_fingerprint", side_effect=fingerprint):
+            result = await self.health.provider_statuses(self.db)
+        self.assertEqual(providers, [row["provider"] for row in result])
+        self.assertTrue(all(row["connected"] for row in result))
 
     async def test_no_key_is_unavailable_and_disconnected(self):
         status = await self.health.get_provider_status(self.db, "google")
