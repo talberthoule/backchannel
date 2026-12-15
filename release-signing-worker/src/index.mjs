@@ -84,7 +84,9 @@ export async function verifyAccessToken(
   }
   const { payload } = await dependencies.jwtVerify(token, keys, {
     issuer,
-    audience: env.ACCESS_AUD,
+    audience: env.ACCESS_AUD.trim(),
+    algorithms: ["RS256"],
+    requiredClaims: ["exp"],
   });
   return payload;
 }
@@ -172,7 +174,7 @@ function validDescriptor(value, signingKeyId) {
   const trusted = TRUSTED_ASSETS.get(asset.id);
   return Boolean(
     typeof value.version === "string" &&
-      VERSION.test(value.version) &&
+      value.version.length <= 64 && VERSION.test(value.version) &&
       typeof value.commit === "string" &&
       COMMIT.test(value.commit) &&
       validTimestamp(value.published_at) &&
@@ -246,6 +248,23 @@ function decodeBase64Url(value) {
   return decoded;
 }
 
+const MAX_CLOCK_SKEW = 24 * 60 * 60 * 1000;
+
+async function digest(bytes) {
+  return encodeBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+}
+
+async function reserveDescriptor(env, descriptor, body) {
+  const { asset, ...release } = descriptor;
+  const age = Date.now() - Date.parse(descriptor.published_at);
+  if (age < -MAX_CLOCK_SKEW) return 400;
+  const [releaseHash, descriptorHash] = await Promise.all([
+    digest(canonicalBytes(release)), digest(body),
+  ]);
+  const ledger = env.SIGNING_LEDGER.getByName(descriptor.version);
+  return ledger.reserve(asset.id, releaseHash, descriptorHash, age <= MAX_CLOCK_SKEW);
+}
+
 export async function handleRequest(
   request,
   env,
@@ -278,8 +297,9 @@ export async function handleRequest(
     return error(cause instanceof RangeError ? 413 : 400);
   }
 
+  let value;
   try {
-    const value = JSON.parse(decoder.decode(body));
+    value = JSON.parse(decoder.decode(body));
     if (
       !validDescriptor(value, env.SIGNING_KEY_ID) ||
       !equalBytes(body, canonicalBytes(value))
@@ -292,6 +312,9 @@ export async function handleRequest(
 
   let decodedKey;
   try {
+    const decision = await reserveDescriptor(env, value, body);
+    if (decision === 400 || decision === 409) return error(decision);
+    if (decision !== 200) return error(503);
     decodedKey = decodeBase64Url(
       await env.RELEASE_SIGNING_PRIVATE_KEY.get(),
     );

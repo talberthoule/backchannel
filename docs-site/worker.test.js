@@ -375,7 +375,7 @@ test('validates Access JWTs against the configured Cloudflare issuer and audienc
     'signed-token',
     {
       ACCESS_TEAM_DOMAIN: 'Backchannel.CloudflareAccess.com ',
-      ACCESS_AUD: 'admin-audience',
+      ACCESS_AUD: '  admin-audience  ',
     },
     {
       createRemoteJWKSet(url) {
@@ -400,6 +400,8 @@ test('validates Access JWTs against the configured Cloudflare issuer and audienc
     options: {
       issuer: 'https://backchannel.cloudflareaccess.com',
       audience: 'admin-audience',
+      algorithms: ['RS256'],
+      requiredClaims: ['exp'],
     },
   });
 });
@@ -2849,4 +2851,36 @@ test('router isolates every hostname before API and static dispatch', async () =
     assert.equal(response.status, 404, requestValue.url);
   }
   assert.equal(assets.length, 0);
+});
+
+test('interest rejects non-object JSON, wrong media types and streamed overflow before verification', async () => {
+  const { env, calls } = bindings();
+  const verify = () => assert.fail('invalid input reached verification');
+  for (const body of [null, [], 1, 'text']) {
+    const response = await handleInterest(request(body), env, verify);
+    assert.equal(response.status, 400);
+  }
+  const origin = 'https://backchannel.page';
+  const text = request(undefined, { headers: { origin, 'content-type': 'text/plain' } });
+  assert.equal((await handleInterest(text, env, verify)).status, 415);
+  let cancelled = false;
+  const stream = new ReadableStream({
+    pull(controller) { controller.enqueue(new Uint8Array(1024)); },
+    cancel() { cancelled = true; },
+  });
+  const large = new Request(origin + '/api/interest', {
+    method: 'POST', headers: { origin, 'content-type': 'application/json' },
+    body: stream, duplex: 'half',
+  });
+  assert.equal((await handleInterest(large, env, verify)).status, 413);
+  assert.equal(cancelled, true);
+  assert.equal(calls.length, 0);
+});
+
+test('the public asset handler never receives alternate private paths', async () => {
+  const env = { ASSETS: { fetch: () => assert.fail('private asset requested') } };
+  for (const path of ['//Admin/', '/ADMIN.JS', '/downloads//home', '/%2fDoWnLoAds.css', '//Api/admin/users']) {
+    const response = await worker.fetch(new Request('https://backchannel.page' + path), env);
+    assert.equal(response.status, 404, path);
+  }
 });

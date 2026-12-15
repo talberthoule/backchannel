@@ -172,9 +172,24 @@ protected job uses `-SigningMode Remote`; never expose those credentials to the
 credential-free build or cleanup jobs.
 
 The Access application allows only the dedicated release publisher service
-token. The signing Worker verifies the Access issuer and audience, then
-requires the JWT `common_name` to exactly match that token's client ID before
-it reads the request body or signing secret.
+token. Both Workers require an expiring RS256 Access token with the configured
+issuer and audience. The signing Worker checks the JWT `common_name` against
+the publisher client ID before reading the request body or signing secret.
+
+The signing ledger migration belongs to `release-signing-worker/wrangler.jsonc`.
+Deploy the signer separately from the website. Test with `npm ci --ignore-scripts`,
+`npm test` and `npx --no-install wrangler deploy --dry-run` in that directory.
+The website workflow cannot deploy the signer.
+
+With the ledger enabled, submit each platform's first descriptor within
+24 hours of the annotated tag timestamp. One SQLite-backed Durable Object
+per version records a digest of the shared release metadata and a digest
+of the canonical descriptor for each platform. Identical retries are safe
+after the window closes. A different archive, release note, key or commit
+for a reserved platform returns HTTP 409. A new platform outside the window
+returns HTTP 400. Use a fresh patch release for corrections. Preserve the
+ledger across upgrades and rollbacks. It starts recording on activation
+and does not backfill earlier releases.
 
 The coordinator needs a clean synchronized `master`, Git, authenticated
 `gh`, PowerShell, Node 24.x and read access to R2. Supply

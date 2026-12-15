@@ -88,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [frontend, docs-site]
+        project: [frontend, docs-site, release-signing-worker]
     defaults:
       run:
         working-directory: ${{ matrix.project }}
@@ -99,5 +99,5 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
-      # Both builds use their checked-in lockfiles. Audit those exact trees.
+      # Builds use their checked-in lockfiles. Audit those exact trees.
       - run: npm audit --audit-level=high

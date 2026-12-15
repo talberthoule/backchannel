@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { initialize, reserve } from "../src/ledger.mjs";
 import { createRemoteJWKSet } from "jose";
 
 import {
@@ -24,7 +26,7 @@ function descriptor() {
     },
     commit: "b".repeat(40),
     key_id: "fixture-key",
-    published_at: "2026-07-26T18:00:00Z",
+    published_at: new Date().toISOString().slice(0, 19) + "Z",
     release_notes: "Fixture release.",
     schema: 1,
     version: "v1.2.3",
@@ -52,10 +54,29 @@ function request(body = canonical(descriptor()), options = {}) {
   });
 }
 
+function ledger() {
+  const versions = new Map();
+  return {
+    getByName(version) {
+      if (!versions.has(version)) {
+        const db = new DatabaseSync(":memory:");
+        const sql = { exec(statement, ...params) {
+          const rows = db.prepare(statement).all(...params);
+          return { toArray: () => rows };
+        } };
+        initialize(sql);
+        versions.set(version, { reserve: (...args) => reserve(sql, ...args) });
+      }
+      return versions.get(version);
+    },
+  };
+}
+
 function testEnv(secret, overrides = {}) {
   let reads = 0;
   return {
     env: {
+      SIGNING_LEDGER: ledger(),
       SIGNING_KEY_ID: "fixture-key",
       RELEASE_SIGNING_PRIVATE_KEY: {
         get: async () => {
@@ -92,7 +113,7 @@ test("verifyAccessToken uses the exact Cloudflare Access issuer and audience", a
     "fixture-jwt",
     {
       ACCESS_TEAM_DOMAIN: " Example.CloudflareAccess.com ",
-      ACCESS_AUD: "dedicated-audience",
+      ACCESS_AUD: "  dedicated-audience  ",
     },
     {
       createRemoteJWKSet(url) {
@@ -116,6 +137,8 @@ test("verifyAccessToken uses the exact Cloudflare Access issuer and audience", a
       {
         issuer: "https://example.cloudflareaccess.com",
         audience: "dedicated-audience",
+        algorithms: ["RS256"],
+        requiredClaims: ["exp"],
       },
     ],
   ]);
@@ -169,7 +192,7 @@ test("Access authorization accepts the exact verified common_name without an ema
     }),
     {
       ACCESS_TEAM_DOMAIN: "example.cloudflareaccess.com",
-      ACCESS_AUD: "dedicated-audience",
+      ACCESS_AUD: "  dedicated-audience  ",
       ACCESS_COMMON_NAME: "release-publisher-token",
     },
     async () => ({
@@ -564,7 +587,7 @@ test("secret failures are generic and every response has security headers", asyn
   ];
 
   for (const [name, env] of cases) {
-    const response = await handleRequest(request(), env, allow);
+    const response = await handleRequest(request(), { SIGNING_LEDGER: ledger(), ...env }, allow);
     assert.equal(response.status, 503, name);
     assert.equal(response.headers.get("cache-control"), "no-store", name);
     assert.equal(response.headers.get("x-content-type-options"), "nosniff", name);
@@ -594,4 +617,47 @@ test("decoded PKCS#8 bytes are zeroed when key import fails", async () => {
   } finally {
     crypto.subtle.importKey = originalImportKey;
   }
+});
+
+test("stale first signatures, future timestamps and missing storage fail before the key is read", async () => {
+  for (const hours of [-25, 25]) {
+    const state = testEnv("unused");
+    const value = descriptor();
+    value.published_at = new Date(Date.now() + hours * 3600000).toISOString().slice(0, 19) + "Z";
+    const response = await handleRequest(request(canonical(value)), state.env, allow);
+    assert.equal(response.status, 400);
+    assert.equal(state.reads(), 0);
+  }
+  const state = testEnv("unused", { SIGNING_LEDGER: undefined });
+  assert.equal((await handleRequest(request(), state.env, allow)).status, 503);
+  assert.equal(state.reads(), 0);
+});
+
+test("only the first canonical descriptor can be signed for each platform", async () => {
+  const pair = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+  const secret = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
+  const state = testEnv(Buffer.from(secret).toString("base64url"));
+  const value = descriptor();
+  const send = (input) => handleRequest(request(canonical(input)), state.env, allow);
+  const original = await send(value);
+  assert.equal(original.status, 200);
+  const retry = await send(value);
+  assert.deepEqual(await retry.json(), await original.json());
+  const other = { ...value, asset: { ...value.asset, sha256: "c".repeat(64) } };
+  assert.equal((await send(other)).status, 409);
+  assert.equal((await send({ ...value, release_notes: "different" })).status, 409);
+  assert.equal(state.reads(), 2);
+  const linux = { ...value, asset: { ...value.asset, id: "linux-x64", platform: "Linux x64",
+    filename: "Backchannel-linux-x64.tar.gz" } };
+  assert.equal((await send({ ...linux, commit: "d".repeat(40) })).status, 409);
+  assert.equal((await send(linux)).status, 200);
+  assert.equal((await send({ ...other, version: "v1.2.4" })).status, 200);
+});
+
+test("older reservations allow exact retries only", () => {
+  const stub = ledger().getByName("v1.2.3");
+  assert.equal(stub.reserve("macos-arm64", "same", "original", true), 200);
+  assert.equal(stub.reserve("macos-arm64", "same", "original", false), 200);
+  assert.equal(stub.reserve("macos-arm64", "same", "changed", false), 409);
+  assert.equal(stub.reserve("linux-x64", "same", "linux", false), 400);
 });

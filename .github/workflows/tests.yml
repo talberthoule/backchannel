@@ -135,6 +135,23 @@ jobs:
       # This is also the repository's only typecheck: build runs tsc.
       - run: npm run build
 
+  signing-worker:
+    name: Isolated release signer checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: release-signing-worker
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: ./node_modules/.bin/wrangler deploy --dry-run --config ./wrangler.jsonc
+
   docs-site:
     name: Docs site suites
     runs-on: ubuntu-latest

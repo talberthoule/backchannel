@@ -140,7 +140,9 @@ export async function verifyAccessToken(
   }
   const { payload } = await dependencies.jwtVerify(token, keys, {
     issuer,
-    audience: env.ACCESS_AUD,
+    audience: env.ACCESS_AUD.trim(),
+    algorithms: ['RS256'],
+    requiredClaims: ['exp'],
   });
   return payload;
 }
@@ -291,7 +293,7 @@ export async function handleAdminReleases(request, env) {
   }
 }
 
-async function readAdminBody(
+async function readBoundedJson(
   request,
   host = ADMIN_HOST,
   maxBytes = MAX_ADMIN_BODY_BYTES,
@@ -723,7 +725,7 @@ const adminMutationHandlers = {
 
 export async function handleAdminMutation(request, env, action, dependencies = {}) {
   if (!env.INTEREST_DB) return privateJson(503, { ok: false, message: 'Admin is unavailable.' });
-  const parsed = await readAdminBody(request);
+  const parsed = await readBoundedJson(request);
   if (parsed.response) return parsed.response;
   if (action === 'approve' && !exactApprovalBody(parsed.body)) {
     return privateJson(400, { ok: false, message: 'Request is invalid.' });
@@ -1128,7 +1130,7 @@ async function streamReleaseAsset(request, env, manifest, asset, email, dependen
 }
 
 async function readDownloadBody(request) {
-  return readAdminBody(request, DOWNLOAD_HOST, MAX_DOWNLOAD_BODY_BYTES, downloadJson);
+  return readBoundedJson(request, DOWNLOAD_HOST, MAX_DOWNLOAD_BODY_BYTES, downloadJson);
 }
 
 function validUpdateGrantBody(body) {
@@ -1569,26 +1571,9 @@ export async function handleInterest(request, env, fetcher = fetch) {
   }
 
   const requestUrl = new URL(request.url);
-  if (request.headers.get('origin') !== requestUrl.origin) {
-    return json(403, { ok: false, message: 'Request origin is not allowed.' });
-  }
-
-  const declaredLength = Number(request.headers.get('content-length') || 0);
-  if (declaredLength > MAX_BODY_BYTES) {
-    return json(413, { ok: false, message: 'Request is too large.' });
-  }
-
-  let raw;
-  let body;
-  try {
-    raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
-      return json(413, { ok: false, message: 'Request is too large.' });
-    }
-    body = JSON.parse(raw);
-  } catch {
-    return json(400, { ok: false, message: 'Request is not valid JSON.' });
-  }
+  const parsed = await readBoundedJson(request, requestUrl.host, MAX_BODY_BYTES, json);
+  if (parsed.response) return parsed.response;
+  const { body } = parsed;
 
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const token = typeof body.token === 'string' ? body.token : '';
@@ -1696,7 +1681,10 @@ async function dispatch(url, request, env, verify, dependencies) {
   }
   let publicPath;
   try {
-    publicPath = decodeURIComponent(url.pathname);
+    publicPath = decodeURIComponent(url.pathname).replace(/[\\/]+/g, '/').toLowerCase();
+    if (publicPath.includes('%') || publicPath.split('/').some(part => part === '.' || part === '..')) {
+      return json(404, { ok: false, message: 'Not found.' });
+    }
   } catch {
     return json(404, { ok: false, message: 'Not found.' });
   }
@@ -1708,7 +1696,7 @@ async function dispatch(url, request, env, verify, dependencies) {
     return json(404, { ok: false, message: 'Not found.' });
   }
   if (url.pathname === API_PATH) return handleInterest(request, env);
-  if (url.pathname.startsWith('/api/')) {
+  if (publicPath.startsWith('/api/')) {
     return json(404, { ok: false, message: 'Not found.' });
   }
   return env.ASSETS.fetch(request);
