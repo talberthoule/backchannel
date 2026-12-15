@@ -9,6 +9,7 @@ import ActiveCallView from "./components/ActiveCall/ActiveCallView";
 import { SILENT_AUDIO_LEVEL, startSingleFlight, useAudioCapture } from "./hooks/useAudioCapture";
 import { createInterimTranscript } from "./lib/interimTranscript";
 import { useWebSocket } from "./hooks/useWebSocket";
+import { useQuestionEdits } from "./hooks/useQuestionEdits";
 import { reconcileRefusedSession, useSession } from "./hooks/useSession";
 import { useSpeechRecognition } from "./hooks/useSpeechRecognition";
 import { AppUpdateProvider } from "./hooks/useAppUpdates";
@@ -204,13 +205,15 @@ function Workspace() {
     bannerOpen,
     acknowledge: acknowledgeWhatsNew,
   } = useWhatsNew();
-  const { confirm, notice } = useConfirm();
+  const { confirm, notice, toast } = useConfirm();
 
   const {
     session,
     directives,
     documents,
     questions: savedQuestions,
+    scope: sessionScope,
+    patchQuestion,
     segments,
     speakers,
     transcripts: savedTranscripts,
@@ -437,10 +440,12 @@ function Workspace() {
   // Live Ask is its own explicit choice. Preserve a valid per-session choice,
   // but never borrow an agent row or silently pick the first text model.
   useEffect(() => {
-    if (!session) return;
+    if (!session || showAdmin) return;
+    const controller = new AbortController();
     const storageKey = `backchannel:ask-model:${session.id}`;
-    api.listModels()
+    api.listModels(controller.signal)
       .then((allModels) => {
+        if (controller.signal.aborted) return;
         const textModels = allModels.filter((m) => m.supports_text);
         setAskModels(textModels);
         let stored: string | null = null;
@@ -448,6 +453,7 @@ function Workspace() {
         setAskModelId(resolveStoredAskModel(stored, textModels));
       })
       .catch(() => {});
+    return () => controller.abort();
   }, [session?.id, showAdmin]);
 
   // Fetched once at mount: a stale value only affects which rows the model
@@ -461,13 +467,18 @@ function Workspace() {
   const viewRuntimeActivity = runtimeMatchesView ? runtimeActivity : null;
 
   // Transcript/interim/activity messages must not invalidate the insight list.
-  const allQuestions = useMemo(
+  const mergedQuestions = useMemo(
     () => runtimeMatchesView
       ? session?.state === "completed"
         ? mergeQuestions(savedQuestions, liveQuestions)
         : mergeQuestions(liveQuestions, savedQuestions)
       : savedQuestions,
     [runtimeMatchesView, session?.state, savedQuestions, liveQuestions],
+  );
+
+  const reportSaveError = useCallback(() => toast(t("endpoints.saveFailed")), [toast, t]);
+  const { allQuestions, handleStarQuestion, handleVoteQuestion, handleDismissQuestion } = useQuestionEdits(
+    activeSessionId, sessionScope, mergedQuestions, patchQuestion, setLiveQuestions, reportSaveError,
   );
 
   const persistedAndLiveTranscripts = useMemo(
@@ -813,10 +824,12 @@ function Workspace() {
   }, [activeSessionId, refreshQuestions, beginCall]);
 
   const pollSessionCompletion = useCallback(async (sessionId: string) => {
+    const { signal } = sessionScope.current;
     for (let attempt = 0; attempt < BACKGROUND_POLL_ATTEMPTS; attempt++) {
-      await new Promise((r) => setTimeout(r, BACKGROUND_POLL_INTERVAL_MS));
       try {
-        const latest = await api.getSession(sessionId);
+        await api.pollDelay(BACKGROUND_POLL_INTERVAL_MS, signal);
+        const latest = await api.getSession(sessionId, signal);
+        if (signal.aborted) return;
         if (latest.state === "completed" && latest.ended_at) {
           setPostProcessing((prev) =>
             completePostProcessing(
@@ -825,17 +838,15 @@ function Workspace() {
               parseSavedDrainSummary(latest.drain_summary) ?? prev.details,
             ),
           );
-          await refreshSession();
-          await refreshQuestions();
-          await refreshSynthesis();
-          await refreshSessions();
+          await Promise.allSettled([refreshSession(), refreshQuestions(), refreshSynthesis(), refreshSessions()]);
           return;
         }
       } catch (err) {
+        if (signal.aborted) return;
         console.error("Background post-processing poll failed", err);
       }
     }
-  }, [refreshSession, refreshQuestions, refreshSynthesis, refreshSessions]);
+  }, [sessionScope, refreshSession, refreshQuestions, refreshSynthesis, refreshSessions]);
 
   const handleEndCall = useCallback(async (drain: StopDrainMode = "full") => {
     setEndingCall(true);
@@ -848,23 +859,26 @@ function Workspace() {
     setAudioStarting(false);
     stopCapture();
     stopListening();
+    const { signal } = sessionScope.current;
     const stopOutcome = await sendStop(drain);
     disconnect();
     liveSessionIdRef.current = null;
     setLiveSessionId(null);
     interim.clear();
 
-    if (activeSessionId) {
+    try {
+      if (!activeSessionId || signal.aborted) return;
       let completionConfirmed = stopOutcome === "completed";
       if (!completionConfirmed) {
         try {
-          const latestSession = await api.getSession(activeSessionId);
+          const latestSession = await api.getSession(activeSessionId, signal);
           completionConfirmed = latestSession.state === "completed" && !!latestSession.ended_at;
         } catch (err) {
-          console.error("Failed to confirm post-processing completion", err);
+          if (!signal.aborted) console.error("Failed to confirm post-processing completion", err);
         }
       }
 
+      if (signal.aborted) return;
       if (completionConfirmed) {
         setPostProcessing((prev) => completePostProcessing(prev));
       } else if (stopOutcome === "still_processing") {
@@ -875,59 +889,14 @@ function Workspace() {
       } else {
         setPostProcessing((prev) => unconfirmedPostProcessing(prev));
       }
-      try {
-        await refreshSession();
-        await refreshQuestions();
-        await refreshSegments();
-        await refreshSpeakers();
-        await refreshTranscripts();
-        await refreshSynthesis();
-        await refreshSessions();
-      } finally {
-        // Always release the ending state. A failed refresh should drop the
-        // user back to a normal view, never strand them on "wrapping up".
-        setEndingCall(false);
-      }
-    } else {
+      await Promise.allSettled([
+        refreshSession(), refreshQuestions(), refreshSegments(), refreshSpeakers(),
+        refreshTranscripts(), refreshSynthesis(), refreshSessions(),
+      ]);
+    } finally {
       setEndingCall(false);
     }
-  }, [activeSessionId, sendStop, stopCapture, stopListening, disconnect, refreshSession, refreshQuestions, refreshSegments, refreshSpeakers, refreshTranscripts, refreshSynthesis, refreshSessions, pollSessionCompletion]);
-
-  const handleStarQuestion = useCallback(
-    async (questionId: string, starred: boolean) => {
-      if (!activeSessionId) return;
-      await api.updateQuestion(activeSessionId, questionId, { starred });
-      setLiveQuestions((prev) =>
-        prev.map((q) => (q.id === questionId ? { ...q, starred } : q))
-      );
-      await refreshQuestions();
-    },
-    [activeSessionId, refreshQuestions]
-  );
-
-  const handleVoteQuestion = useCallback(
-    async (questionId: string, vote: number) => {
-      if (!activeSessionId) return;
-      await api.updateQuestion(activeSessionId, questionId, { vote } as any);
-      setLiveQuestions((prev) =>
-        prev.map((q) => (q.id === questionId ? { ...q, vote } : q))
-      );
-      await refreshQuestions();
-    },
-    [activeSessionId, refreshQuestions]
-  );
-
-  const handleDismissQuestion = useCallback(
-    async (questionId: string) => {
-      if (!activeSessionId) return;
-      await api.updateQuestion(activeSessionId, questionId, { dismissed: true });
-      setLiveQuestions((prev) =>
-        prev.map((q) => (q.id === questionId ? { ...q, dismissed: true } : q))
-      );
-      await refreshQuestions();
-    },
-    [activeSessionId, refreshQuestions]
-  );
+  }, [activeSessionId, sessionScope, sendStop, stopCapture, stopListening, disconnect, refreshSession, refreshQuestions, refreshSegments, refreshSpeakers, refreshTranscripts, refreshSynthesis, refreshSessions, pollSessionCompletion]);
 
   const handleAddDirective = useCallback(
     async (text: string) => {

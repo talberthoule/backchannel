@@ -1,3 +1,4 @@
+import { useRequestScope } from "../../hooks/useRequestScope";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CallSegment, ModelInfo, Session, TranscriptionJob } from "../../types";
@@ -19,34 +20,43 @@ export default function CallAudioPanel({ session, segments, onRetranscribed }: C
   const [job, setJob] = useState<TranscriptionJob | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const { confirm } = useConfirm();
+  const scope = useRequestScope(session.id);
   const busy = job ? api.transcriptionJobActive(job) : false;
 
   const audioSegments = segments.filter((s) => s.audio_path);
 
+  const hasAudio = audioSegments.length > 0;
   useEffect(() => {
-    api.listModels().then((all) => {
+    if (!hasAudio) return;
+    const controller = new AbortController();
+    api.listModels(controller.signal).then((all) => {
+      if (controller.signal.aborted) return;
       const batch = all.filter((m) => m.supports_batch_audio && m.key_available !== false);
       setModels(batch);
       if (batch.length > 0) setModelId(batch[0].id);
     }).catch(() => {});
-  }, []);
+    return () => controller.abort();
+  }, [hasAudio, session.id]);
 
   if (audioSegments.length === 0) return null;
 
   const handleRetranscribe = async () => {
     if (!modelId) return;
+    const { signal } = scope.current;
     const ok = await confirm({
       title: t("callAudio.confirmTitle"),
       message: t("callAudio.confirmMessage"),
       confirmLabel: t("callAudio.retranscribe"),
       tone: "danger",
     });
-    if (!ok) return;
+    if (!ok || signal.aborted) return;
     setMessage(null);
     try {
       const queued = await api.retranscribeSession(session.id, modelId);
+      if (signal.aborted) return;
       setJob(queued);
-      const result = await api.waitForTranscriptionJob(session.id, queued, setJob);
+      const result = await api.waitForTranscriptionJob(session.id, queued, setJob, undefined, signal);
+      if (signal.aborted) return;
       if (result.status === "completed") {
         setMessage(t("callAudio.completed", { count: result.entries }));
         await onRetranscribed();
@@ -56,7 +66,7 @@ export default function CallAudioPanel({ session, segments, onRetranscribed }: C
         setMessage(result.error || t("callAudio.failed"));
       }
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : t("callAudio.failed"));
+      if (!signal.aborted) setMessage(err instanceof Error ? err.message : t("callAudio.failed"));
     }
   };
 

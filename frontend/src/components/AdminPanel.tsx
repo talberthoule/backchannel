@@ -621,32 +621,40 @@ export default function AdminPanel({ onBack, desktopUpdate, activeTab, onTabChan
   // Bumped on credential changes so the onboarding card re-checks readiness.
   const [keysRefresh, setKeysRefresh] = useState(0);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [a, m, k, p, meta, shield] = await Promise.all([
-        api.listAgents(),
-        api.listModels(),
-        api.listKnowledgeSources(),
-        api.getPrivacyConfig(),
-        // Version is cosmetic here; never let it fail the whole panel
-        api.getAppMeta().catch(() => null),
-        api.getPiiShield().catch(() => null),
-      ]);
+  const [visited, setVisited] = useState(() => new Set<AdminTab>([activeTab]));
+  if (!visited.has(activeTab)) setVisited(new Set(visited).add(activeTab));
+  const needsKnowledge = visited.has("agents");
+
+  useEffect(() => {
+    if (!needsKnowledge) return;
+    const controller = new AbortController();
+    api.listKnowledgeSources(controller.signal).then((sources) => {
+      if (!controller.signal.aborted) setKnowledgeSources(sources);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [needsKnowledge]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    // Share the model catalog and protection settings across visited tabs.
+    void Promise.all([
+      api.listAgents(signal), api.listModels(signal), api.getPrivacyConfig(signal),
+      api.getAppMeta(signal).catch(() => null), api.getPiiShield(signal).catch(() => null),
+    ]).then(([a, m, p, meta, shield]) => {
+      if (signal.aborted) return;
       setAgents(a);
       setModels(m);
-      setKnowledgeSources(k);
       setPrivacy(p);
       setPiiShield(shield);
       setVersion(meta?.version ?? null);
-    } catch (err) {
-      console.error("Failed to load agent configs", err);
-    } finally {
-      setLoading(false);
-    }
+    }).catch(() => {
+      if (!signal.aborted) console.error("Failed to load agent configs");
+    }).finally(() => {
+      if (!signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
   }, []);
-
-  useEffect(() => { load(); }, [load]);
 
   // Key changes flip model availability; refresh models without re-entering the loading state
   const refreshModels = useCallback(async () => {
@@ -784,98 +792,109 @@ export default function AdminPanel({ onBack, desktopUpdate, activeTab, onTabChan
               </div>
             )}
 
-            {/* All tabs stay mounted so in-progress work (e.g. a diarization
-                benchmark recording) survives tab switches. */}
-            <div className={activeTab === "agents" ? "space-y-8" : "hidden"}>
-              {(() => {
-                const assigned = new Set(AGENT_SECTIONS.flatMap((s) => s.slugs));
-                const leftover = agents.filter((a) => !assigned.has(a.slug));
-                const sections = [
-                  ...AGENT_SECTIONS.map((s) => ({
-                    ...s,
-                    agents: s.slugs
-                      .map((slug) => agents.find((a) => a.slug === slug))
-                      .filter((a): a is AgentConfig => !!a),
-                  })),
-                  // Safety net so agents added later never silently disappear
-                  { titleKey: "admin.agentSections.other", blurbKey: "admin.agentSections.otherBody", agents: leftover },
-                ];
-                return sections.filter((s) => s.agents.length > 0);
-              })().map((section) => {
-                const sectionAgents = section.agents;
-                return (
-                  <section key={section.titleKey}>
-                    <div className="mb-3">
-                      <h2 className="font-display text-sm font-bold uppercase tracking-wider text-brand-mid-gray">{t(section.titleKey)}</h2>
-                      <p className="mt-0.5 font-body text-xs text-brand-mid-gray">{t(section.blurbKey)}</p>
-                    </div>
-                    <div className="space-y-4">
-                      {sectionAgents.map((agent) => (
-                        <AgentCard
-                          key={agent.slug}
-                          agent={agent}
-                          models={models}
-                          knowledgeSources={knowledgeSources}
-                          isSaving={saving === agent.slug}
-                          localOnly={(privacy?.local_only ?? false) || (agent.agent_type === "audio" && audioLocked)}
-                          lockLabel={privacy?.local_only ? t("privacy.title") : t("pii.shieldName")}
-                          onUpdate={handleUpdate}
-                          onResetPrompt={handleResetPrompt}
-                          onDraftChange={handleDraftChange}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                );
-              })}
-            </div>
+            {/* Only visited tabs stay mounted, preserving drafts and recordings. */}
+            {visited.has("agents") && (
+              <div className={activeTab === "agents" ? "space-y-8" : "hidden"}>
+                {(() => {
+                  const assigned = new Set(AGENT_SECTIONS.flatMap((s) => s.slugs));
+                  const leftover = agents.filter((a) => !assigned.has(a.slug));
+                  const sections = [
+                    ...AGENT_SECTIONS.map((s) => ({
+                      ...s,
+                      agents: s.slugs
+                        .map((slug) => agents.find((a) => a.slug === slug))
+                        .filter((a): a is AgentConfig => !!a),
+                    })),
+                    // Safety net so agents added later never silently disappear
+                    { titleKey: "admin.agentSections.other", blurbKey: "admin.agentSections.otherBody", agents: leftover },
+                  ];
+                  return sections.filter((s) => s.agents.length > 0);
+                })().map((section) => {
+                  const sectionAgents = section.agents;
+                  return (
+                    <section key={section.titleKey}>
+                      <div className="mb-3">
+                        <h2 className="font-display text-sm font-bold uppercase tracking-wider text-brand-mid-gray">{t(section.titleKey)}</h2>
+                        <p className="mt-0.5 font-body text-xs text-brand-mid-gray">{t(section.blurbKey)}</p>
+                      </div>
+                      <div className="space-y-4">
+                        {sectionAgents.map((agent) => (
+                          <AgentCard
+                            key={agent.slug}
+                            agent={agent}
+                            models={models}
+                            knowledgeSources={knowledgeSources}
+                            isSaving={saving === agent.slug}
+                            localOnly={(privacy?.local_only ?? false) || (agent.agent_type === "audio" && audioLocked)}
+                            lockLabel={privacy?.local_only ? t("privacy.title") : t("pii.shieldName")}
+                            onUpdate={handleUpdate}
+                            onResetPrompt={handleResetPrompt}
+                            onDraftChange={handleDraftChange}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            )}
 
-            <div className={activeTab === "transcription" ? "space-y-4" : "hidden"}>
-              <BatchTranscriptionCard
-                models={models}
-                localOnly={(privacy?.local_only ?? false) || audioLocked}
-                lockLabel={privacy?.local_only ? t("privacy.title") : t("pii.shieldName")}
-                onLiveModelChanged={refreshAgents}
-                gatewayModelId={agents.find((a) => a.slug === "audio_gateway")?.model_id}
-              />
-              <LocalModelFitCard onIntervalsApplied={refreshAgents} />
-              <DiarizationCapabilityCard />
-            </div>
+            {visited.has("transcription") && (
+              <div className={activeTab === "transcription" ? "space-y-4" : "hidden"}>
+                <BatchTranscriptionCard
+                  models={models}
+                  localOnly={(privacy?.local_only ?? false) || audioLocked}
+                  lockLabel={privacy?.local_only ? t("privacy.title") : t("pii.shieldName")}
+                  onLiveModelChanged={refreshAgents}
+                  gatewayModelId={agents.find((a) => a.slug === "audio_gateway")?.model_id}
+                />
+                <LocalModelFitCard onIntervalsApplied={refreshAgents} />
+                <DiarizationCapabilityCard />
+              </div>
+            )}
 
             {/* Privacy First (above, on every tab) decides where processing
                 happens; the shield decides what any model gets to read. */}
-            <div className={activeTab === "privacy" ? "space-y-4" : "hidden"}>
-              <PiiShieldCard onChanged={setPiiShield} />
-            </div>
+            {visited.has("privacy") && (
+              <div className={activeTab === "privacy" ? "space-y-4" : "hidden"}>
+                <PiiShieldCard initialStatus={piiShield} onChanged={setPiiShield} />
+              </div>
+            )}
 
-            <div className={activeTab === "keys" ? "space-y-4" : "hidden"}>
-              {onboarding && (
-                <ProviderOnboardingCard
-                  privacy={privacy}
-                  onPrivacyChanged={setPrivacy}
-                  refreshToken={keysRefresh}
-                  onContinue={() => onOnboardingContinue?.()}
+            {visited.has("keys") && (
+              <div className={activeTab === "keys" ? "space-y-4" : "hidden"}>
+                {onboarding && (
+                  <ProviderOnboardingCard
+                    agents={agents}
+                    models={models}
+                    privacy={privacy}
+                    onPrivacyChanged={setPrivacy}
+                    refreshToken={keysRefresh}
+                    onContinue={() => onOnboardingContinue?.()}
+                  />
+                )}
+                <ApiKeysCard
+                  onChanged={() => {
+                    refreshModels();
+                    setKeysRefresh((n) => n + 1);
+                  }}
                 />
-              )}
-              <ApiKeysCard
-                onChanged={() => {
-                  refreshModels();
-                  setKeysRefresh((n) => n + 1);
-                }}
-              />
-              {/* Adding or removing an endpoint changes which models exist, and
-                  an on-prem one changes what Privacy First can still run. */}
-              <EndpointsCard
-                onChanged={() => {
-                  refreshModels();
-                  void api.getPrivacyConfig().then(setPrivacy).catch(() => {});
-                }}
-              />
-            </div>
+                {/* Adding or removing an endpoint changes which models exist, and
+                    an on-prem one changes what Privacy First can still run. */}
+                <EndpointsCard
+                  onChanged={() => {
+                    refreshModels();
+                    void api.getPrivacyConfig().then(setPrivacy).catch(() => {});
+                  }}
+                />
+              </div>
+            )}
 
-            <div className={activeTab === "about" ? "" : "hidden"}>
-              <AboutCard version={version} desktopUpdate={desktopUpdate} highlightSince={highlightSince} />
-            </div>
+            {visited.has("about") && (
+              <div className={activeTab === "about" ? "" : "hidden"}>
+                <AboutCard models={models} version={version} desktopUpdate={desktopUpdate} highlightSince={highlightSince} />
+              </div>
+            )}
           </div>
         )}
       </div>

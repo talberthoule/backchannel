@@ -160,42 +160,42 @@ export default function PostCallView({
   // request decrypts nothing, so it is not a reveal.
   const [shieldedCount, setShieldedCount] = useState(0);
   useEffect(() => {
-    let cancelled = false;
-    api.getSessionPiiSummary(session.id)
-      .then((summary) => { if (!cancelled) setShieldedCount(summary.total); })
-      .catch(() => { if (!cancelled) setShieldedCount(0); });
-    return () => { cancelled = true; };
+    const controller = new AbortController();
+    api.getSessionPiiSummary(session.id, controller.signal)
+      .then((summary) => { if (!controller.signal.aborted) setShieldedCount(summary.total); })
+      .catch(() => { if (!controller.signal.aborted) setShieldedCount(0); });
+    return () => controller.abort();
   }, [session.id]);
 
   useEffect(() => {
     if (!wantsUsage) return;
-    let cancelled = false;
+    const controller = new AbortController();
     setTokenUsageLoading(true);
     setTokenUsageError(false);
-    api.getTokenUsage(session.id)
+    api.getTokenUsage(session.id, controller.signal)
       .then((usage) => {
-        if (!cancelled) setTokenUsage(usage);
+        if (!controller.signal.aborted) setTokenUsage(usage);
       })
       .catch(() => {
-        if (!cancelled) setTokenUsageError(true);
+        if (!controller.signal.aborted) setTokenUsageError(true);
       })
       .finally(() => {
-        if (!cancelled) setTokenUsageLoading(false);
+        if (!controller.signal.aborted) setTokenUsageLoading(false);
       });
-    return () => { cancelled = true; };
+    return () => controller.abort();
   }, [wantsUsage, postProcessing?.state, session.id, tokenUsageRequest]);
 
   // Pricing powers the Est. cost column; best-effort so a failed fetch just
   // hides the column instead of breaking the token tables.
   useEffect(() => {
     if (!wantsUsage || modelPricing) return;
-    let cancelled = false;
-    api.getModelPricing()
+    const controller = new AbortController();
+    api.getModelPricing(controller.signal)
       .then((response) => {
-        if (!cancelled) setModelPricing(response);
+        if (!controller.signal.aborted) setModelPricing(response);
       })
       .catch(() => { /* leave modelPricing null; tables render without costs */ });
-    return () => { cancelled = true; };
+    return () => controller.abort();
   }, [wantsUsage, modelPricing]);
 
   useEffect(() => {
@@ -203,6 +203,7 @@ export default function PostCallView({
   }, [activeTab]);
 
   const selectTab = (tab: Tab) => {
+    setSearchVisit((previous) => ({ ...previous, id: "" }));
     if (tab === "insights") setInsightsFilter("all");
     setActiveTab(tab);
   };
@@ -460,6 +461,7 @@ export default function PostCallView({
       {activeTab === "insights" && (
         <QuestionSummary
           key={searchVisit.visit}
+          initialId={searchVisit.id}
           questions={questions}
           speakers={speakers}
           showEnhanced={Boolean(session.speaker_context_enhanced_at)}
@@ -474,7 +476,7 @@ export default function PostCallView({
       {activeTab === "transcript" && (
         <>
           <CallAudioPanel session={session} segments={segments} onRetranscribed={() => onRetranscribed?.()} />
-          <TranscriptReview transcripts={transcripts} speakers={speakers} onRenameSpeaker={speakerActionsLocked ? undefined : handleRenameSpeaker} />
+          <TranscriptReview key={searchVisit.visit} initialId={searchVisit.id} transcripts={transcripts} speakers={speakers} onRenameSpeaker={speakerActionsLocked ? undefined : handleRenameSpeaker} />
         </>
       )}
 

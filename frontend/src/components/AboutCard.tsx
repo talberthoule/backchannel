@@ -13,6 +13,7 @@ import { DesktopUpdateCard } from "./DesktopUpdate";
 import i18n from "../i18n";
 
 interface AboutCardProps {
+  models: ModelInfo[];
   version: string | null;
   desktopUpdate: DesktopUpdateController;
   // Version last seen by this browser before an upgrade; releases newer than
@@ -43,41 +44,46 @@ function isNewerVersion(a: string, b: string): boolean {
 
 // Admin -> About tab: current version plus the in-app release-notes history
 // served by /api/meta/release-notes (newest first, newest expanded).
-export default function AboutCard({ version, desktopUpdate, highlightSince }: AboutCardProps) {
+export default function AboutCard({ models, version, desktopUpdate, highlightSince }: AboutCardProps) {
   const { t } = useTranslation();
   const [notes, setNotes] = useState<ReleaseNote[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [expandedVersion, setExpandedVersion] = useState<string | null>(null);
-  const [models, setModels] = useState<ModelInfo[]>([]);
   const [pricing, setPricing] = useState<ModelPricingResponse | null>(null);
   const [pricingLoading, setPricingLoading] = useState(true);
   const [pricingFailed, setPricingFailed] = useState(false);
 
   useEffect(() => {
-    api.listReleaseNotes()
+    const controller = new AbortController();
+    api.listReleaseNotes(controller.signal)
       .then((n) => {
+        if (controller.signal.aborted) return;
         setNotes(n);
         setExpandedVersion(n[0]?.version ?? null);
       })
       .catch((err) => {
+        if (controller.signal.aborted) return;
         console.error("Failed to load release notes", err);
         setFailed(true);
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
-    Promise.all([api.listModels(), api.getModelPricing()])
-      .then(([modelList, pricingResponse]) => {
-        setModels(modelList);
-        setPricing(pricingResponse);
+    const controller = new AbortController();
+    api.getModelPricing(controller.signal)
+      .then((pricingResponse) => {
+        if (!controller.signal.aborted) setPricing(pricingResponse);
       })
       .catch((err) => {
+        if (controller.signal.aborted) return;
         console.error("Failed to load model pricing", err);
         setPricingFailed(true);
       })
-      .finally(() => setPricingLoading(false));
+      .finally(() => { if (!controller.signal.aborted) setPricingLoading(false); });
+    return () => controller.abort();
   }, []);
 
   return (

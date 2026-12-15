@@ -36,9 +36,9 @@ export const searchMeetings = (query: string, mode: MeetingSearchMode, offset: n
     signal,
   });
 
-export const listSessions = () => request<Session[]>("/sessions");
+export const listSessions = (signal?: AbortSignal) => request<Session[]>("/sessions", { signal });
 
-export const getSession = (id: string) => request<Session>(`/sessions/${encodeURIComponent(id)}`);
+export const getSession = (id: string, signal?: AbortSignal) => request<Session>(`/sessions/${encodeURIComponent(id)}`, { signal });
 
 export const updateSession = (id: string, data: Partial<Session>) =>
   request<Session>(`/sessions/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(data) });
@@ -49,29 +49,48 @@ export const deleteSession = (id: string) =>
 export const enhanceInsights = (id: string) =>
   request<EnhanceInsightsResult>(`/sessions/${encodeURIComponent(id)}/enhance-insights`, { method: "POST" });
 
-export const getEnhancementStatus = (id: string, runId: string) =>
-  request<EnhanceInsightsResult>(`/sessions/${encodeURIComponent(id)}/enhance-insights/${encodeURIComponent(runId)}`);
+export const getEnhancementStatus = (id: string, runId: string, signal?: AbortSignal) =>
+  request<EnhanceInsightsResult>(`/sessions/${encodeURIComponent(id)}/enhance-insights/${encodeURIComponent(runId)}`, { signal });
 
-export const getLatestEnhancement = (id: string) =>
-  request<EnhanceInsightsResult | null>(`/sessions/${encodeURIComponent(id)}/enhance-insights/latest`);
+export const getLatestEnhancement = (id: string, signal?: AbortSignal) =>
+  request<EnhanceInsightsResult | null>(`/sessions/${encodeURIComponent(id)}/enhance-insights/latest`, { signal });
+
+export function pollDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    function abort() {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    }
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
 
 export async function waitForEnhancement(
   id: string,
   initial: EnhanceInsightsResult,
   onProgress: (result: EnhanceInsightsResult) => void,
+  signal?: AbortSignal,
 ): Promise<EnhanceInsightsResult> {
+  signal?.throwIfAborted();
   let result = initial;
   while (result.status === "running" && result.run_id) {
     onProgress(result);
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    result = await getEnhancementStatus(id, result.run_id);
+    await pollDelay(1000, signal);
+    result = await getEnhancementStatus(id, result.run_id, signal);
+    signal?.throwIfAborted();
   }
   return result;
 }
 
-export const getSynthesis = (id: string, mode = "post_call", includeHistory = false) =>
+export const getSynthesis = (id: string, mode = "post_call", includeHistory = false, signal?: AbortSignal) =>
   request<SessionSynthesis | null>(
     `/sessions/${encodeURIComponent(id)}/synthesis?mode=${encodeURIComponent(mode)}&include_history=${includeHistory}`,
+    { signal },
   );
 
 export const refreshSynthesis = (id: string, mode = "post_call") =>
@@ -80,8 +99,8 @@ export const refreshSynthesis = (id: string, mode = "post_call") =>
 export const analyzeSession = (id: string) =>
   request<{ analyzed: number; session_id: string }>(`/sessions/${encodeURIComponent(id)}/analyze`, { method: "POST" });
 
-export const getTokenUsage = (id: string) =>
-  request<TokenUsageSummary>(`/sessions/${encodeURIComponent(id)}/token-usage`);
+export const getTokenUsage = (id: string, signal?: AbortSignal) =>
+  request<TokenUsageSummary>(`/sessions/${encodeURIComponent(id)}/token-usage`, { signal });
 
 // Directives
 export const createDirective = (sessionId: string, text: string) =>
@@ -90,8 +109,8 @@ export const createDirective = (sessionId: string, text: string) =>
     body: JSON.stringify({ text }),
   });
 
-export const listDirectives = (sessionId: string) =>
-  request<Directive[]>(`/sessions/${encodeURIComponent(sessionId)}/directives`);
+export const listDirectives = (sessionId: string, signal?: AbortSignal) =>
+  request<Directive[]>(`/sessions/${encodeURIComponent(sessionId)}/directives`, { signal });
 
 export const updateDirective = (sessionId: string, id: string, data: Partial<Directive>) =>
   request<Directive>(`/sessions/${encodeURIComponent(sessionId)}/directives/${encodeURIComponent(id)}`, {
@@ -123,15 +142,15 @@ export const uploadDocument = async (sessionId: string, file: File, prepareForAs
   return res.json();
 };
 
-export const listDocuments = (sessionId: string) =>
-  request<Document[]>(`/sessions/${encodeURIComponent(sessionId)}/documents`);
+export const listDocuments = (sessionId: string, signal?: AbortSignal) =>
+  request<Document[]>(`/sessions/${encodeURIComponent(sessionId)}/documents`, { signal });
 
 export const deleteDocument = (sessionId: string, id: string) =>
   request<void>(`/sessions/${encodeURIComponent(sessionId)}/documents/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 // Questions
-export const listQuestions = (sessionId: string) =>
-  request<Question[]>(`/sessions/${encodeURIComponent(sessionId)}/questions`);
+export const listQuestions = (sessionId: string, signal?: AbortSignal) =>
+  request<Question[]>(`/sessions/${encodeURIComponent(sessionId)}/questions`, { signal });
 
 export const updateQuestion = (sessionId: string, id: string, data: Partial<Question>) =>
   request<Question>(`/sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(id)}`, {
@@ -146,8 +165,8 @@ export const createSpeaker = (
 ) =>
   request<Speaker>(`/sessions/${encodeURIComponent(sessionId)}/speakers`, { method: "POST", body: JSON.stringify(data) });
 
-export const listSpeakers = (sessionId: string) =>
-  request<Speaker[]>(`/sessions/${encodeURIComponent(sessionId)}/speakers`);
+export const listSpeakers = (sessionId: string, signal?: AbortSignal) =>
+  request<Speaker[]>(`/sessions/${encodeURIComponent(sessionId)}/speakers`, { signal });
 
 export const updateSpeaker = (sessionId: string, id: string, data: Partial<Speaker>) =>
   request<Speaker>(`/sessions/${encodeURIComponent(sessionId)}/speakers/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(data) });
@@ -164,12 +183,12 @@ export const deleteSpeaker = (sessionId: string, id: string) =>
 export const updateTranscriptSpeaker = (sessionId: string, transcriptId: string, speakerId: string | null) =>
   request<TranscriptEntry>(`/sessions/${encodeURIComponent(sessionId)}/transcripts/${encodeURIComponent(transcriptId)}`, { method: "PATCH", body: JSON.stringify({ speaker_id: speakerId }) });
 
-export const listTranscripts = (sessionId: string) =>
-  request<TranscriptEntry[]>(`/sessions/${encodeURIComponent(sessionId)}/transcripts`);
+export const listTranscripts = (sessionId: string, signal?: AbortSignal) =>
+  request<TranscriptEntry[]>(`/sessions/${encodeURIComponent(sessionId)}/transcripts`, { signal });
 
 // Call Segments
-export const listSegments = (sessionId: string) =>
-  request<CallSegment[]>(`/sessions/${encodeURIComponent(sessionId)}/segments`);
+export const listSegments = (sessionId: string, signal?: AbortSignal) =>
+  request<CallSegment[]>(`/sessions/${encodeURIComponent(sessionId)}/segments`, { signal });
 
 // Import transcript/audio
 export const importTranscript = async (sessionId: string, file: File): Promise<{ imported: number; filename: string }> => {
@@ -195,14 +214,14 @@ export const importAudio = async (sessionId: string, file: File): Promise<Transc
 };
 
 // Models
-export const listModels = () => request<ModelInfo[]>("/models");
+export const listModels = (signal?: AbortSignal) => request<ModelInfo[]>("/models", { signal });
 
-export const getModelPricing = () => request<ModelPricingResponse>("/models/pricing");
+export const getModelPricing = (signal?: AbortSignal) => request<ModelPricingResponse>("/models/pricing", { signal });
 
 // App metadata (version + release notes)
-export const getAppMeta = () => request<AppMeta>("/meta");
+export const getAppMeta = (signal?: AbortSignal) => request<AppMeta>("/meta", { signal });
 
-export const listReleaseNotes = () => request<ReleaseNote[]>("/meta/release-notes");
+export const listReleaseNotes = (signal?: AbortSignal) => request<ReleaseNote[]>("/meta/release-notes", { signal });
 
 export const segmentAudioUrl = (sessionId: string, segmentNumber: number) =>
   `${BASE}/sessions/${encodeURIComponent(sessionId)}/segments/${encodeURIComponent(segmentNumber)}/audio`;
@@ -221,9 +240,10 @@ const transcriptionJobPath = (sessionId: string, kind: TranscriptionJob["kind"])
 export const transcriptionJobActive = (job: TranscriptionJob) =>
   job.status === "queued" || job.status === "running" || job.status === "canceling";
 
-export const getTranscriptionJob = (sessionId: string, kind: TranscriptionJob["kind"]) =>
+export const getTranscriptionJob = (sessionId: string, kind: TranscriptionJob["kind"], signal?: AbortSignal) =>
   request<TranscriptionJob>(
     `${transcriptionJobPath(sessionId, kind)}${kind === "audio_import" ? "/status" : ""}`,
+    { signal },
   );
 
 export const cancelTranscriptionJob = (sessionId: string, kind: TranscriptionJob["kind"]) =>
@@ -234,12 +254,15 @@ export async function waitForTranscriptionJob(
   initial: TranscriptionJob,
   onProgress: (job: TranscriptionJob) => void,
   pollMs = 1000,
+  signal?: AbortSignal,
 ): Promise<TranscriptionJob> {
+  signal?.throwIfAborted();
   let job = initial;
   while (transcriptionJobActive(job)) {
     onProgress(job);
-    await new Promise((resolve) => setTimeout(resolve, pollMs));
-    job = await getTranscriptionJob(sessionId, job.kind);
+    await pollDelay(pollMs, signal);
+    job = await getTranscriptionJob(sessionId, job.kind, signal);
+    signal?.throwIfAborted();
   }
   onProgress(job);
   return job;
@@ -274,7 +297,7 @@ export interface CredentialInfo {
   connected: boolean;
 }
 
-export const listCredentials = () => request<CredentialInfo[]>("/credentials");
+export const listCredentials = (signal?: AbortSignal) => request<CredentialInfo[]>("/credentials", { signal });
 
 export const saveCredential = (provider: string, apiKey: string) =>
   request<CredentialInfo & { message?: string }>(`/credentials/${encodeURIComponent(provider)}`, {
@@ -386,7 +409,7 @@ export const runAsrFit = async (file: File): Promise<AsrFitReport> => {
   return res.json();
 };
 
-export const getPrivacyConfig = () => request<PrivacyConfig>("/privacy");
+export const getPrivacyConfig = (signal?: AbortSignal) => request<PrivacyConfig>("/privacy", { signal });
 
 export const updatePrivacyConfig = (localOnly: boolean) =>
   request<PrivacyConfig>("/privacy", {
@@ -394,7 +417,7 @@ export const updatePrivacyConfig = (localOnly: boolean) =>
     body: JSON.stringify({ local_only: localOnly }),
   });
 
-export const getPiiShield = () => request<PiiShieldStatus>("/pii-shield");
+export const getPiiShield = (signal?: AbortSignal) => request<PiiShieldStatus>("/pii-shield", { signal });
 
 export const updatePiiShield = (update: Partial<PiiShieldSettings>) =>
   request<PiiShieldStatus>("/pii-shield", { method: "PUT", body: JSON.stringify(update) });
@@ -422,8 +445,8 @@ export const retryModelDownload = (key: string) =>
 export const dismissModelDownload = (key: string) =>
   request<void>(`/model-downloads/${encodeURIComponent(key)}`, { method: "DELETE" });
 
-export const getSessionPiiSummary = (sessionId: string) =>
-  request<PiiSessionSummary>(`/sessions/${encodeURIComponent(sessionId)}/pii/summary`);
+export const getSessionPiiSummary = (sessionId: string, signal?: AbortSignal) =>
+  request<PiiSessionSummary>(`/sessions/${encodeURIComponent(sessionId)}/pii/summary`, { signal });
 
 export const protectSessionPii = (sessionId: string) =>
   request<{ changed: Record<string, number>; vault_entries: number }>(`/sessions/${encodeURIComponent(sessionId)}/pii/protect`, {
@@ -440,8 +463,8 @@ export interface TranscriptionReadiness {
   reason: string;
 }
 
-export const getTranscriptionReadiness = () =>
-  request<TranscriptionReadiness>("/diagnostics/transcription/readiness");
+export const getTranscriptionReadiness = (signal?: AbortSignal) =>
+  request<TranscriptionReadiness>("/diagnostics/transcription/readiness", { signal });
 
 export const updateTranscriptionConfig = (data: {
   batch_model_id?: string;
@@ -502,7 +525,7 @@ export const listOfferingCategories = () => request<string[]>("/offerings/catego
 export const listOfferingTags = () => request<string[]>("/offerings/tags");
 
 // Knowledge Sources
-export const listKnowledgeSources = () => request<KnowledgeSource[]>("/knowledge");
+export const listKnowledgeSources = (signal?: AbortSignal) => request<KnowledgeSource[]>("/knowledge", { signal });
 
 export const createKnowledgeSource = (data: { name: string; source_type: string; description?: string }) =>
   request<KnowledgeSource>("/knowledge", { method: "POST", body: JSON.stringify(data) });
@@ -513,8 +536,8 @@ export const updateKnowledgeSource = (id: string, data: Partial<KnowledgeSource>
 export const deleteKnowledgeSource = (id: string) =>
   request<{ ok: boolean }>(`/knowledge/${encodeURIComponent(id)}`, { method: "DELETE" });
 
-export const listKnowledgeRecords = (sourceId: string) =>
-  request<KnowledgeRecord[]>(`/knowledge/${encodeURIComponent(sourceId)}/records`);
+export const listKnowledgeRecords = (sourceId: string, signal?: AbortSignal) =>
+  request<KnowledgeRecord[]>(`/knowledge/${encodeURIComponent(sourceId)}/records`, { signal });
 
 export const createKnowledgeRecord = (sourceId: string, data: { title: string; body: string }) =>
   request<KnowledgeRecord>(`/knowledge/${encodeURIComponent(sourceId)}/records`, { method: "POST", body: JSON.stringify(data) });
@@ -542,7 +565,7 @@ export const uploadKnowledgeFile = async (sourceId: string, file: File): Promise
 };
 
 // Agents
-export const listAgents = () => request<AgentConfig[]>("/agents");
+export const listAgents = (signal?: AbortSignal) => request<AgentConfig[]>("/agents", { signal });
 export const updateAgent = (slug: string, data: Partial<AgentConfig>) =>
   request<AgentConfig>(`/agents/${encodeURIComponent(slug)}`, { method: "PATCH", body: JSON.stringify(data) });
 export const resetAgentPrompt = (slug: string) =>

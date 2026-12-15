@@ -1,3 +1,4 @@
+import { useRequestScope } from "../../hooks/useRequestScope";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import * as api from "../../services/api";
@@ -16,6 +17,7 @@ export default function TranscriptImport({ sessionId, onImported }: Props) {
   const [job, setJob] = useState<TranscriptionJob | null>(null);
   const transcriptRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLInputElement>(null);
+  const scope = useRequestScope(sessionId);
   const busy = loading || (job ? api.transcriptionJobActive(job) : false);
 
   const handleTranscript = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -39,13 +41,16 @@ export default function TranscriptImport({ sessionId, onImported }: Props) {
     const file = e.target.files?.[0];
     if (!file) return;
     setLoading(true);
+    const { signal } = scope.current;
     setStatus(t("transcriptImport.uploadingAudio"));
     try {
       const queued = await api.importAudio(sessionId, file);
+      if (signal.aborted) return;
       setJob(queued);
       setLoading(false);
       setStatus("");
-      const result = await api.waitForTranscriptionJob(sessionId, queued, setJob);
+      const result = await api.waitForTranscriptionJob(sessionId, queued, setJob, undefined, signal);
+      if (signal.aborted) return;
       if (result.status === "completed") {
         setStatus(t("transcriptImport.importedEntries", { count: result.entries, filename: result.filename }));
         onImported?.();
@@ -55,10 +60,10 @@ export default function TranscriptImport({ sessionId, onImported }: Props) {
         setStatus(`Error: ${result.error || t("transcriptImport.audioFailed")}`);
       }
     } catch (err: unknown) {
-      setStatus(`Error: ${err instanceof Error ? err.message : t("transcriptImport.audioFailed")}`);
+      if (!signal.aborted) setStatus(`Error: ${err instanceof Error ? err.message : t("transcriptImport.audioFailed")}`);
     } finally {
-      setLoading(false);
-      if (audioRef.current) audioRef.current.value = "";
+      if (!signal.aborted) setLoading(false);
+      if (!signal.aborted && audioRef.current) audioRef.current.value = "";
     }
   };
 

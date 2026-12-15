@@ -25,6 +25,7 @@ const {
   cancelTranscriptionJob,
   getSynthesis,
   waitForTranscriptionJob,
+  waitForEnhancement,
 } = createRequire(import.meta.url)(outputPath);
 
 after(async () => {
@@ -162,6 +163,48 @@ test("API identifiers stay in their path segment and proxy HTML stays out of err
     assert.equal(path, "/api/sessions/a%2Fb%3Fc%23d");
     globalThis.fetch = async () => Response.json({ detail: "Select a model" }, { status: 400 });
     await assert.rejects(getSession("a"), /Select a model/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("abandoning a poll cancels its timer without canceling the background job", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url) => { requests.push(url); throw new Error("unexpected request"); };
+  try {
+    const controller = new AbortController();
+    const progress = [];
+    const polling = [
+      waitForEnhancement("s", { status: "running", run_id: "r" }, (row) => progress.push(row), controller.signal),
+      waitForTranscriptionJob("s", { status: "queued" }, (row) => progress.push(row), 1000, controller.signal),
+    ];
+    controller.abort();
+    for (const result of await Promise.allSettled(polling)) {
+      assert.equal(result.status, "rejected");
+      assert.equal(result.reason.name, "AbortError");
+    }
+    assert.equal(progress.length, 2);
+    assert.deepEqual(requests, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("an aborted in-flight job status read never publishes its late result", async () => {
+  const originalFetch = globalThis.fetch;
+  const controller = new AbortController();
+  const progress = [];
+  globalThis.fetch = async (_url, init) => {
+    assert.equal(init.signal, controller.signal);
+    controller.abort();
+    return { ok: true, json: async () => ({ status: "completed" }) };
+  };
+  try {
+    const job = { kind: "audio_import", status: "running" };
+    await assert.rejects(waitForTranscriptionJob("s", job, (row) => progress.push(row), 0, controller.signal),
+      { name: "AbortError" });
+    assert.deepEqual(progress, [job]);
   } finally {
     globalThis.fetch = originalFetch;
   }

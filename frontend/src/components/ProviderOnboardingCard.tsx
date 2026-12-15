@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useMemo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { PrivacyConfig } from "../types";
+import type { AgentConfig, ModelInfo, PrivacyConfig } from "../types";
 import * as api from "../services/api";
 import {
   onboardingStage,
   setupReadiness,
   toReadinessAgentModels,
   type ReadinessTranscription,
-  type SetupReadinessInput,
 } from "../lib/providerOnboarding";
 
 interface ProviderOnboardingCardProps {
+  agents: AgentConfig[];
+  models: ModelInfo[];
   privacy: PrivacyConfig | null;
   onPrivacyChanged: (config: PrivacyConfig) => void;
   // Bumped by the parent whenever a credential changes so readiness re-checks.
@@ -22,6 +23,8 @@ interface ProviderOnboardingCardProps {
 // entered from the welcome checklist. Credentials make models available;
 // explicit selections determine whether the configuration is usable.
 export default function ProviderOnboardingCard({
+  agents,
+  models,
   privacy,
   onPrivacyChanged,
   refreshToken,
@@ -29,33 +32,26 @@ export default function ProviderOnboardingCard({
 }: ProviderOnboardingCardProps) {
   const { t } = useTranslation();
   const [anyKeySaved, setAnyKeySaved] = useState(false);
-  const [readinessInput, setReadinessInput] = useState<SetupReadinessInput | null>(null);
+  const [transcription, setTranscription] = useState<ReadinessTranscription | null>();
   const [privacyBusy, setPrivacyBusy] = useState(false);
 
   const localOnly = privacy?.local_only === true;
 
-  const check = useCallback(async () => {
-    try {
-      const [credentials, transcription, agents, models] = await Promise.all([
-        api.listCredentials(),
-        api.getTranscriptionReadiness().catch(() => null),
-        api.listAgents(),
-        api.listModels(),
-      ]);
-      setAnyKeySaved(credentials.some((c) => c.configured || c.env_fallback));
-      setReadinessInput({
-        localOnly,
-        transcription: transcription as ReadinessTranscription | null,
-        agentModels: toReadinessAgentModels(agents, models),
-      });
-    } catch (err) {
-      console.error("Failed to check setup readiness", err);
-    }
-  }, [localOnly]);
-
   useEffect(() => {
-    check();
-  }, [check, refreshToken]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    void Promise.all([
+      api.listCredentials(signal),
+      api.getTranscriptionReadiness(signal).catch(() => null),
+    ]).then(([credentials, status]) => {
+      if (signal.aborted) return;
+      setAnyKeySaved(credentials.some((c) => c.configured || c.env_fallback));
+      setTranscription(status as ReadinessTranscription | null);
+    }).catch(() => {
+      if (!signal.aborted) console.error("Failed to check setup readiness");
+    });
+    return () => controller.abort();
+  }, [localOnly, refreshToken]);
 
   const handlePrivacyFirst = async () => {
     setPrivacyBusy(true);
@@ -68,7 +64,9 @@ export default function ProviderOnboardingCard({
     }
   };
 
-  const readiness = readinessInput ? setupReadiness(readinessInput) : null;
+  const readiness = useMemo(() => transcription === undefined ? null : setupReadiness({
+    localOnly, transcription, agentModels: toReadinessAgentModels(agents, models),
+  }), [localOnly, transcription, agents, models]);
   const stage = readiness ? onboardingStage({ anyKeySaved, readiness }) : "choose";
   const disabledImpact = privacy?.impact.disabled ?? [];
 

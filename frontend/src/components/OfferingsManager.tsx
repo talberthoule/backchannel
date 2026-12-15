@@ -1,3 +1,4 @@
+import { ListPager, useListPage } from "./ListPager";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Offering } from "../types";
@@ -383,6 +384,7 @@ export default function OfferingsManager({ onBack }: OfferingsManagerProps) {
     }
     return list;
   }, [offerings, filterVendor, filterCategory, filterTag, search]);
+  const range = useListPage(filtered.length, JSON.stringify([filterVendor, filterCategory, filterTag, search]));
 
   const handleUpdate = async (id: string, field: string, value: string | boolean) => {
     try {
@@ -582,6 +584,7 @@ export default function OfferingsManager({ onBack }: OfferingsManagerProps) {
           <div className="space-y-3">
             <AddOfferingRow onAdd={handleAdd} knownTags={tags} onCreateTag={registerTag} />
 
+            <ListPager range={range} label={t("offerings.title")} />
             <div className="overflow-x-auto rounded-lg border border-brand-light-gray-1 bg-surface">
               <table className="w-full min-w-[640px] text-left text-xs">
                 <thead>
@@ -599,7 +602,7 @@ export default function OfferingsManager({ onBack }: OfferingsManagerProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((o) => (
+                  {filtered.slice(range.start, range.end).map((o) => (
                     <tr key={o.id} className="border-b border-brand-light-gray-1 last:border-0 hover:bg-brand-light-gray-2/30 transition-colors">
                       <td className="px-3 py-2 align-top">
                         <EditableCell value={o.vendor} onSave={(v) => handleUpdate(o.id, "vendor", v)} />

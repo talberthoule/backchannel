@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRequestScope } from "../hooks/useRequestScope";
+import { ListPager, useListPage } from "./ListPager";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { KnowledgeRecord, KnowledgeSource } from "../types";
 import { useConfirm } from "./ConfirmProvider";
@@ -163,6 +165,7 @@ export default function KnowledgeManager({ onBack }: KnowledgeManagerProps) {
   const importRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
 
+  const range = useListPage(records.length, selectedId ?? "");
   const selected = sources.find((s) => s.id === selectedId) || null;
 
   const loadSources = useCallback(async () => {
@@ -180,21 +183,26 @@ export default function KnowledgeManager({ onBack }: KnowledgeManagerProps) {
 
   useEffect(() => { loadSources(); }, [loadSources]);
 
+  const sourceScope = useRequestScope(selectedId);
   const loadRecords = useCallback(async (sourceId: string) => {
+    const { signal } = sourceScope.current;
+    if (signal.aborted) return;
     setLoadingRecords(true);
     try {
-      setRecords(await api.listKnowledgeRecords(sourceId));
+      const rows = await api.listKnowledgeRecords(sourceId, signal);
+      if (!signal.aborted) setRecords(rows);
     } catch (err) {
+      if (signal.aborted) return;
       console.error("Failed to load records", err);
       setRecords([]);
     } finally {
-      setLoadingRecords(false);
+      if (!signal.aborted) setLoadingRecords(false);
     }
-  }, []);
+  }, [sourceScope]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setRecords([]);
     if (selectedId) loadRecords(selectedId);
-    else setRecords([]);
   }, [selectedId, loadRecords]);
 
   const refreshCounts = useCallback(async () => {
@@ -272,6 +280,7 @@ export default function KnowledgeManager({ onBack }: KnowledgeManagerProps) {
     if (!selectedId || !newTitle.trim() || !newBody.trim()) return;
     try {
       const created = await api.createKnowledgeRecord(selectedId, { title: newTitle.trim(), body: newBody.trim() });
+      if (sourceScope.current.signal.aborted) return;
       setRecords((prev) => [...prev, created]);
       setNewTitle("");
       setNewBody("");
@@ -544,6 +553,7 @@ export default function KnowledgeManager({ onBack }: KnowledgeManagerProps) {
                 </div>
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-brand-light-gray-1 bg-surface">
+                  <ListPager range={range} label={t("knowledge.title")} />
                   <table className="w-full min-w-[560px] text-left text-xs">
                     <thead>
                       <tr className="border-b border-brand-light-gray-1 bg-brand-light-gray-2/50">
@@ -554,7 +564,7 @@ export default function KnowledgeManager({ onBack }: KnowledgeManagerProps) {
                       </tr>
                     </thead>
                     <tbody>
-                      {records.map((r) => (
+                      {records.slice(range.start, range.end).map((r) => (
                         <tr key={r.id} className="border-b border-brand-light-gray-1 last:border-0 hover:bg-brand-light-gray-2/30 transition-colors">
                           <td className="px-3 py-2 align-top font-medium text-brand-dark-gray">
 <EditableCell value={r.title} onSave={(v) => handleUpdateRecord(r.id, "title", v)} placeholder={t("knowledge.addTitle")} />

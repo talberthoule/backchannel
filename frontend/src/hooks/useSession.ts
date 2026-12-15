@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
+import { useRequestScope } from "./useRequestScope";
 import type { CallSegment, Directive, Document, Question, Session, SessionSynthesis, Speaker, TranscriptEntry } from "../types";
 import {
   getSynthesis,
@@ -25,68 +26,58 @@ export function useSession(sessionId: string | null) {
   const [liveSynthesis, setLiveSynthesis] = useState<SessionSynthesis | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const refreshSession = useCallback(async () => {
-    if (!sessionId) return;
-    const data = await getSession(sessionId);
-    setSession(data);
-  }, [sessionId]);
-
-  const refreshDirectives = useCallback(async () => {
-    if (!sessionId) return;
-    setDirectives(await listDirectives(sessionId));
-  }, [sessionId]);
-
-  const refreshDocuments = useCallback(async () => {
-    if (!sessionId) return;
-    setDocuments(await listDocuments(sessionId));
-  }, [sessionId]);
-
-  const refreshQuestions = useCallback(async () => {
-    if (!sessionId) return;
-    setQuestions(await listQuestions(sessionId));
-  }, [sessionId]);
-
-  const refreshSegments = useCallback(async () => {
-    if (!sessionId) return;
-    setSegments(await listSegments(sessionId));
-  }, [sessionId]);
-
-  const refreshSpeakers = useCallback(async () => {
-    if (!sessionId) return;
-    setSpeakers(await listSpeakers(sessionId));
-  }, [sessionId]);
-
-  const refreshTranscripts = useCallback(async () => {
-    if (!sessionId) return;
-    setTranscripts(await listTranscripts(sessionId));
-  }, [sessionId]);
-
-  const refreshSynthesis = useCallback(async (mode = "post_call") => {
-    if (!sessionId) return;
-    const data = await getSynthesis(sessionId, mode);
-    if (mode === "live") {
-      setLiveSynthesis(data);
-    } else {
-      setSynthesis(data);
-    }
-    return data;
-  }, [sessionId]);
-
-  useEffect(() => {
-    if (!sessionId) {
-      setSession(null);
-      setDirectives([]);
-      setDocuments([]);
-      setQuestions([]);
-      setSegments([]);
-      setSpeakers([]);
-      setTranscripts([]);
-      setSynthesis(null);
-      setLiveSynthesis(null);
-      return;
+  const scope = useRequestScope(sessionId);
+  const reads = useMemo(() => {
+    // A scope belongs to a single visit. Within the visit, a slower read may
+    // not undo a newer refresh of the same resource.
+    const latest = new Map<string, symbol>();
+    const editsDuringRead = new Map<string, Partial<Question>>();
+    async function read<T>(
+      key: string, fetch: (id: string, signal: AbortSignal) => Promise<T>, apply: (data: T) => void,
+    ) {
+      const { signal } = scope.current;
+      if (!sessionId || signal.aborted) return;
+      const token = Symbol();
+      latest.set(key, token);
+      try {
+        const data = await fetch(sessionId, signal);
+        if (signal.aborted || latest.get(key) !== token) return;
+        apply(data);
+        return data;
+      } catch (error) {
+        if (!signal.aborted && latest.get(key) === token) throw error;
+      } finally {
+        if (latest.get(key) === token) latest.delete(key);
+      }
     }
 
-    let cancelled = false;
+    return {
+      refreshSession: async () => { await read("session", getSession, setSession); },
+      refreshDirectives: async () => { await read("directives", listDirectives, setDirectives); },
+      refreshDocuments: async () => { await read("documents", listDocuments, setDocuments); },
+      refreshSegments: async () => { await read("segments", listSegments, setSegments); },
+      refreshSpeakers: async () => { await read("speakers", listSpeakers, setSpeakers); },
+      refreshTranscripts: async () => { await read("transcripts", listTranscripts, setTranscripts); },
+      refreshSynthesis: (mode = "post_call") => read(mode,
+        (id, signal) => getSynthesis(id, mode, false, signal),
+        mode === "live" ? setLiveSynthesis : setSynthesis),
+      refreshQuestions: async () => {
+        editsDuringRead.clear();
+        await read("questions", listQuestions, (rows) => {
+          setQuestions(editsDuringRead.size ? rows.map((row) =>
+            editsDuringRead.has(row.id) ? { ...row, ...editsDuringRead.get(row.id) } : row) : rows);
+          editsDuringRead.clear();
+        });
+      },
+      patchQuestion: (id: string, patch: Partial<Question>) => {
+        if (scope.current.signal.aborted) return;
+        if (latest.has("questions")) editsDuringRead.set(id, { ...editsDuringRead.get(id), ...patch });
+        setQuestions((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row));
+      },
+    };
+  }, [scope, sessionId]);
+
+  useLayoutEffect(() => {
     setSession(null);
     setDirectives([]);
     setDocuments([]);
@@ -96,62 +87,26 @@ export function useSession(sessionId: string | null) {
     setTranscripts([]);
     setSynthesis(null);
     setLiveSynthesis(null);
-
-    const loadAll = async () => {
-      setLoading(true);
-      try {
-        const [sess, dirs, docs, qs, segs, spkrs, txs, synth, liveSynth] = await Promise.all([
-          getSession(sessionId),
-          listDirectives(sessionId),
-          listDocuments(sessionId),
-          listQuestions(sessionId),
-          listSegments(sessionId),
-          listSpeakers(sessionId),
-          listTranscripts(sessionId),
-          getSynthesis(sessionId),
-          getSynthesis(sessionId, "live"),
-        ]);
-        if (cancelled) return;
-        setSession(sess);
-        setDirectives(dirs);
-        setDocuments(docs);
-        setQuestions(qs);
-        setSegments(segs);
-        setSpeakers(spkrs);
-        setTranscripts(txs);
-        setSynthesis(synth);
-        setLiveSynthesis(liveSynth);
-      } catch (err) {
-        console.error("Failed to load session data", err);
-      } finally {
-        if (!cancelled) setLoading(false);
+    setLoading(Boolean(sessionId));
+    if (!sessionId) return;
+    const { signal } = scope.current;
+    void Promise.allSettled([
+      reads.refreshSession(), reads.refreshDirectives(), reads.refreshDocuments(),
+      reads.refreshQuestions(), reads.refreshSegments(), reads.refreshSpeakers(),
+      reads.refreshTranscripts(), reads.refreshSynthesis(), reads.refreshSynthesis("live"),
+    ]).then((results) => {
+      if (signal.aborted) return;
+      if (results.some((result) => result.status === "rejected")) {
+        console.error("Some session data could not be loaded");
       }
-    };
-
-    loadAll();
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionId]);
+      setLoading(false);
+    });
+  }, [reads, scope, sessionId]);
 
   return {
-    session,
-    directives,
-    documents,
-    questions,
-    segments,
-    speakers,
-    transcripts,
-    synthesis,
-    liveSynthesis,
-    loading,
-    refreshSession,
-    refreshDirectives,
-    refreshDocuments,
-    refreshQuestions,
-    refreshSegments,
-    refreshSpeakers,
-    refreshTranscripts,
-    refreshSynthesis,
+    // Mount the destination once its lists are ready for search-result focus.
+    session: loading ? null : session,
+    directives, documents, questions, segments, speakers, transcripts,
+    synthesis, liveSynthesis, loading, scope, ...reads,
   };
 }

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { ListPager, useListPage } from "../ListPager";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Question, Speaker } from "../../types";
 import { presentTypes, typeColor, typeGroupLabel, typeLabel, visibleEnrichmentNotes } from "../../utils/insightTypes";
@@ -14,18 +15,19 @@ interface QuestionSummaryProps {
   // Type filter to open with (an item_type slug), so another worksheet can
   // deep-link into one group. Read once at mount; remount to change it.
   initialFilter?: FilterType;
+  initialId?: string;
 }
 
 function speakerLabel(speaker: Speaker): string {
   return speaker.display_name && speaker.display_name_enabled ? speaker.display_name : speaker.name;
 }
 
-function SummaryCard({ question, speakers, showEnhanced }: { question: Question; speakers: Speaker[]; showEnhanced: boolean }) {
+function SummaryCard({ question, speakers, showEnhanced }: { question: Question; speakers: Map<string, Speaker>; showEnhanced: boolean }) {
   const { t } = useTranslation();
   const itemType = question.item_type || "question";
   const cardColor = typeColor(itemType);
   const attributedSpeaker = question.speaker_id
-    ? speakers.find((speaker) => speaker.id === question.speaker_id)
+    ? speakers.get(question.speaker_id)
     : null;
   const enrichmentNotes = visibleEnrichmentNotes(question.enrichment_notes);
 
@@ -188,48 +190,73 @@ function StatCard({
   );
 }
 
-export default function QuestionSummary({ questions, speakers, showEnhanced = false, initialFilter = "all" }: QuestionSummaryProps) {
-  const { t } = useTranslation();
-  const [showDismissed, setShowDismissed] = useState(false);
-  const [filter, setFilter] = useState<FilterType>(initialFilter);
+function groupByType(rows: Question[]) {
+  const groups = new Map<string, Question[]>();
+  for (const row of rows) {
+    const type = row.item_type || "question";
+    const group = groups.get(type);
+    if (group) group.push(row);
+    else groups.set(type, [row]);
+  }
+  return groups;
+}
 
-  // Separate dismissed first
-  const dismissed = questions.filter((q) => q.dismissed);
+// Keep the same within-group order as the full summary, even at page boundaries.
+function questionGroups(rows: Question[]) {
+  const groups: Question[][] = [[], [], [], []];
+  for (const row of rows) {
+    const index = row.needs_followup ? 0 : row.starred ? 1 : row.answered ? 2 : 3;
+    groups[index].push(row);
+  }
+  return groups;
+}
+
+function summaryGroups(questions: Question[], showEnhanced: boolean) {
   const active = questions.filter((q) => !q.dismissed);
+  const dismissed = questions.filter((q) => q.dismissed);
   const enhanced = showEnhanced ? active.filter((q) => q.enhanced) : [];
-  const visibleActive = filter === "enhanced" ? enhanced : active;
-
-  // Dynamic type groups: built-ins in fixed order, then custom lens types
   const types = presentTypes(active);
-  const byType = (list: Question[], t: string) =>
-    list.filter((q) => (q.item_type || "question") === t);
+  return { types, sectionTypes: types.filter((type) => type !== "question"),
+    dismissed, enhanced, all: groupByType(active), improved: groupByType(enhanced) };
+}
 
-  const questionItems = byType(visibleActive, "question");
-
-  // Sub-groups within questions
-  const qNeedsFollowup = questionItems.filter((q) => q.needs_followup);
-  const qStarred = questionItems.filter((q) => q.starred && !q.needs_followup);
-  const qAnswered = questionItems.filter((q) => q.answered && !q.starred && !q.needs_followup);
-  const qUnanswered = questionItems.filter((q) => !q.answered && !q.starred && !q.needs_followup);
+export default function QuestionSummary({ questions, speakers, showEnhanced = false, initialFilter = "all", initialId }: QuestionSummaryProps) {
+  const { t } = useTranslation();
+  const [filter, setFilter] = useState<FilterType>(initialFilter);
+  const byId = useMemo(() => new Map(speakers.map((s) => [s.id, s])), [speakers]);
+  const { dismissed, enhanced, all, improved, types, sectionTypes } = useMemo(
+    () => summaryGroups(questions, showEnhanced), [questions, showEnhanced]);
+  const groups = filter === "enhanced" ? improved : all;
+  const ordered = useMemo(() => {
+    const result: Question[] = [];
+    for (const type of [...sectionTypes, "question"]) {
+      if (filter !== "all" && filter !== "enhanced" && filter !== type) continue;
+      const items = groups.get(type) ?? [];
+      const sorted = type === "question" ? questionGroups(items).flat() : items;
+      for (const item of sorted) result.push(item);
+    }
+    return result;
+  }, [sectionTypes, filter, groups]);
+  const initialIndex = useMemo(() => initialId ? ordered.findIndex((q) => q.id === initialId) : -1, [ordered, initialId]);
+  const dismissedIndex = useMemo(() => initialId ? dismissed.findIndex((q) => q.id === initialId) : -1, [dismissed, initialId]);
+  const [showDismissed, setShowDismissed] = useState(dismissedIndex >= 0);
+  const range = useListPage(ordered.length, filter, initialIndex);
+  const hiddenRange = useListPage(dismissed.length, filter, dismissedIndex);
+  const page = useMemo(() => groupByType(ordered.slice(range.start, range.end)), [ordered, range.start, range.end]);
+  const questionItems = page.get("question") ?? [];
+  const [qNeedsFollowup, qStarred, qAnswered, qUnanswered] = questionGroups(questionItems);
 
   const handleFilterClick = (type: FilterType) => {
     setFilter(filter === type ? "all" : type);
   };
 
-  // Determine what sections to show based on filter
-  const showType = (t: string) => filter === "all" || filter === t || filter === "enhanced";
-  const sectionTypes = types.filter((t) => t !== "question");
-  const showQuestions = showType("question");
   const showDismissedSection = filter === "all" || filter === "dismissed";
-  const filteredEmpty =
-    filter !== "all" &&
-    filter !== "dismissed" &&
-    (filter === "enhanced" ? enhanced.length === 0 : byType(visibleActive, filter).length === 0);
+  const filteredEmpty = !showDismissedSection && !ordered.length;
 
   return (
     <div className="space-y-6">
       {/* Stats bar — clickable to filter */}
-      <div className="flex gap-4">
+      <div className="flex flex-wrap gap-4">
         <StatCard
           label={t("questionSummary.total")}
           count={questions.length}
@@ -237,7 +264,7 @@ export default function QuestionSummary({ questions, speakers, showEnhanced = fa
           onClick={() => setFilter("all")}
         />
         {types.map((t) => {
-          const items = byType(active, t);
+          const items = all.get(t) ?? [];
           return (
             <StatCard
               key={t}
@@ -260,25 +287,27 @@ export default function QuestionSummary({ questions, speakers, showEnhanced = fa
         )}
       </div>
 
+      <ListPager range={range} label={t("paging.insightPages")} />
       {/* Typed sections (built-ins first, then custom lens types); the
           question section renders last with its status sub-groups */}
       {sectionTypes.map((t) => {
-        const items = byType(visibleActive, t);
-        if (!showType(t) || items.length === 0) return null;
+        const items = groups.get(t);
+        const visible = page.get(t);
+        if (!visible || !items) return null;
         return (
           <section key={t} className="space-y-3">
             <SectionHeader label={typeGroupLabel(t, items)} color={typeColor(t)} count={items.length} />
-            {items.map((q) => (
-              <SummaryCard key={q.id} question={q} speakers={speakers} showEnhanced={showEnhanced} />
+            {visible.map((q) => (
+              <SummaryCard key={q.id} question={q} speakers={byId} showEnhanced={showEnhanced} />
             ))}
           </section>
         );
       })}
 
       {/* Questions with sub-groups */}
-      {showQuestions && questionItems.length > 0 && (
+      {questionItems.length > 0 && (
         <section className="space-y-4">
-          <SectionHeader label={typeGroupLabel("question", questionItems)} color={typeColor("question")} count={questionItems.length} />
+          <SectionHeader label={typeGroupLabel("question", questionItems)} color={typeColor("question")} count={groups.get("question")?.length ?? 0} />
 
           {qNeedsFollowup.length > 0 && (
             <div className="space-y-3">
@@ -286,7 +315,7 @@ export default function QuestionSummary({ questions, speakers, showEnhanced = fa
                 {t("questionSummary.needsFollowUp")}
               </h4>
               {qNeedsFollowup.map((q) => (
-                <SummaryCard key={q.id} question={q} speakers={speakers} showEnhanced={showEnhanced} />
+                <SummaryCard key={q.id} question={q} speakers={byId} showEnhanced={showEnhanced} />
               ))}
             </div>
           )}
@@ -297,7 +326,7 @@ export default function QuestionSummary({ questions, speakers, showEnhanced = fa
                 {t("questionSummary.starred")}
               </h4>
               {qStarred.map((q) => (
-                <SummaryCard key={q.id} question={q} speakers={speakers} showEnhanced={showEnhanced} />
+                <SummaryCard key={q.id} question={q} speakers={byId} showEnhanced={showEnhanced} />
               ))}
             </div>
           )}
@@ -308,7 +337,7 @@ export default function QuestionSummary({ questions, speakers, showEnhanced = fa
                 {t("questionSummary.answered")}
               </h4>
               {qAnswered.map((q) => (
-                <SummaryCard key={q.id} question={q} speakers={speakers} showEnhanced={showEnhanced} />
+                <SummaryCard key={q.id} question={q} speakers={byId} showEnhanced={showEnhanced} />
               ))}
             </div>
           )}
@@ -319,7 +348,7 @@ export default function QuestionSummary({ questions, speakers, showEnhanced = fa
                 {t("questionSummary.unanswered")}
               </h4>
               {qUnanswered.map((q) => (
-                <SummaryCard key={q.id} question={q} speakers={speakers} showEnhanced={showEnhanced} />
+                <SummaryCard key={q.id} question={q} speakers={byId} showEnhanced={showEnhanced} />
               ))}
             </div>
           )}
@@ -347,8 +376,9 @@ export default function QuestionSummary({ questions, speakers, showEnhanced = fa
 
           {showDismissed && (
             <div className="mt-3 space-y-3 opacity-60">
-              {dismissed.map((q) => (
-                <SummaryCard key={q.id} question={q} speakers={speakers} showEnhanced={showEnhanced} />
+              <ListPager range={hiddenRange} label={t("questionSummary.dismissed", { value: dismissed.length })} />
+              {dismissed.slice(hiddenRange.start, hiddenRange.end).map((q) => (
+                <SummaryCard key={q.id} question={q} speakers={byId} showEnhanced={showEnhanced} />
               ))}
             </div>
           )}
@@ -369,7 +399,7 @@ export default function QuestionSummary({ questions, speakers, showEnhanced = fa
             {t("questionSummary.noneCaptured", {
               type: filter === "enhanced"
                 ? t("questionSummary.enhancedItems")
-                : typeGroupLabel(filter, byType(active, filter)).toLowerCase(),
+                : typeGroupLabel(filter, all.get(filter) ?? []).toLowerCase(),
             })}
           </p>
         </div>

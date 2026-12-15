@@ -1,3 +1,4 @@
+import { useRequestScope } from "../hooks/useRequestScope";
 import { useState, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import type { AgentConfig, EnhanceInsightsResult, ModelInfo, Session, Speaker } from "../types";
@@ -170,13 +171,14 @@ export default function SpeakerNameMapper({
   const { confirm } = useConfirm();
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     void Promise.allSettled([
-      api.listAgents(),
-      api.listModels(),
-      api.getLatestEnhancement(session.id),
+      api.listAgents(signal),
+      api.listModels(signal),
+      api.getLatestEnhancement(session.id, signal),
     ]).then(([agentsResult, modelsResult, latestResult]) => {
-      if (cancelled) return;
+      if (signal.aborted) return;
       if (modelsResult.status === "fulfilled") setModels(modelsResult.value);
       if (agentsResult.status === "fulfilled") {
         setSynthesizerModelId(
@@ -188,14 +190,15 @@ export default function SpeakerNameMapper({
       setAgentsLoaded(true);
       if (latestResult.status === "fulfilled") setLastResult(latestResult.value);
     });
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [session.id]);
 
+  const scope = useRequestScope(session.id);
   if (speakers.length === 0) return null;
 
   const runEnhancement = async () => {
+    const { signal } = scope.current;
+    if (signal.aborted) return;
     setEnhancementMessage("");
     setEnhancementWarning("");
     setEnhancementError("");
@@ -207,13 +210,16 @@ export default function SpeakerNameMapper({
         session.id,
         initial,
         (progress) => setEnhancementMessage(enhancementProgressLabel(progress)),
+        signal,
       );
+      if (signal.aborted) return;
       await Promise.all([
         onRefreshQuestions(),
         onRefreshSession(),
         onRefresh(),
         onRefreshSynthesis(),
       ]);
+      if (signal.aborted) return;
       setLastResult(result);
       const outcome = enhancementOutcome(result);
       if (outcome.tone === "success") {
@@ -226,10 +232,11 @@ export default function SpeakerNameMapper({
         setEnhancementWarning(outcome.message);
       }
     } catch (error) {
+      if (signal.aborted) return;
       setEnhancementMessage("");
       setEnhancementError(error instanceof Error ? error.message : t("speakerMapper.enhanceFailed"));
     } finally {
-      setEnhancing(false);
+      if (!signal.aborted) setEnhancing(false);
     }
   };
 

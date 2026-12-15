@@ -1,12 +1,14 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+const REMARK_PLUGINS = [remarkGfm];
+
 // A model or release note may suggest a link, but must never initiate a
 // request just by rendering. ReactMarkdown also filters unsafe URI schemes.
 export default function SafeMarkdown({ children }: { children: string }) {
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
+      remarkPlugins={REMARK_PLUGINS}
       skipHtml
       disallowedElements={["img"]}
       components={{

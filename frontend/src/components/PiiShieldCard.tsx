@@ -422,9 +422,9 @@ function EgressSection({ settings, saving, onApply }: { settings: PiiShieldSetti
   );
 }
 
-export default function PiiShieldCard({ onChanged }: { onChanged?: (status: PiiShieldStatus) => void }) {
+export default function PiiShieldCard({ initialStatus, onChanged }: { initialStatus: PiiShieldStatus | null; onChanged?: (status: PiiShieldStatus) => void }) {
   const { t } = useTranslation();
-  const [status, setStatus] = useState<PiiShieldStatus | null>(null);
+  const [status, setStatus] = useState(initialStatus);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
@@ -440,7 +440,7 @@ export default function PiiShieldCard({ onChanged }: { onChanged?: (status: PiiS
     }
   };
 
-  useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!initialStatus) void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // While the model downloads, poll until it is ready or fails.
   const downloading = Boolean(status?.settings.enabled && status.settings.ner && status.ner.state === "downloading");

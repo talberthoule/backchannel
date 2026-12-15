@@ -1,23 +1,22 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { ListPager, useListPage } from "../ListPager";
 import type { Speaker, TranscriptEntry } from "../../types";
 
 interface TranscriptReviewProps {
+  initialId?: string;
   transcripts: TranscriptEntry[];
   speakers: Speaker[];
   onRenameSpeaker?: (speakerId: string, newName: string) => void;
 }
 
+const timeFormat = new Intl.DateTimeFormat([], {
+  hour: "2-digit", minute: "2-digit", second: "2-digit",
+});
+
 function formatTimestamp(ts: string): string {
-  try {
-    return new Date(ts).toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-  } catch {
-    return ts;
-  }
+  const date = new Date(ts);
+  return Number.isFinite(date.getTime()) ? timeFormat.format(date) : ts;
 }
 
 function InlineSpeakerLabel({
@@ -88,8 +87,12 @@ function InlineSpeakerLabel({
   );
 }
 
-export default function TranscriptReview({ transcripts, speakers, onRenameSpeaker }: TranscriptReviewProps) {
+export default function TranscriptReview({ initialId, transcripts, speakers, onRenameSpeaker }: TranscriptReviewProps) {
   const { t } = useTranslation();
+  const byId = useMemo(() => new Map(speakers.map((s) => [s.id, s])), [speakers]);
+  const initialIndex = useMemo(() => initialId ? transcripts.findIndex((row) => row.id === initialId) : -1,
+    [transcripts, initialId]);
+  const range = useListPage(transcripts.length, "", initialIndex);
   if (transcripts.length === 0) {
     return (
       <div className="rounded-xl bg-surface p-10 text-center shadow-sm">
@@ -110,10 +113,11 @@ export default function TranscriptReview({ transcripts, speakers, onRenameSpeake
         </p>
       </div>
 
-      <div className="max-h-[600px] overflow-y-auto">
+      <ListPager range={range} label={t("paging.transcriptPages")} />
+      <div key={range.start} className="max-h-[600px] overflow-y-auto">
         <ul className="divide-y divide-brand-light-gray-1">
-          {transcripts.map((entry, idx) => {
-            const speaker = entry.speaker_id ? speakers.find((s) => s.id === entry.speaker_id) : null;
+          {transcripts.slice(range.start, range.end).map((entry, idx) => {
+            const speaker = entry.speaker_id ? byId.get(entry.speaker_id) : null;
             return (
               <li key={entry.id ?? idx} id={entry.id ? "meeting-result-" + entry.id : undefined} tabIndex={-1}
                 className="flex gap-4 px-6 py-4 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-teal">

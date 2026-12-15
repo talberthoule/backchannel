@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowRight } from "lucide-react";
 import type {
@@ -264,7 +264,7 @@ function ParticipationPanel({
   onNavigate: (target: OverviewTarget) => void;
 }) {
   const { t } = useTranslation();
-  const rows = participation(transcripts, speakers);
+  const rows = useMemo(() => participation(transcripts, speakers), [transcripts, speakers]);
   const shown = rows.slice(0, 8);
   const hidden = rows.length - shown.length;
   const headingId = "overview-participation";
@@ -344,7 +344,7 @@ function RhythmPanel({
   onNavigate: (target: OverviewTarget) => void;
 }) {
   const { t } = useTranslation();
-  const rhythm = callRhythm(questions, session, segments, transcripts);
+  const rhythm = useMemo(() => callRhythm(questions, session, segments, transcripts), [questions, session, segments, transcripts]);
   if (!rhythm) return null;
   const { buckets, breaks, busiest, peak, total, bucketMs } = rhythm;
   const minutesAt = (index: number) => Math.round((index * bucketMs) / 60000);
@@ -609,7 +609,7 @@ export default function OverviewView({
   analyzing = false,
   analyzeError = null,
 }: OverviewViewProps) {
-  const lead = headline(session, synthesis, questions, speakers, segments, transcripts);
+  const lead = useMemo(() => headline(session, synthesis, questions, speakers, segments, transcripts), [session, synthesis, questions, speakers, segments, transcripts]);
   // Raw count, dismissed rows included: a session whose every insight was
   // dismissed has been analyzed, and analyzing it again would append duplicates.
   const nothingAnalyzed = questions.length === 0 && !synthesis;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RotateCcw, Send } from "lucide-react";
 import SafeMarkdown from "../SafeMarkdown";
@@ -10,7 +10,11 @@ import { SEARCH_HINT } from "../SearchHint";
 
 interface MeetingChatProps {
   session: Session;
-  history: { messages: ChatMsg[] };
+  history: {
+    messages: ChatMsg[];
+    sessions?: Session[];
+    picker?: { models: ModelInfo[]; preferred: string };
+  };
 }
 
 interface ChatMsg {
@@ -24,6 +28,28 @@ function trimHistory(messages: ChatMsg[]): ChatMsg[] {
   return messages.slice(-MAX_HISTORY_MESSAGES);
 }
 
+const ChatMessageRow = memo(function ChatMessageRow({ message: m }: { message: ChatMsg }) {
+  return (
+    <div className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+      <div
+        className={`max-w-[88%] rounded-lg px-4 py-2.5 font-body text-sm leading-relaxed ${
+          m.role === "user"
+            ? "whitespace-pre-wrap bg-brand-teal text-white"
+            : "border border-brand-light-gray-1 bg-brand-light-gray-2 text-brand-dark-gray"
+        }`}
+      >
+        {m.role === "assistant" ? (
+          <div className="chat-markdown">
+            <SafeMarkdown>
+              {m.content}
+            </SafeMarkdown>
+          </div>
+        ) : m.content}
+      </div>
+    </div>
+  );
+});
+
 export default function MeetingChat({ session, history }: MeetingChatProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage || i18n.language;
@@ -32,28 +58,39 @@ export default function MeetingChat({ session, history }: MeetingChatProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [allSessions, setAllSessions] = useState<Session[]>([]);
+  const [allSessions, setAllSessions] = useState<Session[]>(() => history.sessions ?? []);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set([session.id]));
   const [search, setSearch] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
 
-  const [models, setModels] = useState<ModelInfo[]>([]);
-  const [modelId, setModelId] = useState("");
+  const [models, setModels] = useState<ModelInfo[]>(() => history.picker?.models ?? []);
+  const [modelId, setModelId] = useState(history.picker?.preferred ?? "");
+  const modelGroups = useMemo(() => groupModels(models), [models, locale]);
 
   const threadRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    api.listSessions().then(setAllSessions).catch(() => {});
-    Promise.all([api.listModels(), api.listAgents()]).then(([m, agents]) => {
+    // The parent owns this cache for one meeting only. Retry incomplete reads on return.
+    const controller = new AbortController();
+    const { signal } = controller;
+    if (!history.sessions) api.listSessions(signal).then((sessions) => {
+      if (signal.aborted) return;
+      history.sessions = sessions;
+      setAllSessions(sessions);
+    }).catch(() => {});
+    if (!history.picker) Promise.all([api.listModels(signal), api.listAgents(signal)]).then(([m, agents]) => {
+      if (signal.aborted) return;
       const textModels = m.filter((x) => x.supports_text && x.key_available !== false);
       setModels(textModels);
       const analyst = agents.find((a) => a.slug === "consolidated_analyst");
       const preferred = analyst && textModels.some((x) => x.id === analyst.model_id)
         ? analyst.model_id
         : textModels[0]?.id || "";
+      history.picker = { models: textModels, preferred };
       setModelId(preferred);
     }).catch(() => {});
-  }, []);
+    return () => controller.abort();
+  }, [history]);
 
   useEffect(() => {
     threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
@@ -161,7 +198,7 @@ export default function MeetingChat({ session, history }: MeetingChatProps) {
             onChange={(e) => setModelId(e.target.value)}
             className="ml-auto rounded border border-brand-light-gray-1 bg-surface px-2 py-1 font-body text-xs text-brand-dark-gray focus:border-brand-teal"
           >
-            {groupModels(models).map((group) => (
+            {modelGroups.map((group) => (
               <optgroup key={group.provider} label={group.provider}>
                 {group.models.map((m) => (
                   <option key={m.id} value={m.id}>{optionLabel(m)}</option>
@@ -203,23 +240,7 @@ export default function MeetingChat({ session, history }: MeetingChatProps) {
           </p>
         )}
         {messages.map((m, i) => (
-          <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-            <div
-              className={`max-w-[88%] rounded-lg px-4 py-2.5 font-body text-sm leading-relaxed ${
-                m.role === "user"
-                  ? "whitespace-pre-wrap bg-brand-teal text-white"
-                  : "border border-brand-light-gray-1 bg-brand-light-gray-2 text-brand-dark-gray"
-              }`}
-            >
-              {m.role === "assistant" ? (
-                <div className="chat-markdown">
-                  <SafeMarkdown>
-                    {m.content}
-                  </SafeMarkdown>
-                </div>
-              ) : m.content}
-            </div>
-          </div>
+          <ChatMessageRow key={i} message={m} />
         ))}
         {busy && <p className="font-body text-xs text-brand-mid-gray">{t("meetingChat.thinking")}</p>}
         {error && <p className="font-body text-xs text-red-600">{error}</p>}
