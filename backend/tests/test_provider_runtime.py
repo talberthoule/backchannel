@@ -90,6 +90,21 @@ class ProviderRuntimeTests(unittest.IsolatedAsyncioTestCase):
         resume.set()
         self.assertEqual(await pending, "new")
 
+    async def test_edit_during_prompt_protection_stops_dispatch(self):
+        async def edit(*args, **kwargs):
+            await runtime.invalidate()
+            return "protected", None
+
+        target = SimpleNamespace(endpoint=None, key="example")
+        with (
+            patch.object(llm, "_prepare_call", return_value=target),
+            patch.object(llm.pii_egress, "protect_and_guard", side_effect=edit),
+            patch.object(llm, "_call_google") as send,
+        ):
+            with self.assertRaisesRegex(ValueError, "settings changed"):
+                await llm.generate_text("gemini-3.5-flash", "fictional input")
+            send.assert_not_awaited()
+
     async def test_privacy_checks_the_same_endpoint_used_for_inference(self):
         model = "endpoint:studio:example"
         local = OpenAIEndpoint("http://localhost:1234/v1", "example", "fake-test-key")

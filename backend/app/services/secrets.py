@@ -340,7 +340,6 @@ async def get_provider_key(db, provider: str) -> str:
 async def resolve_provider_key(provider: str) -> str:
     """get_provider_key with its own short-lived DB session."""
     from app.database import async_session
-
     from app.services.provider_runtime import cached
 
     async def read():

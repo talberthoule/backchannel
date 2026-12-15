@@ -410,7 +410,6 @@ async def resolve_target(db: AsyncSession, model_id: str) -> EndpointTarget | No
 async def resolve_target_standalone(model_id: str) -> EndpointTarget | None:
     """resolve_target() with its own short-lived session, for callers without a db."""
     from app.database import async_session
-
     from app.services.provider_runtime import cached
 
     async def read():

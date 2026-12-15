@@ -32,7 +32,7 @@ from app.services.llm_endpoint import (
 )
 from app.services.pii import egress as pii_egress
 from app.services.privacy import LocalOnlyModeError, allows_local_only, is_local_only
-from app.services.provider_runtime import google_client
+from app.services.provider_runtime import check_revision, google_client, revision
 from app.services.secrets import resolve_provider_key
 from app.services.token_usage import record_token_usage
 
@@ -246,6 +246,7 @@ async def generate_text(
     session_id: object | None = None,
     source: str = "",
 ) -> str:
+    prepared = revision()
     target = await _prepare_call(model_id, "text generation", source)
     model_id = current_model_id(model_id)
     # The PII Shield's model-call boundary repairs one missed session token,
@@ -257,6 +258,7 @@ async def generate_text(
         session_id=session_id,
         source=source,
     )
+    check_revision(prepared)
     if target.endpoint is not None:
         text, usage = await _call_openai(
             model_id, target.endpoint, prompt, system, temperature, target.key
@@ -401,7 +403,10 @@ async def _generate_google_json(client, model_id, prompt, response_schema, schem
                 limits["thinking_config"] = types.ThinkingConfig(thinking_level="LOW")
         return limits
 
+    prepared = revision()
+
     async def call(text_prompt: str, config):
+        check_revision(prepared)
         response = await client.aio.models.generate_content(
             model=model_id,
             contents=text_prompt,
@@ -595,7 +600,10 @@ async def _openai_json(
     # a server doing automatic prefix caching keys on.
     preface = [{"role": "system", "content": system}] if system else []
 
+    prepared = revision()
+
     async def post(messages: list[dict], mode: str) -> str:
+        check_revision(prepared)
         payload: dict = {"model": endpoint.model, "messages": messages}
         if _json_generation_limits_by_base_url.get(endpoint.base_url, True):
             payload.update(_openai_generation_limits(model_id, reasoning_effort))
@@ -718,6 +726,7 @@ async def generate_json(
     a prompt whose instructions are interleaved with per-cycle data has no
     cacheable prefix at all (ALP-285).
     """
+    prepared = revision()
     target = await _prepare_call(model_id, "structured generation", source)
     model_id = current_model_id(model_id)
     # The shield guards both halves. An instruction block is prompt text that
@@ -727,6 +736,7 @@ async def generate_json(
         prompt, system=system, model_id=model_id, session_id=session_id, source=source
     )
     hint = schema_hint or _default_schema_hint(response_schema)
+    check_revision(prepared)
     if target.endpoint is not None:
         return await _openai_json(
             model_id,

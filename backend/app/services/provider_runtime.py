@@ -61,6 +61,16 @@ async def invalidate(*, shutdown=False):
     await asyncio.gather(*(_close(lease) for lease in leases if not lease.users))
 
 
+def revision():
+    state = _loops.get(asyncio.get_running_loop())
+    return state.generation if state is not None else None
+
+
+def check_revision(expected):
+    if expected != revision():
+        raise ValueError("Provider or privacy settings changed. Retry with the current settings.")
+
+
 def _expire(state, key, deadline):
     if state.settings.get(key, (None,))[0] == deadline:
         del state.settings[key]
@@ -112,6 +122,8 @@ async def _borrow(key, create):
     try:
         if retired is not None and not retired.users:
             await _close(retired)
+        if lease.retired:
+            raise ValueError("Provider settings changed before dispatch. Retry the operation.")
         yield lease.client
     finally:
         lease.users -= 1

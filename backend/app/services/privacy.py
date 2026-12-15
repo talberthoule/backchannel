@@ -116,7 +116,6 @@ def local_models(capability: str) -> list[dict]:
 async def is_local_only() -> bool:
     """Read the flag with a standalone session (for call sites without a db)."""
     from app.database import async_session
-
     from app.services.provider_runtime import cached
 
     async def read():
