@@ -60,6 +60,11 @@ def _speech_pcm(sample_rate: int = 16000) -> bytes:
     return np.array(samples, dtype=np.int16).tobytes()
 
 
+def setUpModule():
+    # Fake provider clients have no settings database.
+    unittest.enterModuleContext(mock.patch("app.services.transcription_runtime.audio_lock_reason", return_value=""))
+
+
 class LanguageListTests(unittest.TestCase):
     def test_every_offered_code_is_a_whisper_language(self):
         self.assertTrue(set(TRANSCRIPTION_LANGUAGES) <= WHISPER_LANGUAGE_CODES)

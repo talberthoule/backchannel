@@ -175,8 +175,10 @@ async def export_insights(
         for person in participants:
             label, count = shield.substitute(person.label, mapping)
             revealed_total += count
+            role, count = shield.substitute(person.role, mapping)
+            revealed_total += count
             revealed_participants.append(
-                insight_workbook.Participant(id=person.id, label=label, role=person.role, side=person.side)
+                insight_workbook.Participant(id=person.id, label=label, role=role, side=person.side)
             )
         participants = revealed_participants
         if revealed_total:

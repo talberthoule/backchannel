@@ -212,7 +212,7 @@ class _Protector:
     async def speakers(self) -> None:
         result = await self.db.execute(select(Speaker).where(Speaker.session_id == self.session_id))
         for speaker in result.scalars().all():
-            touched = False
+            touched = await self.text_attr(speaker, "role")
             for attr in ("name", "display_name"):
                 value = getattr(speaker, attr, "") or ""
                 protected = await shield.protect_name(self.db, self.session_id, value)
@@ -242,7 +242,7 @@ async def protect_existing(session_id: uuid.UUID, db: AsyncSession = Depends(get
     await protector.rows(TranscriptEntry, ("text",), "transcripts")
     await protector.rows(Question, _QUESTION_FIELDS, "insights")
     await protector.rows(Directive, ("text",), "directives")
-    await protector.rows(Document, ("summary",), "documents")
+    await protector.rows(Document, ("summary", "filename"), "documents")
     await protector.speakers()
 
     await db.commit()

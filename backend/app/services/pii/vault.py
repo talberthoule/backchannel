@@ -17,6 +17,7 @@ stale for longer than one request.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hmac
 import json
@@ -62,6 +63,8 @@ class _SessionVault:
     by_token: dict[str, str] = field(default_factory=dict)     # token -> ciphertext
     next_ordinal: dict[str, int] = field(default_factory=dict)  # category -> next free
     loaded: bool = False
+    egress_ready: bool = False
+    saved_variants: list[tuple[str, str]] = field(default_factory=list)
 
 
 _vaults: dict[uuid.UUID, _SessionVault] = {}
@@ -152,9 +155,52 @@ async def _ensure_loaded(db: AsyncSession, session_id: uuid.UUID) -> _SessionVau
             for row in rows:
                 vault.by_hmac[row.value_hmac] = row.token
                 vault.by_token[row.token] = row.value_encrypted
+                variants_blob = getattr(row, "variants_encrypted", None)
+                if isinstance(variants_blob, str) and variants_blob:
+                    vault.saved_variants.append((row.category, variants_blob))
                 vault.next_ordinal[row.category] = max(vault.next_ordinal.get(row.category, 1), row.ordinal + 1)
+            vault.egress_ready = not rows
             vault.loaded = True
     return vault
+
+
+def _restore_egress_values(canonical, spellings) -> None:
+    """Restore the same checks as a warm process, without rendering a reveal."""
+    try:
+        fernet = _get_fernet()
+        for token, ciphertext in canonical:
+            value = fernet.decrypt(ciphertext.encode("ascii")).decode("utf-8")
+            _remember_plaintext(value, _category_of(token))
+        for category, ciphertext in spellings:
+            values = json.loads(fernet.decrypt(ciphertext.encode("ascii")))
+            if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+                raise ValueError("Invalid stored spelling list")
+            for value in values:
+                _remember_plaintext(value, category)
+    except (InvalidToken, ValueError, TypeError):
+        raise ValueError("PII Shield could not verify the session vault. Nothing was sent.") from None
+
+
+async def ensure_egress_values(session_id: uuid.UUID, db: AsyncSession | None = None) -> None:
+    """Hydrate each selected vault once, even when no UI reveal has occurred."""
+    cached = _vault(session_id)
+    if cached.egress_ready:
+        return
+    if not cached.loaded:
+        if db is None:
+            from app.database import async_session
+
+            async with async_session() as reader:
+                cached = await _ensure_loaded(reader, session_id)
+        else:
+            cached = await _ensure_loaded(db, session_id)
+    if not cached.egress_ready:
+        with _lock:
+            canonical = list(cached.by_token.items())
+            spellings = list(cached.saved_variants)
+        await asyncio.to_thread(_restore_egress_values, canonical, spellings)
+        cached.egress_ready = True
+        cached.saved_variants.clear()
 
 
 async def token_for(db: AsyncSession, session_id: uuid.UUID, category: str, value: str) -> str:

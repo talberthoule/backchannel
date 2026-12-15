@@ -37,6 +37,17 @@ class TranscriptionError(RuntimeError):
     """
 
 
+async def require_cloud_audio() -> None:
+    """Recheck each segment, including jobs queued before a policy change."""
+    from app.database import async_session
+    from app.services.transcription_runtime import audio_lock_reason
+
+    async with async_session() as db:
+        reason = await audio_lock_reason(db)
+    if reason:
+        raise TranscriptionError(f"{reason}: only local transcription models can be used")
+
+
 # Known hallucination patterns that speech models generate from silence/noise.
 # These are well-documented across Whisper, Gemini, and other STT models.
 _HALLUCINATION_PATTERNS: list[re.Pattern] = [
@@ -239,6 +250,7 @@ class BatchTranscriber:
 
         try:
             client = await self._get_client()
+            await require_cloud_audio()
             response = await client.aio.models.generate_content(
                 model=self._model_id,
                 **self._request(wav_data),
@@ -255,6 +267,8 @@ class BatchTranscriber:
             logger.info(f"Transcribed segment ({len(text)} chars)")
             return text
 
+        except TranscriptionError:
+            raise
         except Exception as e:
             logger.error(f"Transcription failed ({type(e).__name__})")
             raise TranscriptionError(f"Batch transcription failed ({type(e).__name__})") from e

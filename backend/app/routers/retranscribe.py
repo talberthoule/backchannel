@@ -12,7 +12,8 @@ from app.models import CallSegment, Session, TranscriptEntry
 from app.routers.imports import _transcribe_audio_diarized, _transcribe_split_audio_diarized
 from app.services.diarizer_runtime import get_diarizer_runtime_config
 from app.services.llm import registry_entry
-from app.services.privacy import get_local_only, is_local_model
+from app.services.privacy import is_local_model
+from app.services.transcription_runtime import audio_lock_reason
 from app.services.secrets import data_dir
 from app.services.transcription_readiness import local_asr_status
 from app.services.speaker_diarizer import SpeakerRegistry
@@ -212,8 +213,8 @@ async def retranscribe_session(
     supports_batch = (entry or {}).get("supports_batch_audio", False)
     if not supports_batch:
         raise HTTPException(400, f"Model {body.model_id} does not support batch transcription")
-    if not is_local_model(body.model_id) and await get_local_only(db):
-        raise HTTPException(400, "Privacy First mode is on: only local transcription models can be used")
+    if not is_local_model(body.model_id) and (reason := await audio_lock_reason(db)):
+        raise HTTPException(400, f"{reason}: only local transcription models can be used")
     # Prove the transcriber can run before starting the replacement. The job
     # also keeps deletion and replacement in one transaction, so cancellation
     # or failure leaves the existing transcript intact (ALP-376).

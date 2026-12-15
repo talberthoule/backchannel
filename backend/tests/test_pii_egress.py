@@ -65,7 +65,8 @@ class LeakDetectionTests(unittest.IsolatedAsyncioTestCase):
     async def test_tokenized_text_and_near_misses_are_clean(self):
         await self._seed()
         self.assertEqual(egress.find_leaks("[PERSON_1] at [ORG_1]: [EMAIL_1], [PHONE_1]"), [])
-        # Whole words with their casing: a lowercase substring is not the name.
+        self.assertIn(("Sarah Connor", PERSON), egress.find_leaks("SARAH connor spoke."))
+        # Case folding must not match substrings.
         self.assertEqual(egress.find_leaks("the cyberdynes and sarah connors of this world"), [])
         self.assertEqual(egress.find_leaks("Ann met nobody"), [])
 
@@ -80,7 +81,41 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(patcher.stop)
 
     async def _seed(self):
-        await vault.token_for(_fake_db(), uuid.uuid4(), PERSON, "Sarah Connor")
+        sid = uuid.uuid4()
+        await vault.token_for(_fake_db(), sid, PERSON, "Sarah Connor")
+        return sid
+
+    async def test_restart_checks_saved_names_and_variants_before_first_reveal(self):
+        sid = uuid.uuid4()
+        db = _fake_db()
+        await vault.token_for(db, sid, PERSON, "Sarah Connor")
+        row = db.add.call_args.args[0]
+        row.variants_encrypted = vault.encrypt(json.dumps(["Sara Conner"]))
+        vault.reset_keys_for_tests()
+        db.execute.return_value.scalars.return_value.all.return_value = [row]
+        db.execute.reset_mock()
+        with (
+            patch("app.database.async_session", return_value=_DbContext(db)),
+            patch.object(shield, "get_settings_standalone", _settings(enabled=True)),
+            patch.object(shield, "record_reveal", AsyncMock()),
+        ):
+            for text in ("SARAH CONNOR", "sara conner"):
+                with self.assertRaises(egress.PiiEgressBlocked):
+                    await egress.guard(text, session_id=sid)
+            await egress.guard("Message for [PERSON_1]", session_id=sid)
+        db.execute.assert_awaited_once()
+
+    async def test_unreadable_vault_cannot_silently_disable_the_check(self):
+        sid = uuid.uuid4()
+        db = _fake_db()
+        await vault.token_for(db, sid, PERSON, "Sarah Connor")
+        row = db.add.call_args.args[0]
+        row.value_encrypted = "unreadable"
+        vault.reset_keys_for_tests()
+        db.execute.return_value.scalars.return_value.all.return_value = [row]
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, "Nothing was sent"):
+                await vault.ensure_egress_values(sid, db)
 
     async def test_off_and_not_logging_does_nothing(self):
         await self._seed()
@@ -89,8 +124,7 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(egress.recent(), [])
 
     async def test_a_leaking_prompt_is_refused_logged_and_audited(self):
-        await self._seed()
-        sid = uuid.uuid4()
+        sid = await self._seed()
         with patch.object(shield, "get_settings_standalone", _settings(enabled=True, prompt_log=True)), \
              patch.object(shield, "record_reveal", AsyncMock()) as audit:
             with self.assertRaises(egress.PiiEgressBlocked) as ctx:

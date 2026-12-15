@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -12,6 +13,11 @@ from app.services.pii.recognizers import (
     ORG, PERSON, PHONE, LOCATION, RosterEntry, find_roster, resolve_spans,
 )
 from app.services.speaker_diarizer import SpeakerDiarizer
+
+
+def setUpModule():
+    # Fake provider clients have no settings database.
+    unittest.enterModuleContext(mock.patch("app.services.transcription_runtime.audio_lock_reason", return_value=""))
 
 
 class SpeechUpdates(unittest.IsolatedAsyncioTestCase):

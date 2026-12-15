@@ -62,6 +62,40 @@ def _openai_status_error(status: int, message: str) -> httpx.HTTPStatusError:
 
 
 class ChatBriefingOwnerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_combined_chat_protects_all_sessions_before_send_and_scopes_names(self):
+        first, second = uuid4(), uuid4()
+        body = ChatIn(
+            model_id=GOOGLE_MODEL, session_ids=[first, second],
+            messages=[ChatMessage(role="user", content="Ask Person Alpha about Person Beta")],
+        )
+        db = _db_mock()
+        people = {first: "Person Alpha", second: "Person Beta"}
+
+        async def protect(_db, sid, message):
+            return message.replace(people[sid], "[PERSON_1]")
+
+        async def generate(_model, prompt, **kwargs):
+            db.commit.assert_awaited_once()
+            self.assertNotIn("Person Alpha", prompt)
+            self.assertNotIn("Person Beta", prompt)
+            self.assertIn("[M1_PERSON_1]", prompt)
+            self.assertIn("[M2_PERSON_1]", prompt)
+            return "[M2_PERSON_1] then [M1_PERSON_1], [M1_PERSON_9]"
+
+        with (
+            patch("app.routers.chat.shield.get_settings", AsyncMock(return_value=SimpleNamespace(enabled=True))),
+            patch("app.routers.chat.shield.protect_text", side_effect=protect),
+            patch("app.routers.chat.vault.ensure_egress_values", AsyncMock()) as checks,
+            patch("app.routers.chat.vault.reveal_map", side_effect=lambda _db, sid: {"[PERSON_1]": people[sid]}),
+            patch("app.routers.chat.shield.record_reveal", AsyncMock()) as audit,
+            patch("app.routers.chat.briefing_synthesis.get_session_synthesis", AsyncMock(return_value=None)),
+            patch("app.routers.chat.generate_text", side_effect=generate),
+        ):
+            result = await chat(body, db=db)
+        self.assertEqual("Person Beta then Person Alpha, [M1_PERSON_9]", result["reply"])
+        self.assertEqual([first, second], [call.args[0] for call in checks.await_args_list])
+        self.assertEqual([first, second], [call.args[0] for call in audit.await_args_list])
+
     async def test_chat_uses_the_normalized_synthesis_in_its_prompt(self):
         raw_owner = str(uuid4())
         raw_synthesis = _synthesis(raw_owner)

@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import uuid
 from typing import Literal
 
@@ -11,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models import Question, Session, Speaker, TranscriptEntry
 from app.services import briefing_synthesis
-from app.services.pii import shield
+from app.services.pii import shield, vault
 from app.services.custom_endpoints import endpoint_model_entry
 from app.services.llm import generate_text, provider_for, registry_entry
 from app.services.provider_errors import PROVIDER_ERROR_TYPES, provider_error_to_http
@@ -147,6 +148,47 @@ def build_chat_prompt(
     return "\n\n".join(sections)
 
 
+class _ChatTokens:
+    """Keep identical per-meeting tokens distinct in a combined answer."""
+
+    def __init__(self, session_ids):
+        self.sessions = list(dict.fromkeys(session_ids))
+        self.aliases = {}
+
+    def scope(self, sid, text: str) -> str:
+        if len(self.sessions) == 1 or not text:
+            return text
+        number = self.sessions.index(sid) + 1
+
+        def qualify(match):
+            token = vault.make_token(match[1] or match[3], match[2] or match[4])
+            alias = f"[M{number}_{token[1:]}"
+            self.aliases[alias] = (sid, token)
+            return alias
+
+        return vault.TOKEN_PATTERN.sub(qualify, text)
+
+    async def reveal(self, db, reply: str) -> str:
+        if len(self.sessions) == 1:
+            return await shield.reveal_text(db, self.sessions[0], reply, route="/api/chat")
+        # Only resolve aliases supplied in this request. Never run the result
+        # of one substitution through another session's vault.
+        values = {}
+        for sid in self.sessions:
+            pending = {a: t for a, (owner, t) in self.aliases.items() if owner == sid and a in reply}
+            if not pending:
+                continue
+            mapping = await vault.reveal_map(db, sid)
+            count = 0
+            for alias, token in pending.items():
+                if mapping.get(token):
+                    values[alias] = mapping[token]
+                    count += reply.count(alias)
+            if count:
+                await shield.record_reveal(sid, "/api/chat", count)
+        return re.sub(r"\[M\d+_[A-Z_]+_\d+\]", lambda m: values.get(m[0], m[0]), reply)
+
+
 @router.post("")
 async def chat(body: ChatIn, db: AsyncSession = Depends(get_db)):
     # Self-hosted endpoint models are not in the static registry.
@@ -154,8 +196,9 @@ async def chat(body: ChatIn, db: AsyncSession = Depends(get_db)):
     if not entry or not entry.get("supports_text"):
         raise HTTPException(400, f"Model {body.model_id} does not support text generation")
 
+    tokens = _ChatTokens(body.session_ids)
     sessions_data = []
-    for session_id in body.session_ids:
+    for session_id in tokens.sessions:
         session = await db.get(Session, session_id)
         if not session:
             raise HTTPException(404, f"Session not found: {session_id}")
@@ -184,21 +227,25 @@ async def chat(body: ChatIn, db: AsyncSession = Depends(get_db)):
 
         started = session.started_at or session.created_at
         sessions_data.append({
-            "name": session.name,
+            "name": tokens.scope(session_id, session.name),
             "started_at": started.date().isoformat() if started else "unknown date",
             "sort_key": started.isoformat() if started else "",
-            "briefing": _format_briefing(synthesis),
-            "insights": _format_insights(insights, speaker_names),
-            "lines": lines,
+            "briefing": tokens.scope(session_id, _format_briefing(synthesis)),
+            "insights": tokens.scope(session_id, _format_insights(insights, speaker_names)),
+            "lines": [(tokens.scope(session_id, name), tokens.scope(session_id, text)) for name, text in lines],
         })
 
     sessions_data.sort(key=lambda data: data["sort_key"])
-    # A typed question can name people too. Tokens are minted in the first
-    # selected session's vault; the transcripts already carry their own.
-    messages = [
-        {"role": m.role, "content": await shield.protect_text(db, body.session_ids[0], m.content)}
-        for m in body.messages
-    ]
+    messages = [m.model_dump() for m in body.messages]
+    if (await shield.get_settings(db)).enabled:
+        # Check every selected roster before the combined prompt leaves.
+        # The global egress check will refuse any remaining known value.
+        for sid in tokens.sessions:
+            await vault.ensure_egress_values(sid, db)
+            for message in messages:
+                masked = await shield.protect_text(db, sid, message["content"])
+                message["content"] = tokens.scope(sid, masked)
+        await db.commit()
     prompt = build_chat_prompt(sessions_data, messages)
 
     try:
@@ -206,7 +253,7 @@ async def chat(body: ChatIn, db: AsyncSession = Depends(get_db)):
             body.model_id,
             prompt,
             system=SYSTEM_PROMPT,
-            session_id=body.session_ids[0] if len(body.session_ids) == 1 else None,
+            session_id=tokens.sessions[0] if len(tokens.sessions) == 1 else None,
             source="session_chat",
         )
     except ValueError as e:
@@ -216,6 +263,4 @@ async def chat(body: ChatIn, db: AsyncSession = Depends(get_db)):
             provider_for(body.model_id), e, context="Chat failed"
         ) from e
     # Not session-scoped in the path, so the reveal middleware cannot see it.
-    for session_id in body.session_ids:
-        reply = await shield.reveal_text(db, session_id, reply, route="/api/chat")
-    return {"reply": reply}
+    return {"reply": await tokens.reveal(db, reply)}

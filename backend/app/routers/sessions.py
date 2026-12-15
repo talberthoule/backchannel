@@ -111,7 +111,7 @@ async def update_session(session_id: uuid.UUID, body: SessionUpdate, db: AsyncSe
         if orchestrator:
             orchestrator.update_meeting_context(
                 meeting_type=body.meeting_type,
-                meeting_context=body.meeting_context,
+                meeting_context=session.meeting_context if body.meeting_context is not None else None,
             )
     return session
 

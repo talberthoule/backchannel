@@ -10,6 +10,11 @@ from app.services.gemini_live import GeminiLiveSession
 from app.services.openai_realtime import OpenAIRealtimeSession
 
 
+def setUpModule():
+    # Fake provider clients have no settings database.
+    unittest.enterModuleContext(mock.patch("app.services.transcription_runtime.audio_lock_reason", return_value=""))
+
+
 class _AsyncEvents:
     def __init__(self, events):
         self._events = iter(events)

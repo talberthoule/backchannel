@@ -19,6 +19,7 @@ scrubbed record could not show a leak. It never leaves the machine.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -69,8 +70,8 @@ def _digits(text: str) -> str:
 def find_leaks(text: str) -> list[tuple[str, str]]:
     """(value, category) for every known vault value present in ``text``.
 
-    Text categories match as whole words with their original casing, the
-    same rule the roster uses; numeric categories match on their digits so a
+    Text categories match whole words regardless of case. Numeric categories
+    match on their digits so a
     re-spaced phone number is still caught.
     """
     if not text:
@@ -88,7 +89,7 @@ def find_leaks(text: str) -> list[tuple[str, str]]:
                 if digits in text_digits:
                     found.append((value, category))
             continue
-        if re.search(rf"(?<![\w@.])({re.escape(value)})(?![\w@])", text):
+        if re.search(rf"(?<![\w@.])({re.escape(value)})(?![\w@])", text, re.IGNORECASE):
             found.append((value, category))
     return found
 
@@ -178,10 +179,12 @@ async def guard(
     if not settings.enabled and not settings.prompt_log:
         return
     text = f"{system}\n\n{prompt}" if system else prompt
-    leaks = find_leaks(text) if settings.enabled else []
+    if settings.enabled and session_id:
+        await vault.ensure_egress_values(uuid.UUID(str(session_id)))
+    leaks = await asyncio.to_thread(find_leaks, text) if settings.enabled else []
     blocked = bool(leaks)
     if settings.prompt_log:
-        record({
+        await asyncio.to_thread(record, {
             "at": datetime.now(timezone.utc).isoformat(),
             "source": source,
             "model_id": model_id,

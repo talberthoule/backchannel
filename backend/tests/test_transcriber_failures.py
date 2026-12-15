@@ -7,6 +7,7 @@ queue can count and report them (ALP-112).
 
 import math
 import unittest
+from unittest import mock
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -23,6 +24,11 @@ def _speech_pcm(seconds: float = 1.0, sample_rate: int = 16000) -> bytes:
     t = np.arange(int(seconds * sample_rate)) / sample_rate
     samples = (np.sin(2 * math.pi * 440 * t) * 8000).astype(np.int16)
     return samples.tobytes()
+
+
+def setUpModule():
+    # Fake provider clients have no settings database.
+    unittest.enterModuleContext(mock.patch("app.services.transcription_runtime.audio_lock_reason", return_value=""))
 
 
 class _FailingModels:

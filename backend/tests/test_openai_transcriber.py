@@ -31,6 +31,11 @@ def _speech_pcm(sample_rate: int = 16000) -> bytes:
     return np.array(samples, dtype=np.int16).tobytes()
 
 
+def setUpModule():
+    # Fake provider clients have no settings database.
+    unittest.enterModuleContext(mock.patch("app.services.transcription_runtime.audio_lock_reason", return_value=""))
+
+
 class _FakeResponse:
     def __init__(self, payload, status_code: int = 200):
         self._payload = payload

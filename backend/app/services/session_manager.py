@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Directive, Document, TranscriptEntry
 from app.services.gemini_files import summarize_document
+from app.services.pii import shield
 
 logger = logging.getLogger(__name__)
 
@@ -34,24 +35,29 @@ async def get_document_summaries(session_id: uuid.UUID, db: AsyncSession) -> str
 
     summaries = []
     filled = False
+    settings = await shield.get_settings(db)
     for doc in docs:
+        filename = await shield.protect_text(db, session_id, doc.filename, settings=settings)
         if doc.summary:
-            summaries.append(f"### {doc.filename}\n{doc.summary}")
+            summary = await shield.protect_text(db, session_id, doc.summary, settings=settings)
+            summaries.append(f"### {filename}\n{summary}")
             continue
-        if not doc.gemini_file_uri:
+        if settings.enabled or not doc.gemini_file_uri:
             continue
         try:
             summary = await summarize_document(doc.gemini_file_uri, session_id=session_id)
         except Exception as e:
             logger.error("Document summarization failed (%s)", type(e).__name__)
-            summaries.append(f"### {doc.filename}\n(Summary unavailable)")
+            summaries.append(f"### {filename}\n(Summary unavailable)")
             continue
         doc.summary = summary
         doc.summary_source = "gemini"
         filled = True
-        summaries.append(f"### {doc.filename}\n{summary}")
+        summaries.append(f"### {filename}\n{summary}")
 
-    if filled:
+    # Protecting a pre-shield document can mint new tokens. Persist them
+    # before a separate model session reads the vault.
+    if filled or settings.enabled:
         await db.commit()
 
     return "\n\n".join(summaries)

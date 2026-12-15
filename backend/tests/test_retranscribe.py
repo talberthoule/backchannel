@@ -645,7 +645,7 @@ class RetranscribeReadinessGuardTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(retranscribe, "registry_entry",
                           return_value={"supports_batch_audio": True}), \
                 patch.object(retranscribe, "is_local_model", return_value=True), \
-                patch.object(retranscribe, "get_local_only", AsyncMock(return_value=False)), \
+                patch.object(retranscribe, "audio_lock_reason", AsyncMock(return_value="")), \
                 patch.object(retranscribe, "local_asr_status",
                              return_value=(False, "the onnx-asr runtime is missing its data files (fbanks.npz)")):
             with self.assertRaises(retranscribe.HTTPException) as caught:
@@ -662,12 +662,26 @@ class RetranscribeReadinessGuardTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(retranscribe, "registry_entry",
                           return_value={"supports_batch_audio": True}), \
                 patch.object(retranscribe, "is_local_model", return_value=True), \
-                patch.object(retranscribe, "get_local_only", AsyncMock(return_value=False)), \
+                patch.object(retranscribe, "audio_lock_reason", AsyncMock(return_value="")), \
                 patch.object(retranscribe, "local_asr_status", return_value=(True, "")):
             with self.assertRaises(retranscribe.HTTPException) as caught:
                 await self._call(db)
         # Falls through the guard to the real "no stored audio" check.
         self.assertEqual(404, caught.exception.status_code)
+
+    async def test_shield_blocks_cloud_before_audio_is_loaded_or_a_job_queued(self):
+        db = self._db()
+        with (
+            patch.object(retranscribe, "registry_entry", return_value={"supports_batch_audio": True}),
+            patch.object(retranscribe, "is_local_model", return_value=False),
+            patch.object(retranscribe, "audio_lock_reason", AsyncMock(return_value="The PII Shield is on")),
+        ):
+            with self.assertRaises(retranscribe.HTTPException) as caught:
+                await self._call(db)
+        self.assertEqual(400, caught.exception.status_code)
+        self.assertIn("PII Shield", caught.exception.detail)
+        self.assertFalse(db.executed)
+        db.commit.assert_not_awaited()
 
     async def test_a_cloud_model_does_not_consult_the_local_probe(self):
         db = self._db()
@@ -675,7 +689,7 @@ class RetranscribeReadinessGuardTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(retranscribe, "registry_entry",
                           return_value={"supports_batch_audio": True}), \
                 patch.object(retranscribe, "is_local_model", return_value=False), \
-                patch.object(retranscribe, "get_local_only", AsyncMock(return_value=False)), \
+                patch.object(retranscribe, "audio_lock_reason", AsyncMock(return_value="")), \
                 probe as probed:
             with self.assertRaises(retranscribe.HTTPException):
                 await self._call(db)
@@ -714,8 +728,8 @@ class RetranscribeJobBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(retranscribe, "is_local_model", return_value=False),
                 patch.object(
                     retranscribe,
-                    "get_local_only",
-                    new=AsyncMock(return_value=False),
+                    "audio_lock_reason",
+                    new=AsyncMock(return_value=""),
                 ),
                 patch.object(
                     retranscribe,

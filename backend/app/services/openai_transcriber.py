@@ -31,6 +31,7 @@ from app.services.batch_transcriber import (
     TranscriptionError,
     _audio_has_speech_energy,
     filter_transcript_text,
+    require_cloud_audio,
 )
 from app.services.secrets import resolve_provider_key
 from app.services.token_usage import record_token_usage
@@ -76,6 +77,7 @@ class OpenAITranscriber:
             "data": data,
             "files": {"file": ("segment.wav", wav_data, "audio/wav")},
         }
+        await require_cloud_audio()
         if self._client is not None:
             return await self._client.post(OPENAI_TRANSCRIPTIONS_URL, **kwargs)
         async with httpx.AsyncClient(timeout=120) as client:
@@ -105,6 +107,8 @@ class OpenAITranscriber:
             response = await self._post(key, wav_data)
             response.raise_for_status()
             payload = response.json()
+        except TranscriptionError:
+            raise
         except Exception as e:
             logger.error(f"OpenAI transcription failed ({self._model_id}, {type(e).__name__})")
             raise TranscriptionError(
@@ -178,6 +182,7 @@ class OpenAIChatTranscriber:
             "headers": {"Authorization": f"Bearer {key}"},
             "json": body,
         }
+        await require_cloud_audio()
         if self._client is not None:
             return await self._client.post(OPENAI_CHAT_COMPLETIONS_URL, **kwargs)
         async with httpx.AsyncClient(timeout=120) as client:
@@ -207,6 +212,8 @@ class OpenAIChatTranscriber:
             response = await self._post(key, wav_data)
             response.raise_for_status()
             payload = response.json()
+        except TranscriptionError:
+            raise
         except Exception as e:
             logger.error(f"OpenAI chat-audio transcription failed ({self._model_id}, {type(e).__name__})")
             raise TranscriptionError(

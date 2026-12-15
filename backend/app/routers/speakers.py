@@ -22,7 +22,7 @@ async def create_speaker(session_id: uuid.UUID, body: SpeakerCreate, db: AsyncSe
     speaker = Speaker(
         session_id=session_id,
         name=await shield.protect_name(db, session_id, body.name),
-        role=body.role,
+        role=await shield.protect_text(db, session_id, body.role) if body.role else body.role,
         color=body.color,
         is_user=body.is_user,
         speaker_type="team" if body.is_user else body.speaker_type,
@@ -55,6 +55,8 @@ async def update_speaker(
     for field in ("name", "display_name"):
         if isinstance(updates.get(field), str):
             updates[field] = await shield.protect_name(db, session_id, updates[field])
+    if updates.get("role"):
+        updates["role"] = await shield.protect_text(db, session_id, updates["role"])
     if updates.get("is_user") is True:
         updates["speaker_type"] = "team"
     context_changed = speaker_update_changes_enhancement_context(speaker, updates)

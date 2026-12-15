@@ -68,7 +68,7 @@ async def upload_document(
         # to any model.
         doc = Document(
             session_id=session_id,
-            filename=file.filename,
+            filename=await shield.protect_text(db, session_id, file.filename),
             mime_type=file.content_type or "application/octet-stream",
             gemini_file_uri="",
             summary=await shield.protect_text(

@@ -40,6 +40,20 @@ def _db_returning(docs):
 
 
 class GetDocumentSummariesTests(unittest.IsolatedAsyncioTestCase):
+    async def test_shield_skips_lazy_cloud_files_and_masks_existing_context(self):
+        from app.services.pii.shield import ShieldSettings
+        doc = _doc(filename="sample@example.org", summary="Ask sample@example.org.")
+        db = _db_returning([doc, _doc()])
+        with (
+            patch.object(session_manager.shield, "get_settings", AsyncMock(return_value=ShieldSettings(enabled=True))),
+            patch.object(session_manager.shield, "protect_text",
+                         side_effect=lambda _db, sid, text, **kw: text.replace("sample@example.org", "[EMAIL_1]")),
+            patch.object(session_manager, "summarize_document", AsyncMock()) as summarize,
+        ):
+            text = await session_manager.get_document_summaries(doc.session_id, db)
+        self.assertEqual("### [EMAIL_1]\nAsk [EMAIL_1].", text)
+        summarize.assert_not_awaited()
+
     async def test_summary_computed_once_then_served_from_storage(self):
         doc = _doc()
         db = _db_returning([doc])

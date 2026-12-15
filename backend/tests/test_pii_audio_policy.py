@@ -29,6 +29,51 @@ def _shield(enabled: bool):
 
 
 class AudioLockTests(unittest.IsolatedAsyncioTestCase):
+    async def test_live_edits_and_speaker_roles_use_protected_values(self):
+        from types import SimpleNamespace
+        from app.routers import sessions, speakers
+        from app.schemas import SessionUpdate, SpeakerCreate, SpeakerUpdate
+
+        sid = uuid4()
+        db = AsyncMock()
+        db.add = MagicMock()
+        db.get.return_value = SimpleNamespace()
+        with (
+            patch.object(sessions, "get_live_orchestrator") as live,
+            patch.object(sessions.shield, "protect_text", AsyncMock(return_value="[ORG_1]")),
+            patch.object(sessions.shield, "protect_name", AsyncMock(return_value="[PERSON_1]")),
+            patch.object(speakers, "mark_speaker_context_dirty_if_completed", AsyncMock()),
+        ):
+            await sessions.update_session(sid, SessionUpdate(meeting_context="Sample Co"), db)
+            live.return_value.update_meeting_context.assert_called_once_with(
+                meeting_context="[ORG_1]", meeting_type=None,
+            )
+            person = await speakers.create_speaker(sid, SpeakerCreate(name="Pat", role="Sample Co"), db)
+            self.assertEqual("[ORG_1]", person.role)
+            db.get.return_value = person
+            await speakers.update_speaker(sid, uuid4(), SpeakerUpdate(role="Sample Co"), db)
+            self.assertEqual("[ORG_1]", person.role)
+
+    async def test_pending_cloud_segments_recheck_the_lock_before_sending(self):
+        from app.services.batch_transcriber import BatchTranscriber, TranscriptionError
+        from app.services.openai_transcriber import OpenAIChatTranscriber, OpenAITranscriber
+
+        client = MagicMock()
+        client.post = AsyncMock()
+        client.aio.models.generate_content = AsyncMock()
+        engines = [BatchTranscriber(client=client), OpenAITranscriber("gpt-transcribe", client=client),
+                   OpenAIChatTranscriber("gpt-audio-1.5", client=client)]
+        with (
+            patch.object(transcription_runtime, "get_local_only", AsyncMock(return_value=False)),
+            _shield(True),
+            patch("app.services.openai_transcriber.resolve_provider_key", AsyncMock(return_value="fake")),
+        ):
+            for engine in engines:
+                with self.assertRaisesRegex(TranscriptionError, "PII Shield"):
+                    await engine.transcribe_segment(b"\x00\x10" * 16000)
+        client.post.assert_not_awaited()
+        client.aio.models.generate_content.assert_not_awaited()
+
     async def test_shield_alone_locks_audio_and_names_itself(self):
         with mock.patch.object(transcription_runtime, "get_local_only", AsyncMock(return_value=False)), _shield(True):
             self.assertEqual(await transcription_runtime.audio_lock_reason(MagicMock()), "The PII Shield is on")

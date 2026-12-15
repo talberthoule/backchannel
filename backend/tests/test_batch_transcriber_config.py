@@ -1,9 +1,15 @@
 import math
 import unittest
+from unittest import mock
 
 import numpy as np
 
 from app.services.batch_transcriber import BatchTranscriber
+
+
+def setUpModule():
+    # Fake provider clients have no settings database.
+    unittest.enterModuleContext(mock.patch("app.services.transcription_runtime.audio_lock_reason", return_value=""))
 
 
 class BatchTranscriberConfigTests(unittest.IsolatedAsyncioTestCase):
