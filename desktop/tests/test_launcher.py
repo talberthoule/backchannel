@@ -440,25 +440,50 @@ class LauncherHelperTests(unittest.TestCase):
                 cwd=str(copied.parent),
             )
 
-    def test_tray_update_label_is_resolved_when_the_menu_opens(self):
+    def test_tray_callbacks_do_not_wait_for_http(self):
         pystray = Mock()
         pystray.Menu.side_effect = lambda *items: items
         pystray.MenuItem.side_effect = lambda label, action: (label, action)
+        icon = pystray.Icon.return_value
+        gui = threading.current_thread()
+        polling = threading.Event()
+        release = threading.Event()
+        refreshed = threading.Event()
+        clicked = threading.Event()
+        workers = []
+
+        def poll(port):
+            workers.append(threading.current_thread())
+            polling.set()
+            release.wait(timeout=3)
+            return "Update v0.4.0: Safer updates"
+
+        def check(port, token):
+            workers.append(threading.current_thread())
+            clicked.set()
+
+        def open_menu():
+            label, action = pystray.Icon.call_args.kwargs["menu"][2]
+            self.assertTrue(polling.wait(timeout=2))
+            self.assertEqual(label(None), "Check for updates")
+            action(None, None)
+            self.assertFalse(clicked.is_set())
+            release.set()
+            self.assertTrue(refreshed.wait(timeout=2))
+            self.assertTrue(clicked.wait(timeout=2))
+            self.assertEqual(label(None), "Update v0.4.0: Safer updates")
+            self.assertNotIn(gui, workers)
+
+        icon.run.side_effect = open_menu
+        icon.update_menu.side_effect = refreshed.set
         with (
             patch.dict(launcher.sys.modules, {"pystray": pystray}),
             patch.object(launcher, "_tray_image"),
-            patch.object(
-                launcher,
-                "_update_menu_label",
-                return_value="Update v0.4.0: Safer updates",
-            ) as label,
+            patch.object(launcher, "_update_menu_label", side_effect=poll),
+            patch.object(launcher, "_check_for_updates", side_effect=check) as check_updates,
         ):
             launcher._run_tray(8474, Path("data"), "instance-secret")
-            menu = pystray.Icon.call_args.kwargs["menu"]
-            resolved = menu[2][0](None)
-        self.assertTrue(callable(menu[2][0]))
-        self.assertEqual(resolved, "Update v0.4.0: Safer updates")
-        label.assert_called_once_with(8474)
+        check_updates.assert_called_once_with(8474, "instance-secret")
 
     def test_stale_lock_file_means_no_instance(self):
         with tempfile.TemporaryDirectory() as tmp:

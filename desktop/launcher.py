@@ -360,6 +360,34 @@ def _tray_image():
     return image
 
 
+class _TrayUpdates:
+    """Menu callbacks read one string or signal the worker, never wait for HTTP."""
+
+    def __init__(self, port: int, token: str | None):
+        self.port = port
+        self.token = token
+        self.label = "Check for updates"
+        self.wake = threading.Event()
+
+    def run(self, icon, stopped: threading.Event):
+        while not stopped.is_set():
+            if self.wake.is_set():
+                self.wake.clear()
+                if stopped.is_set():
+                    return
+                _check_for_updates(self.port, self.token or "")
+            if self.token and not stopped.is_set():
+                label = _update_menu_label(self.port)
+                if label != self.label and not stopped.is_set():
+                    self.label = label
+                    try:
+                        icon.update_menu()
+                    except Exception:
+                        # Some native backends build menus only on demand.
+                        logging.getLogger("launcher").debug("Tray menu refresh unavailable")
+            self.wake.wait(30 if self.token else None)
+
+
 def _run_tray(port: int, data_dir: Path, instance_token: str | None = None) -> bool:
     import pystray
 
@@ -367,6 +395,7 @@ def _run_tray(port: int, data_dir: Path, instance_token: str | None = None) -> b
     requested = threading.Event()
     stopped = threading.Event()
 
+    updates = _TrayUpdates(port, instance_token)
     icon = pystray.Icon(
         "backchannel",
         image,
@@ -381,12 +410,8 @@ def _run_tray(port: int, data_dir: Path, instance_token: str | None = None) -> b
                 lambda _icon, _item: _open_data_folder(data_dir),
             ),
             pystray.MenuItem(
-                (
-                    lambda _item: _update_menu_label(port)
-                    if instance_token
-                    else "Check for updates"
-                ),
-                lambda _icon, _item: _check_for_updates(port, instance_token or ""),
+                lambda _item: updates.label,
+                lambda _icon, _item: updates.wake.set(),
             ),
             pystray.MenuItem("Quit", lambda _icon, _item: icon.stop()),
         ),
@@ -396,12 +421,16 @@ def _run_tray(port: int, data_dir: Path, instance_token: str | None = None) -> b
         args=(icon, data_dir, requested, stopped),
         daemon=True,
     )
+    refresher = threading.Thread(target=updates.run, args=(icon, stopped), daemon=True)
     watcher.start()
+    refresher.start()
     try:
         icon.run()
     finally:
         stopped.set()
+        updates.wake.set()
         watcher.join(timeout=2)
+        refresher.join(timeout=0.2)
     return requested.is_set()
 
 
